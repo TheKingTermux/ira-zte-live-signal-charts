@@ -313,9 +313,9 @@ jobs:
             }
             if (!notes) {
               const channel = mode === 'stable' ? 'stabil' : 'beta';
-              notes = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\\n\\n';
+              notes = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\n\n';
               if (previousTag) {
-                notes += 'Perubahan sejak versi **' + previousTag + '** belum dapat dirinci otomatis.\\n\\n';
+                notes += 'Perubahan sejak versi **' + previousTag + '** belum dapat dirinci otomatis.\n\n';
                 notes += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + previousTag + '...' + tag;
               } else {
                 notes += 'Rilis awal dari branch **' + sourceRef + '**.';
