@@ -9,6 +9,9 @@ import os
 import sys
 import tempfile
 from pathlib import Path
+import socket
+import types
+import struct
 import functools
 import inspect
 import traceback
@@ -543,7 +546,7 @@ HTML_CONTENT = """
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <div>
                             <div class="text-sm font-bold text-cyan-300">⚡ Internet Speed Test</div>
-                            <p class="text-[10px] text-slate-400">Tes bergaya Ookla: latensi → download → upload (±12 dtk per tahap, 4 koneksi paralel). Hasil tiap tahap langsung tampil begitu selesai.</p>
+                            <p class="text-[10px] text-slate-400">Tes memakai server Ookla terdekat (cadangan: Cloudflare): latensi → download → upload, ±12 dtk per tahap dengan 16 koneksi paralel. Hasil tiap tahap langsung tampil begitu selesai.</p>
                         </div>
                         <button onclick="animateButton(this); runSpeedTest()" id="btn-speed-test" class="bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all active:scale-95">▶ Mulai Speed Test</button>
                     </div>
@@ -817,13 +820,59 @@ HTML_CONTENT = """
                 setItem: function(k, v) {
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+                    persistSetting(k, String(v));
                 },
                 removeItem: function(k) {
                     delete mem[k];
                     if (ok) { try { window.localStorage.removeItem(k); } catch (e) {} }
+                    persistSetting(k, null);
+                },
+                // Memulihkan nilai dari backend ke penyimpanan lokal TANPA menuliskannya kembali ke backend.
+                restore: function(k, v) {
+                    mem[k] = String(v);
+                    if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
                 }
             };
         })();
+
+        // ===== Pengaturan yang bertahan antar-sesi =====
+        // WebView (mode privat) tidak menyimpan localStorage setelah aplikasi ditutup, sehingga kanal pembaruan, tema,
+        // dll. kembali ke bawaan. Setiap perubahan ditulis juga ke backend (berkas konfigurasi pengguna) dan dipulihkan
+        // saat aplikasi mulai (hydratePersistedSettings). Perubahan sebelum pemulihan selesai diabaikan agar nilai
+        // bawaan tidak menimpa pengaturan tersimpan.
+        const PERSISTED_SETTING_KEYS = ['auto_update_check', 'router_freq', 'router_ping_freq', 'router_theme', 'suppress_internet_popup', 'suppress_tower_popup', 'update_channel', 'update_hidden_series', 'update_skipped_tag'];
+        let persistBackendReady = false;
+
+        function persistSetting(key, value) {
+            if (!persistBackendReady || PERSISTED_SETTING_KEYS.indexOf(key) < 0) return;
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return;
+            try {
+                const call = value === null
+                    ? (typeof api.remove_ui_setting === 'function' ? api.remove_ui_setting(key) : null)
+                    : (typeof api.set_ui_setting === 'function' ? api.set_ui_setting(key, value) : null);
+                if (call && call.catch) call.catch(error => console.error('Gagal menyimpan pengaturan ' + key + ':', error));
+            } catch (error) {
+                console.error('Gagal menyimpan pengaturan ' + key + ':', error);
+            }
+        }
+
+        async function hydratePersistedSettings() {
+            try {
+                const api = window.pywebview && window.pywebview.api;
+                if (api && typeof api.get_ui_settings === 'function') {
+                    const stored = await api.get_ui_settings();
+                    if (stored && typeof stored === 'object') {
+                        Object.keys(stored).forEach(key => {
+                            if (PERSISTED_SETTING_KEYS.indexOf(key) >= 0) safeStorage.restore(key, stored[key]);
+                        });
+                    }
+                }
+            } catch (error) {
+                console.error('Gagal memulihkan pengaturan tersimpan:', error);
+            }
+            persistBackendReady = true;
+        }
 
         // ===== Splash screen: judul -> logo IRA -> jeda 3 detik -> dashboard dimuat =====
         // Diletakkan di awal skrip agar tetap berjalan walau kode lain gagal; timer-nya tidak
@@ -1098,9 +1147,11 @@ HTML_CONTENT = """
         async function platformSetRouterIp(ip) { return await window.pywebview.api.set_router_config(ip); }
         async function platformTestRouter(ip) { return await window.pywebview.api.test_router_connection(ip); }
 
-        function initializeDesktopBridge() {
+        async function initializeDesktopBridge() {
             if (pywebviewInitialized || !window.pywebview || !window.pywebview.api) return;
             pywebviewInitialized = true;
+            await hydratePersistedSettings();   // pulihkan pengaturan dari backend, lalu terapkan ke kontrol
+            try { loadSettings(); } catch (error) { console.error('Gagal menerapkan pengaturan tersimpan:', error); }
             try {
             const pingFreqSelect = document.getElementById('setting-ping-freq');
             const savedPingFreq = safeStorage.getItem('router_ping_freq');
@@ -1522,7 +1573,7 @@ HTML_CONTENT = """
             try {
                 btn.innerText = '⏹ Batalkan Tes';
                 setSpeedStateText('Menghubungkan…', 'info');
-                document.getElementById('speed-message').innerText = 'Menghubungkan ke server Cloudflare…';
+                document.getElementById('speed-message').innerText = 'Mencari server Ookla terdekat…';
                 document.getElementById('speed-elapsed').innerText = '0.0 detik';
                 ['speed-download', 'speed-upload', 'speed-latency', 'speed-dl-min', 'speed-dl-avg', 'speed-dl-max', 'speed-ul-min', 'speed-ul-avg', 'speed-ul-max', 'speed-lat-min', 'speed-lat-avg', 'speed-lat-max'].forEach(id => document.getElementById(id).innerText = '—');
                 Object.keys(SPEED_PHASES).forEach(kind => { document.getElementById(SPEED_PHASES[kind].status).innerText = 'Menunggu giliran'; });
@@ -2035,13 +2086,28 @@ HTML_CONTENT = """
         }
 
         // ----- Jalankan saat Windows dimulai (hanya EXE hasil instalasi) -----
-        async function loadStartupSetting() {
+        let startupBusy = false;          // true saat pengguna sedang mengubah pengaturan (jangan ditimpa polling)
+        let startupLastEnabled = null;    // status terakhir yang diketahui, untuk mendeteksi perubahan dari Task Manager
+
+        async function loadStartupSetting(options) {
+            const external = !!(options && options.external);
             try {
                 if (!window.pywebview || !window.pywebview.api || typeof window.pywebview.api.get_startup_status !== 'function') return;
                 const status = await window.pywebview.api.get_startup_status();
                 const row = document.getElementById('startup-setting');
                 if (!row || !status || !status.supported) return;
-                document.getElementById('setting-startup').checked = !!status.enabled;
+                const enabled = !!status.enabled;
+                const changedElsewhere = external && startupLastEnabled !== null && startupLastEnabled !== enabled;
+                document.getElementById('setting-startup').checked = enabled;
+                startupLastEnabled = enabled;
+                const note = document.getElementById('startup-status');
+                if (changedElsewhere) {
+                    note.innerText = (enabled ? 'Diaktifkan' : 'Dinonaktifkan') + ' lewat Task Manager: pengaturan ini ikut diperbarui.';
+                    note.className = 'text-[10px] text-cyan-300 mt-1';
+                } else if (!external) {
+                    note.innerText = 'Tampil di Task Manager > Aplikasi startup (Aktif/Nonaktif); perubahan di sana ikut tersinkron.';
+                    note.className = 'text-[10px] text-slate-500 mt-1';
+                }
                 row.classList.remove('hidden');
                 if (typeof resizeSettingsContent === 'function') resizeSettingsContent(activeSettingsTab, false);
             } catch (error) {
@@ -2049,18 +2115,40 @@ HTML_CONTENT = """
             }
         }
 
+        // Status sebenarnya ada di registry (dibaca juga oleh Task Manager). Baca ulang saat jendela aktif kembali
+        // dan selama dialog Pengaturan terbuka, supaya perubahan dari Task Manager langsung tercermin di sini.
+        function refreshStartupSetting() {
+            if (startupBusy) return;
+            const row = document.getElementById('startup-setting');
+            if (!row || row.classList.contains('hidden')) return;   // belum dimuat / tidak didukung (portable)
+            loadStartupSetting({ external: true });
+        }
+        window.addEventListener('focus', refreshStartupSetting);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshStartupSetting(); });
+        setInterval(() => {
+            const modal = document.getElementById('settingsModal');
+            if (modal && !modal.classList.contains('pointer-events-none') && !document.hidden) refreshStartupSetting();
+        }, 3000);
+
         async function changeStartup(enabled) {
             const box = document.getElementById('setting-startup');
             const note = document.getElementById('startup-status');
+            startupBusy = true;
             try {
                 const result = await window.pywebview.api.set_startup(!!enabled);
                 if (!result || !result.success) throw new Error((result && result.error) || 'Gagal mengubah pengaturan.');
-                note.innerText = enabled ? 'Aplikasi akan berjalan otomatis saat Windows dimulai.' : 'Aplikasi tidak lagi berjalan otomatis saat Windows dimulai.';
+                startupLastEnabled = !!result.enabled;
+                box.checked = !!result.enabled;
+                note.innerText = result.enabled
+                    ? 'Aplikasi akan berjalan otomatis saat Windows dimulai (Task Manager: Aktif).'
+                    : 'Aplikasi tidak berjalan otomatis saat Windows dimulai (Task Manager: Nonaktif).';
                 note.className = 'text-[10px] text-emerald-400 mt-1';
             } catch (error) {
                 box.checked = !enabled;
                 note.innerText = 'Gagal: ' + ((error && error.message) || error);
                 note.className = 'text-[10px] text-orange-400 mt-1';
+            } finally {
+                startupBusy = false;
             }
         }
 
@@ -3375,6 +3463,16 @@ class SpeedTestEngine:
         "http://speedtest.singapore.linode.com/100MB-singapore.bin",
         "https://sgp-ping.vultr.com/vultr.com.100MB.bin",
     )
+    # Server Ookla (speedtest.net): daftar server terdekat -> ukur latensi -> pakai yang tercepat. Protokol HTTP publik
+    # yang dipakai klien pihak ketiga: latency.txt, random4000x4000.jpg (download), upload.php, HANYA lewat HTTPS.
+    USE_OOKLA = True
+    OOKLA_SERVER_LIST_URL = "https://www.speedtest.net/api/js/servers?engine=js&https_functional=true&limit=10"
+    OOKLA_SCHEME = "https"
+    OOKLA_CONNECTIONS = 16          # Ookla memakai banyak koneksi paralel agar jalur dengan RTT besar tetap penuh
+    OOKLA_UPLOAD_BYTES = 8 * 1024 * 1024
+    OOKLA_CANDIDATES = 3            # jumlah server terdekat yang diukur latensinya
+    OOKLA_KEEP = 2                  # server Ookla yang dimasukkan ke tangga (terbaik + cadangannya)
+    OOKLA_CACHE_SECONDS = 600
     # Bobot progres keseluruhan per tahap: (awal, lebar)
     PHASE_SPAN = {"latency": (0.0, 0.1), "download": (0.1, 0.45), "upload": (0.55, 0.45)}
 
@@ -3387,6 +3485,9 @@ class SpeedTestEngine:
         self._run_id = 0
         self._ssl_context = None
         self._upload_chunk = os.urandom(self.CHUNK_SIZE)
+        self._ookla_targets = []
+        self._ookla_cache = None
+        self._nonce = 0
         self._state = self._blank_state(0)
 
     # ------------------------------------------------------------------ status
@@ -3412,6 +3513,7 @@ class SpeedTestEngine:
         return {
             "phase": state["phase"], "running": state["running"], "message": state["message"], "error": state["error"],
             "servers": state["servers"], "results": state["results"], "phase_errors": state["phase_errors"],
+            "ookla_servers": [t["label"] for t in self._ookla_targets],
             "sample_counts": {k: len(v) for k, v in state["samples"].items()}, "elapsed": state["elapsed"],
         }
 
@@ -3497,6 +3599,12 @@ class SpeedTestEngine:
             parts = urlsplit(target["url"])
             path = (parts.path or "/") + (("?" + parts.query) if parts.query else "")
             return parts, path
+        if target["kind"] == "ookla":
+            parts = urlsplit(target["base"])
+            self._nonce += 1
+            nonce = f"x={int(time.time() * 1000)}.{self._nonce}"
+            name = {"download": "random4000x4000.jpg", "latency": "latency.txt", "upload": "upload.php"}[operation]
+            return parts, f"{parts.path}{name}?{nonce}"
         parts = self._parts()
         base = parts.path.rstrip("/")
         if operation == "download":
@@ -3508,7 +3616,7 @@ class SpeedTestEngine:
     @staticmethod
     def _request_headers(target, parts):
         if target["profile"] == "browser":
-            origin = f"{parts.scheme}://{parts.netloc}"
+            origin = "https://www.speedtest.net" if target["kind"] == "ookla" else f"{parts.scheme}://{parts.netloc}"
             return {
                 "User-Agent": BROWSER_USER_AGENT, "Accept": "*/*", "Accept-Language": "en-US,en;q=0.9",
                 "Origin": origin, "Referer": origin + "/", "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors",
@@ -3571,15 +3679,114 @@ class SpeedTestEngine:
             exception=type(error).__name__, error=str(error), connection=worker,
         )
 
+    def _all_targets(self, operation):
+        """Tangga target per tahap: server Ookla terdekat -> Cloudflare -> server berkas cadangan (bukan untuk upload)."""
+        targets = list(self._ookla_targets) + self._cloudflare_targets()
+        if operation != "upload":
+            targets += self._file_targets()
+        return targets
+
+    def _ookla_target(self, server):
+        label = f"Ookla · {server['sponsor']} — {server['name']}" if server.get("sponsor") else f"Ookla · {server['host']}"
+        return {"kind": "ookla", "profile": "browser", "label": label, "host": server["host"],
+                "base": f"{self.OOKLA_SCHEME}://{server['host']}/speedtest/", "connections": self.OOKLA_CONNECTIONS,
+                "upload_bytes": self.OOKLA_UPLOAD_BYTES, "server_id": server.get("id")}
+
+    def _ookla_probe_ms(self, target):
+        """Median 3 permintaan latency.txt (koneksi baru, sampel pertama dibuang) untuk memilih server tercepat."""
+        parts, _ = self._resolve(target, "latency")
+        headers = self._request_headers(target, parts)
+        values = []
+        conn = None
+        try:
+            conn = self._connect(parts, timeout=3)
+            for index in range(4):
+                _, path = self._resolve(target, "latency")
+                started = time.perf_counter()
+                conn.request("GET", path, headers=headers)
+                response = conn.getresponse()
+                response.read()
+                if response.status >= 400:
+                    return None
+                if index:
+                    values.append((time.perf_counter() - started) * 1000)
+        except Exception:
+            return None
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        return sorted(values)[len(values) // 2] if values else None
+
+    def _discover_ookla(self):
+        """Cari server Ookla terdekat dan pilih yang latensinya terendah. Gagal -> tangga lanjut ke Cloudflare."""
+        self._ookla_targets = []
+        if not self.USE_OOKLA:
+            return
+        cached = self._ookla_cache
+        if cached is not None and time.monotonic() - cached[0] < self.OOKLA_CACHE_SECONDS:
+            self._ookla_targets = list(cached[1])
+            return
+        self._update(message="Mencari server Ookla terdekat…")
+        conn = None
+        try:
+            parts = urlsplit(self.OOKLA_SERVER_LIST_URL)
+            headers = {"User-Agent": BROWSER_USER_AGENT, "Accept": "application/json, text/plain, */*", "Accept-Language": "en-US,en;q=0.9",
+                       "Referer": "https://www.speedtest.net/"}
+            conn = self._connect(parts, timeout=8)
+            path = parts.path + (("?" + parts.query) if parts.query else "")
+            conn.request("GET", path, headers=headers)
+            response = conn.getresponse()
+            body = response.read()
+            if response.status != 200:
+                self._record_http("ookla_discovery", 0, {"kind": "ookla", "profile": "browser", "label": parts.hostname or "speedtest.net"},
+                                  "GET", parts, path, headers, types.SimpleNamespace(
+                                      status=response.status, reason=response.reason, getheaders=response.getheaders,
+                                      read=lambda n=0, _b=body: _b[:n]))
+                return
+            servers = []
+            for item in json.loads(body.decode("utf-8", "replace")):
+                if isinstance(item, dict) and item.get("host"):
+                    servers.append({"host": str(item["host"]), "name": str(item.get("name", "")), "sponsor": str(item.get("sponsor", "")),
+                                    "id": item.get("id"), "distance": item.get("distance")})
+        except Exception as e:
+            self._errors.add("speed_test", "ookla_discovery", f"{type(e).__name__}: {e}",
+                             dedupe_key=("ookla_discovery", type(e).__name__, str(e)[:80]), url=self.OOKLA_SERVER_LIST_URL,
+                             exception=type(e).__name__, error=str(e))
+            return
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+        scored = []
+        for server in servers[:self.OOKLA_CANDIDATES]:
+            self._check_cancel()
+            target = self._ookla_target(server)
+            latency = self._ookla_probe_ms(target)
+            if latency is not None:
+                scored.append((latency, target))
+        scored.sort(key=lambda item: item[0])
+        self._ookla_targets = [target for _, target in scored[:self.OOKLA_KEEP]]
+        if not self._ookla_targets:
+            self._errors.add("speed_test", "ookla_no_server", "Tidak ada server Ookla yang merespons latency.txt",
+                             dedupe_key=("ookla_no_server",), candidates=[t["host"] for t in map(self._ookla_target, servers[:self.OOKLA_CANDIDATES])])
+        else:
+            self._ookla_cache = (time.monotonic(), list(self._ookla_targets))
+
     # ------------------------------------------------------------- orkestrasi
     def _run(self, run_id):
         t0 = time.perf_counter()
         try:
             self._update(server=self._parts().hostname or "")
+            self._discover_ookla()
             phases = (
                 ("latency", lambda: self._phase_latency(t0)),
-                ("download", lambda: self._phase_stream("download", t0, self._download_worker, self._cloudflare_targets() + self._file_targets())),
-                ("upload", lambda: self._phase_stream("upload", t0, self._upload_worker, self._cloudflare_targets())),
+                ("download", lambda: self._phase_stream("download", t0, self._download_worker, self._all_targets("download"))),
+                ("upload", lambda: self._phase_stream("upload", t0, self._upload_worker, self._all_targets("upload"))),
             )
             for kind, runner in phases:
                 self._check_cancel()
@@ -3613,7 +3820,7 @@ class SpeedTestEngine:
     def _phase_latency(self, t0):
         self._update(phase="latency", message="Mengukur latensi…")
         failures = []
-        for target in self._cloudflare_targets() + self._file_targets():
+        for target in self._all_targets("latency"):
             self._check_cancel()
             try:
                 values = self._measure_latency(target, t0)
@@ -3674,7 +3881,7 @@ class SpeedTestEngine:
 
     # ------------------------------------------------------- download / upload
     def _download_worker(self, ctl, index):
-        time.sleep(0.15 * index)   # koneksi dibuka bergiliran agar tidak memicu pembatasan laju
+        time.sleep(min(0.15 * index, 0.6))   # koneksi dibuka bergiliran agar tidak memicu pembatasan laju
         failures = 0
         while not ctl.stop.is_set():
             ctl.wait_if_limited()
@@ -3683,6 +3890,9 @@ class SpeedTestEngine:
             target_index, target = ctl.current()
             if target is None:
                 break
+            if index >= target.get("connections", self.CONNECTIONS):
+                ctl.stop.wait(0.3)   # pekerja ekstra hanya dipakai target yang butuh lebih banyak koneksi (Ookla)
+                continue
             conn = None
             parts, path = None, ""
             try:
@@ -3726,7 +3936,7 @@ class SpeedTestEngine:
     def _upload_worker(self, ctl, index):
         chunk = self._upload_chunk
         size = len(chunk)
-        time.sleep(0.15 * index)
+        time.sleep(min(0.15 * index, 0.6))
         failures = 0
 
         def rejected(answered, target_index, target, parts, path, headers):
@@ -3753,13 +3963,24 @@ class SpeedTestEngine:
             target_index, target = ctl.current()
             if target is None:
                 break
+            if index >= target.get("connections", self.CONNECTIONS):
+                ctl.stop.wait(0.3)   # pekerja ekstra hanya dipakai target yang butuh lebih banyak koneksi (Ookla)
+                continue
             conn = None
             parts, path, headers = None, "", {}
             try:
                 parts, path = self._resolve(target, "upload")
                 headers = self._request_headers(target, parts)
-                headers = dict(headers, **{"Content-Type": "application/octet-stream", "Content-Length": str(self.UPLOAD_CLAIM_BYTES)})
+                claim = target.get("upload_bytes", self.UPLOAD_CLAIM_BYTES)
+                headers = dict(headers, **{"Content-Type": "application/octet-stream", "Content-Length": str(claim)})
                 conn = self._connect(parts)
+                # Byte upload dihitung saat diserahkan ke kernel. Buffer kirim yang membesar (autotuning) ikut terhitung
+                # dan menggelembungkan hasil, jadi dibatasi 512 KB per koneksi (cukup untuk >1 Gbps pada RTT 50 ms).
+                conn.connect()
+                try:
+                    conn.sock.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 512 * 1024)
+                except OSError:
+                    pass
                 conn.putrequest("POST", path, skip_accept_encoding=True)
                 for name, value in headers.items():
                     conn.putheader(name, value)
@@ -3767,7 +3988,7 @@ class SpeedTestEngine:
                 sock = conn.sock
                 sent = 0
                 answered = None
-                while sent < self.UPLOAD_CLAIM_BYTES and not ctl.stop.is_set():
+                while sent < claim and not ctl.stop.is_set():
                     conn.send(chunk)   # memblokir sampai data diterima kernel: laju = kecepatan jalur sebenarnya
                     ctl.add_bytes(size, target_index)
                     sent += size
@@ -3819,7 +4040,8 @@ class SpeedTestEngine:
         label = "Download" if kind == "download" else "Upload"
         self._update(phase=kind, message=f"{label} berlangsung…")
         ctl = _PhaseControl(targets)
-        threads = [threading.Thread(target=worker, args=(ctl, i), daemon=True) for i in range(self.CONNECTIONS)]
+        threads = [threading.Thread(target=worker, args=(ctl, i), daemon=True)
+                   for i in range(max(t.get("connections", self.CONNECTIONS) for t in targets))]
         for thread in threads:
             thread.start()
         phase_start = time.perf_counter()
@@ -3905,6 +4127,7 @@ class Api:
         self._config_file = _user_config_dir() / "config.json"
         self._config = None
         self._config_lock = threading.Lock()
+        self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
@@ -4090,7 +4313,10 @@ class Api:
                 except (OSError, ValueError):
                     data = {}
                 ip, _ = self._normalize_router_ip(data.get("router_ip") or DEFAULT_ROUTER_IP)
-                self._config = {"router_ip": ip or DEFAULT_ROUTER_IP, "router_ip_confirmed": bool(data.get("router_ip_confirmed", False))}
+                ui = data.get("ui_settings")
+                ui = {str(k): str(v) for k, v in ui.items()} if isinstance(ui, dict) else {}
+                self._config = {"router_ip": ip or DEFAULT_ROUTER_IP, "router_ip_confirmed": bool(data.get("router_ip_confirmed", False)),
+                                "ui_settings": ui}
             return dict(self._config)
 
     def _save_config(self, **changes):
@@ -4112,6 +4338,36 @@ class Api:
     def _router_ip(self):
         return self._load_config()["router_ip"]
 
+    # --- Pengaturan UI yang bertahan antar-sesi ---------------------------------------------------------
+    # WebView (mode privat) tidak menyimpan localStorage antar-sesi, sehingga pengaturan seperti kanal pembaruan kembali
+    # ke bawaan saat aplikasi dibuka lagi. Nilainya disimpan di berkas konfigurasi pengguna dan dipulihkan saat mulai.
+    _UI_SETTING_KEY = re.compile(r"^[a-z0-9_]{1,64}$")
+
+    def get_ui_settings(self):
+        return dict(self._load_config().get("ui_settings", {}))
+
+    def _update_ui_settings(self, mutate):
+        with self._config_write_lock:
+            settings = dict(self._load_config().get("ui_settings", {}))
+            mutate(settings)
+            error = self._save_config(ui_settings=settings)
+        return {"success": False, "error": error} if error else {"success": True}
+
+    @_record_failures("ui_settings")
+    def set_ui_setting(self, key, value):
+        if not isinstance(key, str) or not self._UI_SETTING_KEY.match(key):
+            return {"success": False, "error": "Nama pengaturan tidak valid."}
+        text = "" if value is None else str(value)
+        if len(text) > 4000:
+            return {"success": False, "error": "Nilai pengaturan terlalu panjang."}
+        return self._update_ui_settings(lambda settings: settings.__setitem__(key, text))
+
+    @_record_failures("ui_settings")
+    def remove_ui_setting(self, key):
+        if not isinstance(key, str) or not self._UI_SETTING_KEY.match(key):
+            return {"success": False, "error": "Nama pengaturan tidak valid."}
+        return self._update_ui_settings(lambda settings: settings.pop(key, None))
+
     def get_router_config(self):
         config = self._load_config()
         return {"ip": config["router_ip"], "configured": config["router_ip_confirmed"], "default": DEFAULT_ROUTER_IP}
@@ -4121,7 +4377,8 @@ class Api:
         normalized, error = self._normalize_router_ip(ip)
         if error:
             return {"success": False, "error": error}
-        error = self._save_config(router_ip=normalized, router_ip_confirmed=True)
+        with self._config_write_lock:
+            error = self._save_config(router_ip=normalized, router_ip_confirmed=True)
         if error:
             return {"success": False, "error": error}
         return {"success": True, "ip": normalized, "configured": True}
@@ -4564,6 +4821,8 @@ class Api:
     # --- Jalankan saat Windows dimulai (khusus EXE hasil instalasi) --------------------
     _STARTUP_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
     _STARTUP_VALUE = "IRA ZTE Live Signal Charts"
+    # Status Aktif/Nonaktif yang dibaca Task Manager > Aplikasi startup (nilai biner 12 byte per entri Run).
+    _STARTUP_APPROVED_KEY = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
 
     @staticmethod
     def _installed_exe_path():
@@ -4577,6 +4836,56 @@ class Api:
         exe = Path(sys.executable)
         return exe if (exe.parent / "unins000.exe").is_file() else None
 
+    @staticmethod
+    def _startup_blob(enabled):
+        """Nilai StartupApproved\\Run (12 byte): aktif = 02 00 00 00 + nol; nonaktif = 03 00 00 00 + FILETIME."""
+        if enabled:
+            return b"\x02\x00\x00\x00" + b"\x00" * 8
+        filetime = int((time.time() + 11644473600) * 10_000_000)
+        return b"\x03\x00\x00\x00" + struct.pack("<Q", filetime)
+
+    @staticmethod
+    def _startup_blob_enabled(blob):
+        """Bit terendah byte pertama = 1 berarti dinonaktifkan (03/07); 02/06 atau tanpa nilai berarti aktif."""
+        if not isinstance(blob, (bytes, bytearray)) or not blob:
+            return True
+        return (blob[0] & 1) == 0
+
+    def _startup_read(self, winreg):
+        run_value = approved = None
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self._STARTUP_KEY, 0, winreg.KEY_READ) as key:
+                run_value, _ = winreg.QueryValueEx(key, self._STARTUP_VALUE)
+        except FileNotFoundError:
+            pass
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self._STARTUP_APPROVED_KEY, 0, winreg.KEY_READ) as key:
+                approved, _ = winreg.QueryValueEx(key, self._STARTUP_VALUE)
+        except FileNotFoundError:
+            pass
+        return run_value, approved
+
+    def _startup_write(self, winreg, exe, enabled=None):
+        """Tulis entri Run (agar tampil di Task Manager) dan, bila enabled diberikan, status Aktif/Nonaktif-nya."""
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self._STARTUP_KEY) as key:
+            winreg.SetValueEx(key, self._STARTUP_VALUE, 0, winreg.REG_SZ, f'"{exe}"')
+        if enabled is not None:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self._STARTUP_APPROVED_KEY) as key:
+                winreg.SetValueEx(key, self._STARTUP_VALUE, 0, winreg.REG_BINARY, self._startup_blob(bool(enabled)))
+
+    @staticmethod
+    def _startup_path_key(value):
+        """Bentuk baku untuk membandingkan jalur EXE: tanpa tanda kutip, pemisah seragam, huruf kecil (path Windows tidak peka huruf)."""
+        return str(value).strip().strip('"').replace("/", "\\").lower()
+
+    def _ensure_startup_entry(self, winreg, exe):
+        """Pastikan aplikasi terdaftar di Task Manager > Aplikasi startup dan menunjuk ke EXE yang sedang berjalan."""
+        run_value, _ = self._startup_read(winreg)
+        if run_value is None:
+            self._startup_write(winreg, exe, enabled=False)   # entri baru: terdaftar tetapi NONAKTIF
+        elif self._startup_path_key(run_value) != self._startup_path_key(exe):
+            self._startup_write(winreg, exe)                  # lokasi EXE berubah: perbarui jalur, status dipertahankan
+
     def get_startup_status(self):
         exe = self._installed_exe_path()
         if exe is None:
@@ -4584,12 +4893,12 @@ class Api:
                     "reason": "Opsi ini hanya tersedia pada aplikasi hasil instalasi (installer)."}
         try:
             import winreg
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self._STARTUP_KEY, 0, winreg.KEY_READ) as key:
-                value, _ = winreg.QueryValueEx(key, self._STARTUP_VALUE)
-            enabled = os.path.normcase(str(value).strip().strip('"')) == os.path.normcase(str(exe))
-        except FileNotFoundError:
-            enabled = False
+            self._ensure_startup_entry(winreg, exe)
+            _, approved = self._startup_read(winreg)
+            enabled = self._startup_blob_enabled(approved)   # sumber kebenaran: sama dengan yang dibaca Task Manager
         except Exception as e:
+            self._errors.add("startup", "get_startup_status", f"{type(e).__name__}: {e}",
+                             dedupe_key=("startup", "get", type(e).__name__, str(e)[:100]))
             return {"supported": True, "enabled": False, "error": f"{type(e).__name__}: {e}"}
         return {"supported": True, "enabled": enabled, "path": str(exe)}
 
@@ -4600,18 +4909,12 @@ class Api:
             return {"success": False, "error": "Opsi ini hanya tersedia pada aplikasi hasil instalasi."}
         try:
             import winreg
-            if enabled:
-                with winreg.CreateKey(winreg.HKEY_CURRENT_USER, self._STARTUP_KEY) as key:
-                    winreg.SetValueEx(key, self._STARTUP_VALUE, 0, winreg.REG_SZ, f'"{exe}"')
-            else:
-                try:
-                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER, self._STARTUP_KEY, 0, winreg.KEY_SET_VALUE) as key:
-                        winreg.DeleteValue(key, self._STARTUP_VALUE)
-                except FileNotFoundError:
-                    pass
+            # Entri Run TIDAK dihapus saat dinonaktifkan: aplikasi tetap tampil di Task Manager dengan status Nonaktif.
+            self._startup_write(winreg, exe, enabled=bool(enabled))
+            _, approved = self._startup_read(winreg)
         except Exception as e:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
-        return {"success": True, "enabled": bool(enabled)}
+        return {"success": True, "enabled": self._startup_blob_enabled(approved)}
 
     @_record_failures("update")
     def check_for_updates(self, channel="stable"):
