@@ -50,13 +50,8 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Kunci versi Gradle. Tanpa ini perintah `gradle` memakai versi bawaan runner yang bisa naik ke Gradle 9.x,
-      # padahal proyek ini memakai AGP 8.7.3 + Kotlin 2.0.21 (tidak kompatibel dengan Gradle 9; build gagal dengan
-      # "Plugin org.jetbrains.kotlin.android ... was not found"). AGP 8.7.x mensyaratkan Gradle 8.9 atau lebih baru.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
 
       - name: Set build version
         id: version
