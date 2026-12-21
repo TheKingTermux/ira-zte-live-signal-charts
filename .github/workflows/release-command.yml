@@ -263,11 +263,10 @@ jobs:
             };
             const buildReleaseNotes = ({ mode, baseTag, tag, owner, repo, commits, totalCommits, checklistItems }) => {
               const groups = { new: [], fix: [], changed: [], other: [] };
-              let included = 0;
               const entries = checklistItems && checklistItems.length
                 ? checklistItems.map(item => ({
-                    message: item.message,
-                    category: classifyCommit(item.message),
+                    message: item.summary || item.message,
+                    category: classifyCommit(item.summary || item.message),
                     link: item.link,
                     reference: item.reference
                   }))
@@ -283,29 +282,54 @@ jobs:
                         reference: fullSha.slice(0, 7)
                       };
                     });
+
+              const cleanTitle = value => {
+                let title = String(value || '').trim()
+                  .replace(/^\w+(?:\([^)]*\))?!?:\s*/i, '')
+                  .replace(/\s+/g, ' ')
+                  .replace(/[.!?]+$/, '');
+                if (title.length > 115) title = title.slice(0, 112).replace(/\s+\S*$/, '') + '…';
+                return title;
+              };
+
+              const seen = new Set();
               for (const entry of entries) {
-                const message = String(entry.message || '').trim();
+                const message = cleanTitle(entry.message);
                 if (!message || /^merge\b/i.test(message) || /stamp build version/i.test(message)) continue;
-                const suffix = entry.link ? ' ([' + entry.reference + '](' + entry.link + '))' : '';
-                groups[entry.category || classifyCommit(message)].push('* ' + message + suffix);
-                included++;
+                const category = entry.category || classifyCommit(message);
+                const key = category + ':' + message.toLowerCase();
+                if (seen.has(key)) continue;
+                seen.add(key);
+                groups[category].push({ message, link: entry.link, reference: entry.reference });
               }
+
               const sections = [
                 ['new', '✨ Fitur Baru'],
                 ['fix', '🐛 Perbaikan'],
-                ['changed', '🔄 Perubahan'],
-                ['other', '🔧 Pemeliharaan']
+                ['changed', '🔄 Peningkatan'],
+                ['other', '🔧 Lainnya']
               ];
               const channel = mode === 'stable' ? 'stabil' : 'beta';
-              let text = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\n\n';
-              text += 'Berisi perubahan sejak versi **' + baseTag + '**.\n\n';
+              let text = 'Pembaruan **' + channel + '** versi **' + tag + '**.\n\n';
+              text += 'Berisi rangkuman perubahan sejak **' + baseTag + '**.\n\n';
               for (const [key, heading] of sections) {
-                if (groups[key].length) text += '## ' + heading + '\n' + groups[key].join('\n') + '\n\n';
+                const items = groups[key];
+                if (!items.length) continue;
+                text += '## ' + heading + '\n';
+                const visible = items.slice(0, 4);
+                for (const item of visible) {
+                  const suffix = item.link ? ' ([detail](' + item.link + '))' : '';
+                  text += '- ' + item.message + suffix + '\n';
+                }
+                if (items.length > visible.length) {
+                  text += '- Dan **' + (items.length - visible.length) + ' perubahan lainnya**.\n';
+                }
+                text += '\n';
               }
               if (!checklistItems || !checklistItems.length) {
-                text += 'Rincian diambil dari commit karena tidak ada item checklist yang cocok dengan rentang rilis ini.\n\n';
+                text += '_Ringkasan dibuat dari commit karena tidak ada checklist yang cocok dengan rentang rilis ini._\n\n';
               }
-              text += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + baseTag + '...' + tag;
+              text += '[Lihat seluruh perubahan](https://github.com/' + owner + '/' + repo + '/compare/' + baseTag + '...' + tag + ').';
               return text;
             };
             // END release-notes-builder
@@ -387,9 +411,13 @@ jobs:
                     const key = message.toLowerCase();
                     if (seenItems.has(key)) continue;
                     seenItems.add(key);
+                    const matchedPr = prRefs.map(number => prCache.get(number)).find(pr =>
+                      pr && pr.merged_at && new Date(pr.merged_at) > releaseStart
+                    );
                     checklistItems.push({
                       message,
-                      category: classifyCommit(message),
+                      summary: matchedPr && matchedPr.title ? matchedPr.title : message,
+                      category: classifyCommit(matchedPr && matchedPr.title ? matchedPr.title : message),
                       link,
                       reference
                     });
