@@ -38,14 +38,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription: "Additional shortcuts:"; Flags: unchecked
-Name: "startup"; Description: "Jalankan {#MyAppName} saat &Windows dimulai"; GroupDescription: "Opsi tambahan:"; Flags: unchecked
+; dontinheritcheck: pilihan instalasi sebelumnya TIDAK dipulihkan, karena status sebenarnya bisa sudah diubah pengguna
+; dari Pengaturan aplikasi atau Task Manager; hanya mencentang di sini yang mengaktifkannya.
+Name: "startup"; Description: "Jalankan {#MyAppName} saat &Windows dimulai"; GroupDescription: "Opsi tambahan:"; Flags: unchecked dontinheritcheck
 
 [Files]
 Source: "..\dist\IRA_ZTE_Live_Signal_Charts-Portable-{#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 
-[Registry]
-; Jalankan saat Windows dimulai (per-pengguna). Opsi ini juga bisa diubah dari Pengaturan di dalam aplikasi.
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startup
+; Entri startup (Task Manager > Aplikasi startup) ditulis lewat [Code] di bawah (RegisterStartupEntry), bukan [Registry],
+; agar status Aktif/Nonaktif yang sudah dipilih pengguna tidak tertimpa saat upgrade.
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -127,10 +128,41 @@ begin
   end;
 end;
 
-// Hapus entri startup saat uninstall, termasuk jika diaktifkan belakangan dari Pengaturan aplikasi
-// (bukan lewat opsi installer), agar tidak tersisa entri yang menunjuk ke file yang sudah dihapus.
+const
+  StartupRunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
+  StartupApprovedKey = 'Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run';
+
+// Daftarkan aplikasi di Task Manager > Aplikasi startup. Entri Run SELALU dibuat (agar tampil di daftar); yang menentukan
+// Aktif/Nonaktif adalah nilai biner StartupApproved (02 00 00 00 ... = aktif, 03 00 00 00 ... = nonaktif).
+//  - "Jalankan saat Windows dimulai" dicentang  -> Aktif.
+//  - tidak dicentang, entri belum pernah ada     -> Nonaktif.
+//  - tidak dicentang, entri sudah ada (upgrade)  -> status yang ada dipertahankan (mungkin diubah pengguna lewat
+//    Task Manager atau Pengaturan aplikasi).
+procedure RegisterStartupEntry;
+var
+  HadStatus: Boolean;
+begin
+  HadStatus := RegValueExists(HKCU, StartupApprovedKey, '{#MyAppName}');
+  RegWriteStringValue(HKCU, StartupRunKey, '{#MyAppName}', '"' + ExpandConstant('{app}\{#MyAppExeName}') + '"');
+  if WizardIsTaskSelected('startup') then
+    RegWriteBinaryValue(HKCU, StartupApprovedKey, '{#MyAppName}', #2#0#0#0#0#0#0#0#0#0#0#0)
+  else if not HadStatus then
+    RegWriteBinaryValue(HKCU, StartupApprovedKey, '{#MyAppName}', #3#0#0#0#0#0#0#0#0#0#0#0);
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    RegisterStartupEntry;
+end;
+
+// Hapus kedua nilai startup saat uninstall, termasuk jika diaktifkan belakangan dari Pengaturan aplikasi atau
+// Task Manager, agar tidak tersisa entri yang menunjuk ke file yang sudah dihapus.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
-    RegDeleteValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Run', '{#MyAppName}');
+  begin
+    RegDeleteValue(HKCU, StartupRunKey, '{#MyAppName}');
+    RegDeleteValue(HKCU, StartupApprovedKey, '{#MyAppName}');
+  end;
 end;
