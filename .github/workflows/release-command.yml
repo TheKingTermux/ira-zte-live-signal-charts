@@ -261,17 +261,33 @@ jobs:
               if (/^(add|added|new|tambah|tambahkan|baru)$/.test(first)) return 'new';
               return 'changed';
             };
-            const buildReleaseNotes = ({ mode, sha, baseTag, tag, owner, repo, commits, totalCommits }) => {
+            const buildReleaseNotes = ({ mode, baseTag, tag, owner, repo, commits, totalCommits, checklistItems }) => {
               const groups = { new: [], fix: [], changed: [], other: [] };
               let included = 0;
-              for (const item of [...commits].reverse()) {
-                if ((item.parents || []).length > 1) continue;
-                const message = String((item.commit && item.commit.message) || '').split('\n')[0].trim();
-                if (!message || /^merge\b/i.test(message) || /stamp build version/i.test(message)) continue;
-                const fullSha = String(item.sha || '');
-                const shortSha = fullSha.slice(0, 7);
-                const commitUrl = item.html_url || ('https://github.com/' + owner + '/' + repo + '/commit/' + fullSha);
-                groups[classifyCommit(message)].push('* ' + message + ' ([' + shortSha + '](' + commitUrl + '))');
+              const entries = checklistItems && checklistItems.length
+                ? checklistItems.map(item => ({
+                    message: item.message,
+                    category: classifyCommit(item.message),
+                    link: item.link,
+                    reference: item.reference
+                  }))
+                : [...commits].reverse()
+                    .filter(item => (item.parents || []).length <= 1)
+                    .map(item => {
+                      const message = String((item.commit && item.commit.message) || '').split('\\n')[0].trim();
+                      const fullSha = String(item.sha || '');
+                      return {
+                        message,
+                        category: classifyCommit(message),
+                        link: item.html_url || ('https://github.com/' + owner + '/' + repo + '/commit/' + fullSha),
+                        reference: fullSha.slice(0, 7)
+                      };
+                    });
+              for (const entry of entries) {
+                const message = String(entry.message || '').trim();
+                if (!message || /^merge\\b/i.test(message) || /stamp build version/i.test(message)) continue;
+                const suffix = entry.link ? ' ([ ' + entry.reference + '](' + entry.link + '))' : '';
+                groups[entry.category || classifyCommit(message)].push('* ' + message + suffix);
                 included++;
               }
               const sections = [
@@ -281,13 +297,13 @@ jobs:
                 ['other', '🔧 Pemeliharaan']
               ];
               const channel = mode === 'stable' ? 'stabil' : 'beta';
-              let text = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\n\n';
-              text += 'Berisi perubahan sejak versi **' + baseTag + '**.\n\n';
+              let text = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\\n\\n';
+              text += 'Berisi perubahan sejak versi **' + baseTag + '**.\\n\\n';
               for (const [key, heading] of sections) {
-                if (groups[key].length) text += '## ' + heading + '\n' + groups[key].join('\n') + '\n\n';
+                if (groups[key].length) text += '## ' + heading + '\\n' + groups[key].join('\\n') + '\\n\\n';
               }
-              if (totalCommits > included) {
-                text += 'Menampilkan ' + included + ' dari ' + totalCommits + ' commit yang tersedia.\n\n';
+              if (!checklistItems || !checklistItems.length) {
+                text += 'Rincian diambil dari commit karena tidak ada item checklist yang cocok dengan rentang rilis ini.\\n\\n';
               }
               text += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + baseTag + '...' + tag;
               return text;
@@ -301,26 +317,97 @@ jobs:
                   owner, repo, basehead: baseTag + '...' + sourceSha, per_page: 100
                 });
                 const commits = comparison.data.commits || [];
-                if (commits.length) {
+                const commitShas = new Set(commits.map(item => String(item.sha || '').toLowerCase()));
+                const baseRelease = releases.find(release => release.tag_name === baseTag);
+                const releaseStart = new Date(baseRelease?.published_at || baseRelease?.created_at || 0);
+                const issueTitlePrefix = 'Want to Add or Fix some feature';
+                const trackedIssues = await github.paginate(github.rest.issues.listForRepo, {
+                  owner, repo, state: 'all', per_page: 100, sort: 'created', direction: 'asc'
+                });
+                const matchingIssues = trackedIssues.filter(issue =>
+                  !issue.pull_request && String(issue.title || '').startsWith(issueTitlePrefix)
+                );
+                const prCache = new Map();
+                const checklistItems = [];
+                const seenItems = new Set();
+                for (const issue of matchingIssues) {
+                  const issueBody = String(issue.body || '');
+                  const lines = issueBody.split(/\\r?\\n/);
+                  for (const line of lines) {
+                    if (!/^\\s*[-*+]\\s*\\[x\\]\\s+/i.test(line)) continue;
+                    let message = line.replace(/^\\s*[-*+]\\s*\\[x\\]\\s+/i, '').trim();
+                    const commitMatches = [...message.matchAll(/https?:\\/\\/github\\.com\\/[^\\s)]+\\/commit\\/([0-9a-f]{7,40})/gi)];
+                    const prRefs = [...message.matchAll(/(?:^|\\s)#(\\d+)\\b/g)].map(match => Number(match[1]));
+                    let matched = false;
+                    let link = issue.html_url;
+                    let reference = '#' + issue.number;
+                    if (commitMatches.length) {
+                      const match = commitMatches.find(entry => commitShas.has(entry[1].toLowerCase()));
+                      if (match) {
+                        link = 'https://github.com/' + owner + '/' + repo + '/commit/' + match[1];
+                        reference = match[1].slice(0, 7);
+                        matched = true;
+                      }
+                    }
+                    if (!matched && prRefs.length) {
+                      for (const number of prRefs) {
+                        if (!prCache.has(number)) {
+                          try {
+                            const response = await github.rest.pulls.get({ owner, repo, pull_number: number });
+                            prCache.set(number, response.data);
+                          } catch (error) {
+                            prCache.set(number, null);
+                          }
+                        }
+                        const pr = prCache.get(number);
+                        if (pr && pr.merged_at && new Date(pr.merged_at) > releaseStart
+                            && new Date(pr.merged_at) <= new Date()) {
+                          link = pr.html_url || ('https://github.com/' + owner + '/' + repo + '/pull/' + number);
+                          reference = 'PR #' + number;
+                          matched = true;
+                          break;
+                        }
+                      }
+                    }
+                    // Item tanpa tautan PR/commit hanya bisa ditanggalisasi secara aman lewat tanggal issue selesai.
+                    if (!matched && !commitMatches.length && !prRefs.length && issue.closed_at
+                        && new Date(issue.closed_at) > releaseStart && new Date(issue.closed_at) <= new Date()) {
+                      link = issue.html_url;
+                      reference = 'Issue #' + issue.number;
+                      matched = true;
+                    }
+                    if (!matched) continue;
+                    message = message
+                      .replace(/https?:\\/\\/github\\.com\\/[^\\s)]+\\/commit\\/[0-9a-f]{7,40}/gi, '')
+                      .replace(/\\s+#\\d+\\b/g, '')
+                      .replace(/\\s+/g, ' ')
+                      .trim()
+                      .replace(/[—–-]\\s*$/, '');
+                    if (!message) continue;
+                    const key = message.toLowerCase();
+                    if (seenItems.has(key)) continue;
+                    seenItems.add(key);
+                    checklistItems.push({
+                      message,
+                      category: classifyCommit(message),
+                      link,
+                      reference
+                    });
+                  }
+                }
+                if (commits.length || checklistItems.length) {
                   notes = buildReleaseNotes({
-                    mode, sha: sourceSha, baseTag, tag, owner, repo,
-                    commits, totalCommits: comparison.data.total_commits || commits.length
+                    mode, baseTag, tag, owner, repo,
+                    commits, totalCommits: comparison.data.total_commits || commits.length,
+                    checklistItems
                   });
+                  core.info('Checklist release notes: ' + checklistItems.length + ' item dari ' + matchingIssues.length + ' issue yang cocok.');
                 }
               } catch (error) {
-                core.warning('Gagal membuat catatan rilis dari commit: ' + error.message);
+                core.warning('Gagal membuat catatan rilis dari checklist/commit: ' + error.message);
               }
             }
-            if (!notes) {
-              const channel = mode === 'stable' ? 'stabil' : 'beta';
-              notes = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\n\n';
-              if (previousTag) {
-                notes += 'Perubahan sejak versi **' + previousTag + '** belum dapat dirinci otomatis.\n\n';
-                notes += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + previousTag + '...' + tag;
-              } else {
-                notes += 'Rilis awal dari branch **' + sourceRef + '**.';
-              }
-            }
+
 
             core.setOutput('mode', mode);
             core.setOutput('tag', buildTag);
