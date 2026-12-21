@@ -530,7 +530,7 @@ class OoklaSpeedTest(private val errorLog: ErrorLog) {
                 if (rel >= PHASE_SECONDS) break
             }
         } finally {
-            ctl.stop.set()
+            ctl.stop.set(true)
             for (thread in threads) { try { thread.join(1000) } catch (e: InterruptedException) { } }
         }
         val average = if (warmTime >= 0 && windows.isNotEmpty() && rel - warmTime > 0)
