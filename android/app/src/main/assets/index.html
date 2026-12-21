@@ -1051,18 +1051,18 @@
                 text = text.charAt(0).toUpperCase() + text.slice(1);
                 result.groups[key].push({ text: text, author: author, ref: ref, url: refUrl });
                 result.total++;
-            };;
+            };
 
             lines.forEach(raw => {
                 const line = raw.trim();
                 if (!line) return;
-                const full = line.match(/(?:Full Changelog|Perbandingan lengkap)\\*{0,2}:?\\s*(https?:\\/\\/\\S+)/i);
+                const full = line.match(/(?:Full Changelog|Perbandingan lengkap)\*{0,2}:?\s*(https?:\/\/\S+)/i);
                 if (full) { result.changelogUrl = full[1]; return; }
                 const heading = line.match(/^#{1,6}\s*(.+)$/);
                 if (heading) { headingKey = releaseHeadingKey(heading[1]); return; }
                 const bullet = line.match(/^[*+-]\s+(.*)$/);
                 if (bullet) { addItem(bullet[1]); return; }
-                const since = line.match(/(?:Changes since|Perubahan sejak versi)\\s+\\*{0,2}(\\S+?)\\*{0,2}\\.?$/i);
+                const since = line.match(/(?:Changes since|Perubahan sejak versi)\s+\*{0,2}(\S+?)\*{0,2}\.?$/i);
                 if (since) { result.since = since[1]; return; }
                 result.intro.push(line);
             });
