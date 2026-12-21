@@ -263,22 +263,33 @@ jobs:
             };
             const buildReleaseNotes = ({ mode, sha, baseTag, tag, owner, repo, commits, totalCommits }) => {
               const groups = { new: [], fix: [], changed: [], other: [] };
+              let included = 0;
               for (const item of [...commits].reverse()) {
                 if ((item.parents || []).length > 1) continue;
                 const message = String((item.commit && item.commit.message) || '').split('\n')[0].trim();
                 if (!message || /^merge\b/i.test(message) || /stamp build version/i.test(message)) continue;
-                groups[classifyCommit(message)].push('* ' + message + ' (' + String(item.sha).slice(0, 7) + ')');
+                const fullSha = String(item.sha || '');
+                const shortSha = fullSha.slice(0, 7);
+                const commitUrl = item.html_url || ('https://github.com/' + owner + '/' + repo + '/commit/' + fullSha);
+                groups[classifyCommit(message)].push('* ' + message + ' ([' + shortSha + '](' + commitUrl + '))');
+                included++;
               }
-              const sections = [['new', '✨ Baru'], ['fix', '🐛 Perbaikan'], ['changed', '🔄 Perubahan'], ['other', '🔧 Lainnya']];
-              let text = 'Automated ' + mode + ' release for commit ' + String(sha).slice(0, 7) + '.\n\n';
-              text += 'Changes since ' + baseTag + '.\n\n';
+              const sections = [
+                ['new', '✨ Fitur Baru'],
+                ['fix', '🐛 Perbaikan'],
+                ['changed', '🔄 Perubahan'],
+                ['other', '🔧 Pemeliharaan']
+              ];
+              const channel = mode === 'stable' ? 'stabil' : 'beta';
+              let text = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\n\n';
+              text += 'Berisi perubahan sejak versi **' + baseTag + '**.\n\n';
               for (const [key, heading] of sections) {
                 if (groups[key].length) text += '## ' + heading + '\n' + groups[key].join('\n') + '\n\n';
               }
-              if (totalCommits > commits.length) {
-                text += 'Menampilkan ' + commits.length + ' dari ' + totalCommits + ' commit.\n\n';
+              if (totalCommits > included) {
+                text += 'Menampilkan ' + included + ' dari ' + totalCommits + ' commit yang tersedia.\n\n';
               }
-              text += '**Full Changelog**: https://github.com/' + owner + '/' + repo + '/compare/' + baseTag + '...' + tag;
+              text += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + baseTag + '...' + tag;
               return text;
             };
             // END release-notes-builder
@@ -301,20 +312,13 @@ jobs:
               }
             }
             if (!notes) {
-              // Cadangan: perilaku lama (catatan otomatis GitHub / tautan perbandingan).
-              notes = 'Automated ' + mode + ' release for commit ' + sourceSha.slice(0, 7) + '.\n\n';
+              const channel = mode === 'stable' ? 'stabil' : 'beta';
+              notes = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\\n\\n';
               if (previousTag) {
-                notes += 'Changes since ' + previousTag + '.\n\n';
-                try {
-                  const generated = await github.rest.repos.generateReleaseNotes({
-                    owner, repo, tag_name: tag, target_commitish: sourceRef, previous_tag_name: previousTag
-                  });
-                  if (generated.data.body) notes += generated.data.body;
-                } catch (error) {
-                  notes += 'Compare changes: https://github.com/' + owner + '/' + repo + '/compare/' + previousTag + '...' + tag;
-                }
+                notes += 'Perubahan sejak versi **' + previousTag + '** belum dapat dirinci otomatis.\\n\\n';
+                notes += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + previousTag + '...' + tag;
               } else {
-                notes += 'Automated build from the ' + sourceRef + ' branch.';
+                notes += 'Rilis awal dari branch **' + sourceRef + '**.';
               }
             }
 
