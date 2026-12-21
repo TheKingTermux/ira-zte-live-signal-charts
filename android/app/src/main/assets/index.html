@@ -1015,7 +1015,7 @@
                             ref = linkedRef[1];
                         }
                     } catch (error) {}
-                    text = text.replace(linkedRef[0], '').trim();
+                    text = text.replace(linkedRef[0], '').replace(/\s*\(\s*\)\s*$/, '').trim();
                 }
                 text = text.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
                 const by = text.match(/^(.*?)\s+by\s+@([\w-]+)\s+in\s+(https?:\/\/\S+)\s*$/);
