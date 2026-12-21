@@ -517,6 +517,9 @@ class MainActivity : Activity() {
     // Catatan error native; ikut diekspor lewat AndroidBridge.getErrorLog().
     private val errorLog = ErrorLog()
 
+    // Speed test Ookla native (lihat OoklaSpeedTest.kt); dikendalikan halaman lewat AndroidBridge.
+    private val speedTest by lazy { OoklaSpeedTest(errorLog) }
+
     private fun logError(source: String, operation: String, error: Throwable, details: Map<String, Any?> = emptyMap(), level: String = "error") {
         val name = error.javaClass.simpleName
         val message = error.message ?: ""
@@ -695,11 +698,78 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun getAppVersion(): String = installedVersion()
 
+        // ---- Ping: ICMP dengan cadangan jabat tangan TCP ----
+        // Satu paket ICMP yang hilang tidak boleh langsung menjadi "timeout": sebagian jaringan/router membatasi ICMP
+        // dan sebagian perangkat tidak mendukung opsi ping tertentu. Urutan: ICMP -> ICMP ulang -> TCP connect
+        // (waktu jabat tangan TCP setara RTT). Bila ICMP gagal terus padahal TCP berhasil, ICMP dilewati sementara.
+        @Volatile private var icmpFailStreak = 0
+        @Volatile private var icmpDisabledUntil = 0L
+
+        private fun pingTargetOrNull(host: String?): String? {
+            val target = host?.trim().orEmpty()
+            if (target.isEmpty() || target.length > 253 || target.startsWith("-") ||
+                !target.matches(Regex("[A-Za-z0-9.-]+"))) return null
+            return target
+        }
+
+        private fun icmpPingMs(target: String, waitSeconds: Int): Double? {
+            return try {
+                val process = ProcessBuilder("ping", "-c", "1", "-W", waitSeconds.toString(), target)
+                    .redirectErrorStream(true).start()
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                val exitCode = process.waitFor()
+                if (exitCode != 0) {
+                    errorLog.add("ping", "ping_icmp", "Ping ICMP $target gagal (kode keluar $exitCode)",
+                        mapOf("host" to target, "exit_code" to exitCode, "output" to output.take(300)),
+                        dedupeKey = "ping:icmp:$target:$exitCode", level = "warning")
+                    null
+                } else Regex("time[=<]\\s*([0-9.]+)").find(output)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.5
+            } catch (e: Exception) {
+                logError("ping", "ping_icmp", e, mapOf("host" to target), level = "warning")
+                null
+            }
+        }
+
+        private fun tcpPingMs(target: String, port: Int, timeoutMs: Int): Double? {
+            return try {
+                val address = java.net.InetAddress.getByName(target)   // DNS tidak dihitung sebagai latensi
+                val started = System.nanoTime()
+                java.net.Socket().use { socket -> socket.connect(java.net.InetSocketAddress(address, port), timeoutMs) }
+                (System.nanoTime() - started) / 1_000_000.0
+            } catch (e: Exception) {
+                null
+            }
+        }
+
+        // Mengembalikan latensi dalam ms, atau -1.0 bila semua cara gagal.
+        private fun measureLatencyMs(target: String): Double {
+            val now = System.currentTimeMillis()
+            if (now >= icmpDisabledUntil) {
+                icmpPingMs(target, 1)?.let { icmpFailStreak = 0; return it }
+                icmpPingMs(target, 1)?.let { icmpFailStreak = 0; return it }   // satu paket hilang bukan berarti timeout
+            }
+            for (port in intArrayOf(443, 80)) {
+                val value = tcpPingMs(target, port, 1500) ?: continue
+                if (now >= icmpDisabledUntil) {
+                    icmpFailStreak++
+                    if (icmpFailStreak >= 3) {
+                        icmpDisabledUntil = now + 5 * 60_000L
+                        errorLog.add("ping", "icmp_disabled", "ICMP gagal berturut-turut tetapi TCP berhasil; ping memakai TCP selama 5 menit",
+                            mapOf("host" to target, "port" to port), dedupeKey = "ping:icmp_disabled", level = "warning")
+                    }
+                }
+                return value
+            }
+            return -1.0
+        }
+
         // Ping di thread latar; hasil dikirim ke window.onPingResult(id, nilai) tanpa memblokir UI.
         @JavascriptInterface
         fun pingHostAsync(id: Int, host: String?) {
             Thread {
-                val value = pingHost(host)
+                val target = pingTargetOrNull(host)
+                val ms = if (target == null) -1.0 else measureLatencyMs(target)
+                val value = if (ms < 0) -1.0 else Math.round(ms * 10) / 10.0
                 val script = "window.onPingResult && window.onPingResult($id, $value);"
                 runOnUiThread { webView.evaluateJavascript(script, null) }
             }.start()
@@ -707,24 +777,9 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun pingHost(host: String?): Int {
-            val target = host?.trim().orEmpty()
-            if (target.isEmpty() || target.length > 253 || target.startsWith("-") ||
-                !target.matches(Regex("[A-Za-z0-9.-]+"))) return -1
-            return try {
-                val process = ProcessBuilder("ping", "-c", "1", "-W", "2", target)
-                    .redirectErrorStream(true).start()
-                val output = process.inputStream.bufferedReader().use { it.readText() }
-                val exitCode = process.waitFor()
-                if (exitCode != 0) {
-                    errorLog.add("ping", "ping_host", "Ping $target gagal (kode keluar $exitCode)",
-                        mapOf("host" to target, "exit_code" to exitCode, "output" to output.take(300)),
-                        dedupeKey = "ping:host:$target:$exitCode")
-                    -1
-                } else Regex("time[=<]([0-9.]+)").find(output)?.groupValues?.get(1)?.toDoubleOrNull()?.toInt() ?: 0
-            } catch (e: Exception) {
-                logError("ping", "ping_host", e, mapOf("host" to target))
-                -1
-            }
+            val target = pingTargetOrNull(host) ?: return -1
+            val ms = measureLatencyMs(target)
+            return if (ms < 0) -1 else Math.max(1, Math.round(ms).toInt())
         }
 
         // Cek internet di-cache dan diperbarui di thread latar agar pengambilan data router tidak ikut menunggu
@@ -761,6 +816,16 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun getErrorLog(): String = errorLog.snapshot()
+
+        // ---- Speed test Ookla (native; hasil dibaca halaman dengan polling getSpeedTestStatus) ----
+        @JavascriptInterface
+        fun startSpeedTest(): String = speedTest.start()
+
+        @JavascriptInterface
+        fun getSpeedTestStatus(): String = speedTest.status()
+
+        @JavascriptInterface
+        fun cancelSpeedTest(): String = speedTest.cancel()
 
         // ---- Konfigurasi alamat router (SharedPreferences) ----
         private val settings by lazy { getSharedPreferences("ira_settings", android.content.Context.MODE_PRIVATE) }
@@ -828,7 +893,7 @@ class MainActivity : Activity() {
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Referer", "http://$ip/index.html")
                 setRequestProperty("Origin", "http://$ip")
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 YaBrowser/26.11.0.2030 Yowser/2.5 Safari/537.36")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; arm_64; Android 17; SM-G965F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.109 YaBrowser/26.12.1.125 Mobile Safari/537.36")
                 setRequestProperty("z-mode", "0"); setRequestProperty("z-tag", "nwinfo_get_netinfo")
                 setRequestProperty("X-Requested-With", "XMLHttpRequest")
             }

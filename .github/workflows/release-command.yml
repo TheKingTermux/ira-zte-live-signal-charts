@@ -33,13 +33,20 @@ jobs:
             const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
             const command = context.payload.comment.body.trim();
             const mode = command === '/build stable' ? 'rilis stabil' : 'rilis beta';
+            const isPrBuild = command !== '/build stable' && !!(context.payload.issue && context.payload.issue.pull_request);
             await github.rest.issues.createComment({
               owner, repo, issue_number: context.issue.number,
-              body: '⏳ **' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' sedang dilakukan.** Bot sedang menyiapkan versi, membangun EXE dan APK, lalu menerbitkan release. Saya akan membalas lagi setelah proses selesai.' + BOT_MARKER
+              body: (isPrBuild
+                ? '⏳ **Build uji PR #' + context.issue.number + ' sedang dilakukan.** Bot menggabungkan PR ini dengan `dev` HANYA di branch sementara (PR dan `dev` tidak diubah), membangun EXE dan APK, tetapi TIDAK merilis. Hasilnya tersedia sebagai artifact dan saya akan membalas lagi setelah selesai.'
+                : '⏳ **' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' sedang dilakukan.** Bot sedang menyiapkan versi, membangun EXE dan APK, lalu menerbitkan release. Saya akan membalas lagi setelah proses selesai.') + BOT_MARKER
             });
 
   prepare:
-    if: github.event.comment.user.login == github.repository_owner
+    # Hanya untuk perintah build dari pemilik repo (sebelumnya berjalan, lalu gagal, untuk SETIAP komentar pemilik).
+    if: >-
+      contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.event.comment.user.type != 'Bot'
     runs-on: ubuntu-latest
     permissions: {}
     outputs:
@@ -49,6 +56,10 @@ jobs:
       prerelease: ${{ steps.version.outputs.prerelease }}
       notes: ${{ steps.version.outputs.notes }}
       source_ref: ${{ steps.version.outputs.source_ref }}
+      is_pr_build: ${{ steps.version.outputs.is_pr_build }}
+      pr_number: ${{ steps.version.outputs.pr_number }}
+      pr_title: ${{ steps.version.outputs.pr_title }}
+      pr_summary: ${{ steps.version.outputs.pr_summary }}
     steps:
       - name: Generate Bot Token
         id: get_bug_bot_token
@@ -74,6 +85,9 @@ jobs:
             const sourceRef = mode === 'stable' ? 'main' : 'dev';
             const sourceBranch = await github.rest.repos.getBranch({ owner, repo, branch: sourceRef });
             const sourceSha = sourceBranch.data.commit.sha;
+            // /build beta pada sebuah PR = build uji: PR digabung dengan dev hanya di branch sementara dan TIDAK dirilis.
+            const prNumber = context.payload.issue && context.payload.issue.pull_request ? context.payload.issue.number : null;
+            const isPrBuild = mode === 'beta' && !!prNumber;
             const releases = await github.paginate(github.rest.repos.listReleases, {
               owner, repo, per_page: 100
             });
@@ -127,10 +141,67 @@ jobs:
             }
 
             // Create an isolated, version-stamped source branch. Never mutate main/dev.
-            const buildBranch = 'automation/build-' + tag.replace(/[^A-Za-z0-9._-]/g, '-') + '-' + context.runId;
+            // Build PR memakai label berakhiran -pr<nomor> (mis. 1.1-dev.13-pr7); tidak ada tag/rilis yang dibuat.
+            const buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
+            const buildBranch = 'automation/build-' + buildTag.replace(/[^A-Za-z0-9._-]/g, '-') + '-' + context.runId;
             await github.rest.git.createRef({
               owner, repo, ref: 'refs/heads/' + buildBranch, sha: sourceSha
             });
+
+            // ----- /build beta pada PR: PR ditumpuk di atas dev PADA BRANCH SEMENTARA ini saja (dev & PR tidak diubah). -----
+            // File yang diubah PR menimpa file di dev (tanpa merge, jadi tidak ada konflik); file yang dihapus PR ikut dihapus.
+            // File workflow dilewati: App butuh izin Workflows untuk mengubahnya, dan build memakai workflow dari dev.
+            let prSummary = '';
+            let prTitle = '';
+            if (isPrBuild) {
+              const pr = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+              prTitle = pr.data.title || '';
+              const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: prNumber, per_page: 100 });
+              const readTree = async (sha) => {
+                const modes = new Map();
+                try {
+                  const response = await github.rest.git.getTree({ owner, repo, tree_sha: sha, recursive: 'true' });
+                  for (const item of response.data.tree || []) if (item.type === 'blob') modes.set(item.path, item.mode);
+                } catch (error) {
+                  core.warning('Gagal membaca daftar file ' + String(sha).slice(0, 7) + ': ' + error.message);
+                }
+                return modes;
+              };
+              const devFiles = await readTree(sourceSha);
+              const prFiles = await readTree(pr.data.head.sha);
+              const isWorkflow = (path) => String(path || '').startsWith('.github/workflows/');
+              const entries = [];
+              const skipped = [];
+              let added = 0, changed = 0, removed = 0;
+              for (const file of files) {
+                if (isWorkflow(file.filename) || isWorkflow(file.previous_filename)) { skipped.push(file.filename); continue; }
+                if (file.status === 'removed') {
+                  if (devFiles.has(file.filename)) {
+                    entries.push({ path: file.filename, mode: devFiles.get(file.filename), type: 'blob', sha: null });
+                    removed++;
+                  }
+                  continue;
+                }
+                if (file.status === 'renamed' && file.previous_filename && devFiles.has(file.previous_filename)) {
+                  entries.push({ path: file.previous_filename, mode: devFiles.get(file.previous_filename), type: 'blob', sha: null });
+                }
+                entries.push({ path: file.filename, mode: prFiles.get(file.filename) || devFiles.get(file.filename) || '100644', type: 'blob', sha: file.sha });
+                if (devFiles.has(file.filename)) changed++; else added++;
+              }
+              if (entries.length) {
+                const baseCommit = await github.rest.git.getCommit({ owner, repo, commit_sha: sourceSha });
+                const tree = await github.rest.git.createTree({ owner, repo, base_tree: baseCommit.data.tree.sha, tree: entries });
+                const commit = await github.rest.git.createCommit({
+                  owner, repo, tree: tree.data.sha, parents: [sourceSha],
+                  message: 'chore: tumpuk PR #' + prNumber + ' di atas dev untuk build uji (tidak digabung ke dev)'
+                });
+                await github.rest.git.updateRef({ owner, repo, ref: 'heads/' + buildBranch, sha: commit.data.sha, force: false });
+              } else {
+                core.warning('PR #' + prNumber + ' tidak punya perubahan file yang bisa ditumpuk; build memakai dev apa adanya.');
+              }
+              prSummary = changed + ' file diubah, ' + added + ' file baru, ' + removed + ' file dihapus'
+                + (skipped.length ? '; file workflow dilewati: ' + skipped.join(', ') : '');
+            }
 
             const stampFile = async (path, transform) => {
               const response = await github.rest.repos.getContent({
@@ -146,7 +217,7 @@ jobs:
               }
               await github.rest.repos.createOrUpdateFileContents({
                 owner, repo, path, branch: buildBranch,
-                message: 'chore: stamp build version ' + tag,
+                message: 'chore: stamp build version ' + buildTag,
                 sha: response.data.sha,
                 content: Buffer.from(updated, 'utf8').toString('base64')
               });
@@ -155,7 +226,7 @@ jobs:
             await stampFile('router_app.py', source => {
               const updated = source.replace(
                 /^APP_VERSION\s*=\s*["'][^"']*["']/m,
-                'APP_VERSION = "' + tag + '"'
+                'APP_VERSION = "' + buildTag + '"'
               );
               if (updated === source) throw new Error('APP_VERSION assignment not found in router_app.py');
               return updated;
@@ -164,13 +235,13 @@ jobs:
             await stampFile('android/app/build.gradle', source => {
               const updated = source.replace(
                 /^\s*versionName\s+.*$/m,
-                '        versionName "' + tag + '"'
+                '        versionName "' + buildTag + '"'
               );
               if (updated === source) throw new Error('versionName assignment not found in android/app/build.gradle');
               return updated;
             });
 
-            const title = 'v' + tag;
+            const title = 'v' + buildTag;
             const previousTag = releases[0]?.tag_name || '';
             // Rilis stabil dibandingkan dengan rilis stabil sebelumnya (semua perubahan beta ikut tercatat).
             const baseTag = mode === 'stable' ? (stable[0]?.tag_name || previousTag) : previousTag;
@@ -212,8 +283,8 @@ jobs:
             };
             // END release-notes-builder
 
-            let notes = '';
-            if (baseTag) {
+            let notes = isPrBuild ? ('Build uji PR #' + prNumber + ' (tidak dirilis).') : '';
+            if (baseTag && !isPrBuild) {
               try {
                 const comparison = await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', {
                   owner, repo, basehead: baseTag + '...' + sourceSha, per_page: 100
@@ -248,11 +319,15 @@ jobs:
             }
 
             core.setOutput('mode', mode);
-            core.setOutput('tag', tag);
+            core.setOutput('tag', buildTag);
             core.setOutput('title', title);
             core.setOutput('prerelease', mode === 'beta' ? 'true' : 'false');
             core.setOutput('notes', notes);
             core.setOutput('source_ref', buildBranch);
+            core.setOutput('is_pr_build', isPrBuild ? 'true' : 'false');
+            core.setOutput('pr_number', isPrBuild ? String(prNumber) : '');
+            core.setOutput('pr_title', prTitle);
+            core.setOutput('pr_summary', prSummary);
 
   build-exe:
     needs: prepare
@@ -278,7 +353,8 @@ jobs:
 
   publish:
     needs: [prepare, build-exe, build-apk]
-    if: needs.prepare.outputs.tag != ''
+    # Build uji PR (/build beta pada PR) tidak pernah dirilis: lihat job report-pr-build.
+    if: needs.prepare.outputs.tag != '' && needs.prepare.outputs.is_pr_build != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -536,6 +612,8 @@ jobs:
               '- `/cmd` — menampilkan daftar perintah ini.',
               '- `/build beta` — membuat rilis beta dari branch `dev`.',
               '- `/build stable` — membuat rilis stabil dari branch `main`.',
+              '- `/build beta` pada sebuah PR — build uji: PR digabung dengan `dev` hanya di branch sementara (PR dan `dev` tidak diubah), tidak dirilis; hasilnya berupa artifact.',
+              '- `/push` atau `/push stable` — menyamakan file `main` dengan `dev` (tanpa menulis ulang riwayat).',
               '',
               '**Catatan:** perintah build hanya dapat dijalankan oleh pemilik repositori. Kirim perintah sebagai komentar tersendiri.'
             ].join('\n') + BOT_MARKER;
@@ -549,7 +627,7 @@ jobs:
     # bot yang LEBIH LAMA dari perintah ini. Perintah terbaru dan balasan bot untuknya tetap tampil. Komentar lain
     # (diskusi, pengguna lain, bot lain) tidak disentuh.
     if: >-
-      contains(fromJSON('["/build beta","/build stable","/cmd"]'), github.event.comment.body) &&
+      contains(fromJSON('["/build beta","/build stable","/cmd","/push","/push stable"]'), github.event.comment.body) &&
       github.event.comment.user.login == github.repository_owner &&
       github.event.comment.user.type != 'Bot' &&
       !endsWith(github.event.comment.user.login, '[bot]')
@@ -571,7 +649,7 @@ jobs:
             const issueNumber = context.issue.number;
             const currentId = Number(context.payload.comment.id);
             const MARKER = '<!-- ira-zte-release-bot -->';
-            const COMMANDS = ['/build beta', '/build stable', '/cmd'];
+            const COMMANDS = ['/build beta', '/build stable', '/cmd', '/push', '/push stable'];
 
             const isBot = (comment) => !!comment.user && (comment.user.type === 'Bot' || String(comment.user.login).endsWith('[bot]'));
             // Pesan bot dikenali dari penanda tak terlihat; pesan dari versi workflow lama (belum bertanda)
@@ -613,4 +691,123 @@ jobs:
             // Merapikan komentar hanyalah kosmetik: kegagalan hanya diberi peringatan, tidak menggagalkan workflow.
             if (failures.length) {
               core.warning('Gagal menyembunyikan ' + failures.length + ' komentar. Pastikan GitHub App punya izin Issues (dan Pull requests) Read & write. Contoh: ' + failures[0]);
+            }
+
+  report-pr-build:
+    name: Report PR build
+    needs: [prepare, build-exe, build-apk]
+    # Build uji PR: hasilnya hanya berupa artifact pada run ini (tidak ada tag/rilis); pemilik diberi tahu lewat komentar.
+    if: >-
+      needs.prepare.outputs.is_pr_build == 'true' &&
+      needs.build-exe.result == 'success' &&
+      needs.build-apk.result == 'success'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Generate Bot Token
+        id: get_bug_bot_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Reply with PR build result
+        uses: actions/github-script@v7
+        env:
+          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
+          PR_TITLE: ${{ needs.prepare.outputs.pr_title }}
+          PR_SUMMARY: ${{ needs.prepare.outputs.pr_summary }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
+        with:
+          github-token: ${{ steps.get_bug_bot_token.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
+            const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
+            const lines = [
+              '✅ **Build uji PR #' + process.env.PR_NUMBER + ' selesai (tidak dirilis).** Versi build: `' + process.env.BUILD_VERSION + '`.',
+              '',
+              'PR digabung dengan `dev` hanya di branch sementara; **PR dan `dev` tidak diubah** dan tidak ada rilis yang dibuat.',
+              process.env.PR_SUMMARY ? 'Ringkasan penumpukan: ' + process.env.PR_SUMMARY + '.' : '',
+              '',
+              'Unduh EXE dan APK dari bagian **Artifacts** pada [run ini](' + runUrl + ') (tersimpan 14 hari).'
+            ].filter((line, index, all) => line !== '' || (all[index - 1] !== '' && index < all.length - 1));
+            await github.rest.issues.createComment({
+              owner, repo, issue_number: context.issue.number,
+              body: lines.join('\n') + BOT_MARKER
+            });
+
+  push-main:
+    name: Sync main with dev
+    # /push atau /push stable: membuat file di `main` SAMA dengan `dev` tanpa menulis ulang riwayat.
+    if: >-
+      contains(fromJSON('["/push","/push stable"]'), github.event.comment.body) &&
+      github.event.comment.user.login == github.repository_owner &&
+      github.event.comment.user.type != 'Bot' &&
+      !endsWith(github.event.comment.user.login, '[bot]')
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Generate Bot Token
+        id: get_bug_bot_token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Make main identical to dev
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.get_bug_bot_token.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
+            const SOURCE = 'dev';
+            const TARGET = 'main';
+            const say = (text) => github.rest.issues.createComment({
+              owner, repo, issue_number: context.issue.number, body: text + BOT_MARKER
+            });
+            const refSha = async (branch) => (await github.rest.git.getRef({ owner, repo, ref: 'heads/' + branch })).data.object.sha;
+            try {
+              const sourceSha = await refSha(SOURCE);
+              const targetSha = await refSha(TARGET);
+              const sourceCommit = (await github.rest.git.getCommit({ owner, repo, commit_sha: sourceSha })).data;
+              const targetCommit = (await github.rest.git.getCommit({ owner, repo, commit_sha: targetSha })).data;
+              if (sourceCommit.tree.sha === targetCommit.tree.sha) {
+                await say('ℹ️ **`/push`:** file di `' + TARGET + '` sudah sama persis dengan `' + SOURCE + '`. Tidak ada yang diubah.');
+                return;
+              }
+              const comparison = await github.request('GET /repos/{owner}/{repo}/compare/{basehead}', {
+                owner, repo, basehead: TARGET + '...' + SOURCE, per_page: 1
+              });
+              const status = comparison.data.status;
+              let newSha;
+              let method;
+              if (status === 'ahead') {
+                // main tertinggal lurus dari dev: cukup majukan (fast-forward), riwayat tetap rapi.
+                newSha = sourceSha;
+                method = 'fast-forward';
+              } else {
+                // main punya riwayat sendiri (bercabang/mendahului): tambahkan SATU commit baru berisi pohon file dev.
+                // Riwayat tidak ditulis ulang (tanpa force push), tetapi file di main menjadi sama persis dengan dev.
+                const commit = await github.rest.git.createCommit({
+                  owner, repo, tree: sourceCommit.tree.sha, parents: [targetSha],
+                  message: 'chore: samakan ' + TARGET + ' dengan ' + SOURCE + ' (/push)'
+                });
+                newSha = commit.data.sha;
+                method = 'commit baru berisi file ' + SOURCE;
+              }
+              await github.rest.git.updateRef({ owner, repo, ref: 'heads/' + TARGET, sha: newSha, force: false });
+              let text = '✅ **`/push`:** `' + TARGET + '` sekarang memiliki file yang sama persis dengan `' + SOURCE + '` (' + method + ', `' + newSha.slice(0, 7) + '`).';
+              if (status === 'ahead') {
+                text += ' ' + comparison.data.ahead_by + ' commit dari `' + SOURCE + '` masuk ke `' + TARGET + '`.';
+              } else {
+                text += '\n\n⚠️ `' + TARGET + '` sebelumnya punya ' + (comparison.data.behind_by || 0) + ' commit yang tidak ada di `' + SOURCE
+                  + '`; isi file dari commit itu ditimpa agar sama dengan `' + SOURCE + '` (riwayatnya tetap tersimpan).';
+              }
+              await say(text);
+            } catch (error) {
+              const detail = error && error.message ? error.message : String(error);
+              let hint = ' Pastikan GitHub App punya izin **Contents: Read & write** dan aturan perlindungan branch `' + TARGET + '` mengizinkan App ini mendorong langsung.';
+              if (/workflow/i.test(detail)) hint += ' Ada perubahan di `.github/workflows`: App juga butuh izin **Workflows: Read & write**.';
+              await say('❌ **`/push` gagal:** ' + detail + '.' + hint);
+              core.setFailed('/push gagal: ' + detail);
             }

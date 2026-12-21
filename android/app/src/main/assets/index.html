@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="splash-active">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
@@ -26,6 +26,13 @@
         .modal-transition {
             transition: opacity 0.25s ease, transform 0.25s ease;
         }
+        /* Dialog yang tertutup (opacity-0) harus visibility:hidden: tanpa ini tujuh lapisan layar penuh dengan
+           backdrop-blur tetap dirender GPU di bawah splash dan dashboard, membuat animasi tersendat/berkedip. */
+        [id$="Modal"].opacity-0 { visibility: hidden; transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s linear 0.25s; }
+        [id$="Modal"]:not(.opacity-0) { visibility: visible; transition: opacity 0.25s ease, transform 0.25s ease, visibility 0s; }
+        /* Selama splash isi dashboard tidak digambar; finishSplash melepas kelas ini. Pengaman: tampil sendiri setelah 8 dtk. */
+        html.splash-active #app-body > *:not(#splash) { visibility: hidden; animation: splashSafety 0s 8s forwards; }
+        @keyframes splashSafety { to { visibility: visible; } }
 
         /* Keep the WebView layout inside the device viewport. Chart.js canvases
            otherwise retain their intrinsic width inside flex/grid containers. */
@@ -78,17 +85,24 @@
             position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column;
             align-items: center; justify-content: center; gap: 16px; overflow: hidden; color: #e2e8f0;
             background: radial-gradient(circle at 50% 42%, #0b2a55 0%, #06122b 45%, #020617 100%);
-            transition: opacity 0.55s ease, transform 0.55s ease, visibility 0.55s;
+            will-change: opacity;
+            transition: opacity 0.55s ease, visibility 0s linear 0.55s;
         }
-        #splash.splash-hide { opacity: 0; transform: scale(1.04); visibility: hidden; pointer-events: none; }
+        #splash.splash-hide { opacity: 0; visibility: hidden; pointer-events: none; }
+        #splash.splash-hide * { animation-play-state: paused !important; }
+        /* Mask tetap diam; yang bergerak hanya lapisan kisi (transform = dikerjakan compositor, tanpa repaint per frame). */
         #splash .splash-grid {
-            position: absolute; inset: 0; opacity: 0.9;
-            background-image: linear-gradient(rgba(56,189,248,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.07) 1px, transparent 1px);
-            background-size: 38px 38px;
+            position: absolute; inset: 0; opacity: 0.9; overflow: hidden;
             -webkit-mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 72%);
             mask-image: radial-gradient(circle at 50% 45%, #000 0%, transparent 72%);
+        }
+        #splash .splash-grid::before {
+            content: ''; position: absolute; inset: -38px; will-change: transform;
+            background-image: linear-gradient(rgba(56,189,248,0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.07) 1px, transparent 1px);
+            background-size: 38px 38px;
             animation: splashGrid 14s linear infinite;
         }
+        #splash .splash-title, #splash .splash-logo { will-change: transform, opacity; }
         #splash .splash-title {
             position: relative; font-size: 44px; line-height: 1; font-weight: 900; letter-spacing: 0.18em; padding-left: 0.18em;
             background: linear-gradient(180deg, #ffffff 10%, #7dd3fc 60%, #22d3ee 100%);
@@ -133,14 +147,14 @@
         #splash.splash-static .splash-bars span { animation: none; }
         #splash.splash-static .splash-ring { display: none; }
         #splash.splash-static .splash-progress i { animation: none; width: 100%; }
-        @keyframes splashTitle { from { opacity: 0; letter-spacing: 0.55em; transform: translateY(-10px); } to { opacity: 1; letter-spacing: 0.18em; transform: none; } }
+        @keyframes splashTitle { from { opacity: 0; transform: translateY(-10px) scale(1.06); } to { opacity: 1; transform: none; } }
         @keyframes splashRise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
         @keyframes splashLogo { from { opacity: 0; transform: scale(0.6) rotate(-6deg); } to { opacity: 1; transform: scale(1) rotate(0); } }
         @keyframes splashFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
         @keyframes splashRing { 0% { opacity: 0.7; transform: scale(0.96); } 100% { opacity: 0; transform: scale(1.45); } }
         @keyframes splashBar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
         @keyframes splashFill { from { width: 0; } to { width: 100%; } }
-        @keyframes splashGrid { from { background-position: 0 0; } to { background-position: 38px 38px; } }
+        @keyframes splashGrid { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(38px, 38px, 0); } }
     </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 min-h-screen overflow-y-auto p-3 flex flex-col justify-between select-none relative transition-colors duration-300">
@@ -413,9 +427,10 @@
                 <p id="router-ip-status" class="text-[10px] text-slate-500"></p>
             </div>
 
-            <div class="grid grid-cols-2 gap-2">
-                <button onclick="togglePingModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-3 py-2 rounded-xl transition-all">🛠️ Ping Tools</button>
-                <button onclick="toggleAboutModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-3 py-2 rounded-xl transition-all">ⓘ About</button>
+            <div class="grid grid-cols-3 gap-2">
+                <button onclick="togglePingModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-2 py-2 rounded-xl transition-all">🛠️ Ping Tools</button>
+                <button onclick="toggleSpeedModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-2 py-2 rounded-xl transition-all">⚡ Speed Test</button>
+                <button onclick="toggleAboutModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-2 py-2 rounded-xl transition-all">ⓘ About</button>
             </div>
 
             <div>
@@ -541,6 +556,48 @@
                 <button onclick="animateButton(this); saveRouterSetup()" class="bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2 rounded-xl text-xs font-semibold transition-all active:scale-95 flex-1">Simpan &amp; mulai</button>
             </div>
             <button onclick="useDefaultRouterIp()" class="mt-3 w-full text-[11px] text-slate-400 hover:text-cyan-300 underline underline-offset-2">Pakai default (192.168.0.1)</button>
+        </div>
+    </div>
+
+    <!-- Speed Test (server Ookla, dikerjakan native) -->
+    <div id="speedModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
+        <div id="speedBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-sm w-full mx-4 max-h-[92vh] overflow-y-auto shadow-2xl text-slate-100 transform scale-95 transition-transform duration-200">
+            <div class="flex justify-between items-center pb-2 border-b border-slate-800 mb-3">
+                <h3 class="text-sm font-bold text-cyan-400">⚡ Speed Test (Ookla)</h3>
+                <button onclick="toggleSpeedModal()" class="text-slate-400 text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
+            </div>
+            <div class="text-center py-2">
+                <div class="text-[11px] text-slate-400"><span id="speed-state" class="font-bold text-cyan-300">Siap</span> · <span id="speed-elapsed">0.0 detik</span></div>
+                <div class="mt-1"><span id="speed-live" class="text-5xl font-bold text-slate-100">—</span> <span id="speed-live-unit" class="text-sm text-slate-400">Mbps</span></div>
+                <div class="h-2 bg-slate-800 rounded-full overflow-hidden mt-3"><div id="speed-progress-bar" class="h-full bg-cyan-500 rounded-full transition-all duration-200" style="width:0%"></div></div>
+                <p id="speed-message" class="text-[11px] text-slate-400 mt-2 min-h-[16px]">Tekan tombol untuk memulai. Memakai server Ookla terdekat.</p>
+                <p id="speed-server" class="text-[10px] text-slate-500"></p>
+            </div>
+            <div class="space-y-2">
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                    <div class="flex items-baseline justify-between">
+                        <span class="text-[11px] font-semibold text-slate-300">Download</span>
+                        <span class="text-lg font-bold text-slate-100"><span id="speed-download">—</span> <span class="text-[10px] font-normal text-slate-500">Mbps</span></span>
+                    </div>
+                    <p id="speed-download-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
+                </div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                    <div class="flex items-baseline justify-between">
+                        <span class="text-[11px] font-semibold text-slate-300">Upload</span>
+                        <span class="text-lg font-bold text-slate-100"><span id="speed-upload">—</span> <span class="text-[10px] font-normal text-slate-500">Mbps</span></span>
+                    </div>
+                    <p id="speed-upload-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
+                </div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                    <div class="flex items-baseline justify-between">
+                        <span class="text-[11px] font-semibold text-slate-300">Latensi</span>
+                        <span class="text-lg font-bold text-slate-100"><span id="speed-latency">—</span> <span class="text-[10px] font-normal text-slate-500">ms</span></span>
+                    </div>
+                    <p id="speed-latency-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
+                </div>
+            </div>
+            <button id="btn-speed-test" onclick="animateButton(this); runSpeedTest()" class="mt-3 w-full bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95">▶ Mulai Speed Test</button>
+            <p class="text-[10px] text-slate-500 mt-2">Server Ookla terdekat dipilih otomatis; hasil tiap tahap tampil begitu selesai. Detail error ikut tersimpan di file debug JSON (About &gt; Ekspor Log).</p>
         </div>
     </div>
 
@@ -744,26 +801,37 @@
         const SPLASH_LOGO_AT_MS = 1000;   // logo muncul setelah judul
         const SPLASH_HOLD_MS = 3000;      // jeda setelah logo muncul, baru dashboard dimuat
         const SPLASH_FADE_MS = 550;
-        let splashFinished = false;
+        let splashFinished = false;   // splash sedang/telah ditutup
+        let splashReady = false;      // dashboard boleh mulai bekerja (setelah pemudaran selesai)
         const splashWaiters = [];
 
         function whenSplashDone(callback) {
-            if (splashFinished) { callback(); return; }
+            if (splashReady) { callback(); return; }
             splashWaiters.push(callback);
+        }
+
+        function releaseSplashWaiters() {
+            splashReady = true;
+            splashWaiters.splice(0).forEach(callback => {
+                try { callback(); } catch (error) { console.error('Callback setelah splash gagal:', error); }
+            });
         }
 
         function finishSplash() {
             if (splashFinished) return;
             splashFinished = true;
             try { window.sessionStorage.setItem('ira_splash_seen', '1'); } catch (error) { /* diabaikan */ }
+            // Dashboard baru digambar saat splash mulai memudar (selama splash isinya disembunyikan lewat CSS).
+            document.documentElement.classList.remove('splash-active');
             const splash = document.getElementById('splash');
             if (splash) {
                 splash.classList.add('splash-hide');
                 setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, SPLASH_FADE_MS + 150);
             }
-            splashWaiters.splice(0).forEach(callback => {
-                try { callback(); } catch (error) { console.error('Callback setelah splash gagal:', error); }
-            });
+            // Telemetri, ping, dan cek update menunggu pemudaran selesai: memulainya bersamaan membuat main thread
+            // sibuk tepat saat animasi berjalan sehingga terlihat tersendat/berkedip antara splash dan dashboard.
+            if (!splash || splash.style.transition === 'none') releaseSplashWaiters();
+            else setTimeout(releaseSplashWaiters, SPLASH_FADE_MS + 80);
         }
 
         function startSplash() {
@@ -1404,7 +1472,7 @@
         // Dipanggil MainActivity saat aplikasi kembali ke latar depan: segarkan data tanpa memuat ulang halaman.
         window.onAppResume = function() {
             try { onSystemThemeChange(); } catch (error) { console.error(error); }   // mode sistem bisa berubah saat aplikasi di latar
-            if (!splashFinished || !routerConfig.configured) return;
+            if (!splashReady || !routerConfig.configured) return;
             try { fetchTelemetry(); } catch (error) { console.error('Gagal menyegarkan data:', error); }
         };
 
@@ -1784,6 +1852,7 @@
             historyModal: () => toggleHistoryModal(),
             pingModal: () => togglePingModal(),
             aboutModal: () => toggleAboutModal(),
+            speedModal: () => toggleSpeedModal(),
             disconnectModal: () => closeDisconnectModal(),
             reconnectModal: () => closeReconnectModal(),
             updateModal: () => closeUpdateModal()   // menolak sendiri bila unduhan sedang berjalan
@@ -2710,6 +2779,146 @@
                     reject(error);
                 }
             });
+        }
+
+        // ===== Speed Test Ookla (dikerjakan native di Kotlin; halaman membaca status dengan polling) =====
+        const SPEED_PHASES = {
+            download: { value: 'speed-download', status: 'speed-download-status', decimals: 2, unit: 'Mbps' },
+            upload: { value: 'speed-upload', status: 'speed-upload-status', decimals: 2, unit: 'Mbps' },
+            latency: { value: 'speed-latency', status: 'speed-latency-status', decimals: 1, unit: 'ms' }
+        };
+        const SPEED_STATE_LABELS = { idle: 'Siap', latency: 'Mengukur latensi', download: 'Download berlangsung', upload: 'Upload berlangsung', done: 'Selesai', error: 'Gagal', cancelled: 'Dibatalkan' };
+        let speedTestRunning = false;
+
+        function speedBridge() {
+            const bridge = window.AndroidBridge;
+            return bridge && typeof bridge.startSpeedTest === 'function' && typeof bridge.getSpeedTestStatus === 'function' ? bridge : null;
+        }
+
+        function toggleSpeedModal() {
+            const modal = document.getElementById('speedModal');
+            const box = document.getElementById('speedBox');
+            const opening = modal.classList.contains('pointer-events-none');
+            modal.classList.toggle('opacity-0', !opening);
+            modal.classList.toggle('pointer-events-none', !opening);
+            box.classList.toggle('scale-95', !opening);
+            box.classList.toggle('scale-100', opening);
+        }
+
+        function withDebugHint(text) {
+            return /debug JSON/.test(text) ? text : text + ' Detail teknis ikut tersimpan di file debug JSON (About > Ekspor Log).';
+        }
+
+        function setSpeedState(text, tone) {
+            const el = document.getElementById('speed-state');
+            el.innerText = text;
+            el.className = 'font-bold ' + (tone === 'ok' ? 'text-emerald-400' : (tone === 'error' ? 'text-red-400' : 'text-cyan-300'));
+        }
+
+        function setSpeedProgress(percent, message) {
+            document.getElementById('speed-progress-bar').style.width = Math.max(0, Math.min(100, percent)) + '%';
+            if (message !== undefined) document.getElementById('speed-message').innerText = message;
+        }
+
+        // Hasil sebuah tahap ditampilkan SEGERA saat tahap itu selesai; selama berjalan, angka besar = kecepatan langsung.
+        function applySpeedStatus(status, view) {
+            setSpeedState(SPEED_STATE_LABELS[status.phase] || status.phase, status.phase === 'done' ? 'ok' : (status.phase === 'error' ? 'error' : 'info'));
+            document.getElementById('speed-elapsed').innerText = Number(status.elapsed || 0).toFixed(1) + ' detik';
+            setSpeedProgress((status.progress || 0) * 100, status.message || '');
+            const live = SPEED_PHASES[status.phase];
+            if (live && status.current && status.current[status.phase] !== null && status.current[status.phase] !== undefined && !(status.results && status.results[status.phase])) {
+                document.getElementById('speed-live').innerText = Number(status.current[status.phase]).toFixed(live.decimals);
+                document.getElementById('speed-live-unit').innerText = live.unit;
+            }
+            const serverLabel = (status.servers && (status.servers.download || status.servers.latency)) || '';
+            document.getElementById('speed-server').innerText = serverLabel;
+            Object.keys(SPEED_PHASES).forEach(kind => {
+                const meta = SPEED_PHASES[kind];
+                const result = status.results && status.results[kind];
+                if (result) {
+                    if (!view.done[kind]) {
+                        view.done[kind] = true;
+                        document.getElementById(meta.value).innerText = Number(result.avg).toFixed(meta.decimals);
+                        document.getElementById(meta.status).innerText = 'Selesai · min ' + Number(result.min).toFixed(meta.decimals) + ' / maks ' + Number(result.max).toFixed(meta.decimals)
+                            + (kind === 'latency' && result.jitter !== undefined ? ' · jitter ' + result.jitter + ' ms' : '');
+                        // Angka besar hanya diisi hasil tahap yang MASIH aktif; bila tahap berikutnya sudah berjalan,
+                        // angka besar tetap menampilkan kecepatan langsung tahap itu.
+                        if (status.phase === kind) {
+                            document.getElementById('speed-live').innerText = Number(result.avg).toFixed(meta.decimals);
+                            document.getElementById('speed-live-unit').innerText = meta.unit;
+                        }
+                    }
+                } else if (status.phase === kind) {
+                    if (status.current && status.current[kind] !== null && status.current[kind] !== undefined) document.getElementById(meta.value).innerText = Number(status.current[kind]).toFixed(meta.decimals);
+                    document.getElementById(meta.status).innerText = 'Mengukur…';
+                }
+            });
+        }
+
+        function finishSpeedTest(status) {
+            const errors = status.phase_errors || {};
+            if (status.results && status.results.download) {   // ringkasan akhir: angka besar = hasil download
+                document.getElementById('speed-live').innerText = Number(status.results.download.avg).toFixed(SPEED_PHASES.download.decimals);
+                document.getElementById('speed-live-unit').innerText = 'Mbps';
+            }
+            Object.keys(SPEED_PHASES).forEach(kind => {
+                if (status.results && status.results[kind]) return;
+                document.getElementById(SPEED_PHASES[kind].status).innerText = errors[kind] ? 'Gagal: ' + errors[kind] : (status.phase === 'cancelled' ? 'Dibatalkan' : 'Tidak ada hasil');
+            });
+            if (status.phase === 'done') {
+                setSpeedState(status.error ? 'Selesai sebagian' : 'Selesai', status.error ? 'info' : 'ok');
+                setSpeedProgress(100, status.error ? withDebugHint('Selesai, tetapi: ' + status.error) : 'Selesai. Hasil setiap tahap ditampilkan begitu tahap itu rampung.');
+            } else if (status.phase === 'cancelled') {
+                setSpeedState('Dibatalkan', 'info');
+                setSpeedProgress((status.progress || 0) * 100, 'Speed test dibatalkan.');
+            } else {
+                setSpeedState('Gagal', 'error');
+                setSpeedProgress(100, withDebugHint('Pengujian dihentikan: ' + (status.error || 'terjadi kesalahan')));
+            }
+        }
+
+        async function runSpeedTest() {
+            const bridge = speedBridge();
+            if (speedTestRunning) {   // tombol berubah menjadi "Batalkan" saat tes berjalan
+                try { if (bridge && typeof bridge.cancelSpeedTest === 'function') bridge.cancelSpeedTest(); } catch (error) { console.error(error); }
+                return;
+            }
+            if (!bridge) {
+                setSpeedState('Tidak tersedia', 'error');
+                document.getElementById('speed-message').innerText = 'Speed test belum tersedia di versi aplikasi ini. Perbarui aplikasi.';
+                return;
+            }
+            speedTestRunning = true;
+            const button = document.getElementById('btn-speed-test');
+            const view = { done: {} };
+            try {
+                button.innerText = '⏹ Batalkan Tes';
+                setSpeedState('Menghubungkan…', 'info');
+                setSpeedProgress(0, 'Mencari server Ookla terdekat…');
+                document.getElementById('speed-elapsed').innerText = '0.0 detik';
+                document.getElementById('speed-live').innerText = '—';
+                document.getElementById('speed-server').innerText = '';
+                Object.keys(SPEED_PHASES).forEach(kind => {
+                    document.getElementById(SPEED_PHASES[kind].value).innerText = '—';
+                    document.getElementById(SPEED_PHASES[kind].status).innerText = 'Menunggu giliran';
+                });
+                const started = JSON.parse(bridge.startSpeedTest());
+                if (!started || !started.success) throw new Error((started && started.error) || 'Gagal memulai speed test');
+                for (;;) {
+                    const status = JSON.parse(bridge.getSpeedTestStatus());
+                    applySpeedStatus(status, view);
+                    if (!status.running) { finishSpeedTest(status); break; }
+                    await sleep(250);
+                }
+            } catch (error) {
+                console.error('Speed test gagal:', error);
+                setSpeedState('Gagal', 'error');
+                setSpeedProgress(100, withDebugHint('Pengujian dihentikan: ' + (error.message || error)));
+            } finally {
+                speedTestRunning = false;
+                button.disabled = false;
+                button.innerText = '▶ Ulangi Speed Test';
+            }
         }
 
         window.addEventListener('DOMContentLoaded', function() {
