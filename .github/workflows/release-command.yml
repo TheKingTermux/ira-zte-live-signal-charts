@@ -286,7 +286,7 @@ jobs:
               for (const entry of entries) {
                 const message = String(entry.message || '').trim();
                 if (!message || /^merge\b/i.test(message) || /stamp build version/i.test(message)) continue;
-                const suffix = entry.link ? ' ([ ' + entry.reference + '](' + entry.link + '))' : '';
+                const suffix = entry.link ? ' ([' + entry.reference + '](' + entry.link + '))' : '';
                 groups[entry.category || classifyCommit(message)].push('* ' + message + suffix);
                 included++;
               }
@@ -336,7 +336,7 @@ jobs:
                   for (const line of lines) {
                     if (!/^\s*[-*+]\s*\[x\]\s+/i.test(line)) continue;
                     let message = line.replace(/^\s*[-*+]\s*\[x\]\s+/i, '').trim();
-                    const commitMatches = [...message.matchAll(/https?:\/\/github\.com\/[^\s)]+\/commit\/([0-9a-f]{7,40})/gi)];
+                    const commitMatches = [...message.matchAll(/https?:\/\/github\.com\/[^\s)]+(?:\/commit\/|\/pull\/\d+\/commits\/)([0-9a-f]{7,40})/gi)];
                     const prRefs = [...message.matchAll(/(?:^|\s)#(\d+)\b/g)].map(match => Number(match[1]));
                     let matched = false;
                     let link = issue.html_url;
@@ -378,7 +378,7 @@ jobs:
                     }
                     if (!matched) continue;
                     message = message
-                      .replace(/https?:\/\/github\.com\/[^\s)]+\/commit\/[0-9a-f]{7,40}/gi, '')
+                      .replace(/https?:\/\/github\.com\/[^\s)]+(?:\/commit\/|\/pull\/\d+\/commits\/)[0-9a-f]{7,40}/gi, '')
                       .replace(/\s+#\d+\b/g, '')
                       .replace(/\s+/g, ' ')
                       .trim()
