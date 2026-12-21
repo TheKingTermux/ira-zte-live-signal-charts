@@ -976,10 +976,10 @@
         }
         // ===== Catatan rilis: Baru / Perbaikan / Perubahan / Lainnya =====
         const RELEASE_GROUPS = [
-            { key: 'new', icon: '✨', title: 'Baru (New)', cls: 'text-emerald-300' },
-            { key: 'fix', icon: '🐛', title: 'Perbaikan (Fix)', cls: 'text-orange-300' },
-            { key: 'changed', icon: '🔄', title: 'Perubahan (Changed)', cls: 'text-cyan-300' },
-            { key: 'other', icon: '🔧', title: 'Lainnya', cls: 'text-slate-300' }
+            { key: 'new', icon: '✨', title: 'Fitur Baru', cls: 'text-emerald-300' },
+            { key: 'fix', icon: '🐛', title: 'Perbaikan', cls: 'text-orange-300' },
+            { key: 'changed', icon: '🔄', title: 'Perubahan', cls: 'text-cyan-300' },
+            { key: 'other', icon: '🔧', title: 'Pemeliharaan', cls: 'text-slate-300' }
         ];
         const RELEASE_TYPE_MAP = {
             feat: 'new', feature: 'new', add: 'new', new: 'new',
@@ -990,7 +990,7 @@
 
         function releaseHeadingKey(title) {
             const t = String(title).toLowerCase().replace(/[^a-z\s']/g, ' ').replace(/\s+/g, ' ').trim();
-            if (/what'?s changed|changelog|ringkasan|summary/.test(t)) return null;
+            if (/what'?s changed|changelog|ringkasan|summary|perbandingan lengkap/.test(t)) return null;
             if (/\b(new|feature|features|baru|fitur)\b/.test(t)) return 'new';
             if (/\b(fix|fixes|fixed|bug|bugs|perbaikan|perbaiki)\b/.test(t)) return 'fix';
             if (/\b(changed|change|changes|perubahan|improve|improvement|improvements|update)\b/.test(t)) return 'changed';
@@ -1005,7 +1005,7 @@
 
             const addItem = (rawText) => {
                 let text = rawText.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/`/g, '').replace(/\*\*/g, '').trim();
-                let author = null, ref = null;
+                let author = null, ref = null, refUrl = null;
                 const by = text.match(/^(.*?)\s+by\s+@([\w-]+)\s+in\s+(https?:\/\/\S+)\s*$/);
                 if (by) {
                     text = by[1].trim();
@@ -1037,7 +1037,7 @@
                 }
                 if (!text) return;
                 text = text.charAt(0).toUpperCase() + text.slice(1);
-                result.groups[key].push({ text: text, author: author, ref: ref });
+                result.groups[key].push({ text: text, author: author, ref: ref, url: refUrl });
                 result.total++;
             };
 
@@ -1113,7 +1113,15 @@
                         if (shown >= 60) return;
                         shown++;
                         const li = rnEl('li', '', item.text);
-                        if (item.ref) li.appendChild(rnEl('span', 'text-slate-500', ' ' + item.ref));
+                        if (item.url) {
+                            const refLink = rnEl('a', 'text-cyan-400 hover:text-cyan-300 underline', item.ref || 'commit');
+                            refLink.href = item.url;
+                            refLink.target = '_blank';
+                            refLink.rel = 'noopener noreferrer';
+                            refLink.onclick = (event) => { event.preventDefault(); openExternalLink(item.url); };
+                            li.appendChild(rnEl('span', 'text-slate-500', ' '));
+                            li.appendChild(refLink);
+                        } else if (item.ref) li.appendChild(rnEl('span', 'text-slate-500', ' ' + item.ref));
                         list.appendChild(li);
                     });
                     section.appendChild(list);
