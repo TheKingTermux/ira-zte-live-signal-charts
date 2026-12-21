@@ -274,7 +274,7 @@ jobs:
                 : [...commits].reverse()
                     .filter(item => (item.parents || []).length <= 1)
                     .map(item => {
-                      const message = String((item.commit && item.commit.message) || '').split('\\n')[0].trim();
+                      const message = String((item.commit && item.commit.message) || '').split('\n')[0].trim();
                       const fullSha = String(item.sha || '');
                       return {
                         message,
@@ -285,7 +285,7 @@ jobs:
                     });
               for (const entry of entries) {
                 const message = String(entry.message || '').trim();
-                if (!message || /^merge\\b/i.test(message) || /stamp build version/i.test(message)) continue;
+                if (!message || /^merge\b/i.test(message) || /stamp build version/i.test(message)) continue;
                 const suffix = entry.link ? ' ([ ' + entry.reference + '](' + entry.link + '))' : '';
                 groups[entry.category || classifyCommit(message)].push('* ' + message + suffix);
                 included++;
@@ -297,13 +297,13 @@ jobs:
                 ['other', '🔧 Pemeliharaan']
               ];
               const channel = mode === 'stable' ? 'stabil' : 'beta';
-              let text = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\\n\\n';
-              text += 'Berisi perubahan sejak versi **' + baseTag + '**.\\n\\n';
+              let text = 'Catatan rilis ' + channel + ' untuk versi **' + tag + '**.\n\n';
+              text += 'Berisi perubahan sejak versi **' + baseTag + '**.\n\n';
               for (const [key, heading] of sections) {
-                if (groups[key].length) text += '## ' + heading + '\\n' + groups[key].join('\\n') + '\\n\\n';
+                if (groups[key].length) text += '## ' + heading + '\n' + groups[key].join('\n') + '\n\n';
               }
               if (!checklistItems || !checklistItems.length) {
-                text += 'Rincian diambil dari commit karena tidak ada item checklist yang cocok dengan rentang rilis ini.\\n\\n';
+                text += 'Rincian diambil dari commit karena tidak ada item checklist yang cocok dengan rentang rilis ini.\n\n';
               }
               text += '**Perbandingan lengkap:** https://github.com/' + owner + '/' + repo + '/compare/' + baseTag + '...' + tag;
               return text;
@@ -332,12 +332,12 @@ jobs:
                 const seenItems = new Set();
                 for (const issue of matchingIssues) {
                   const issueBody = String(issue.body || '');
-                  const lines = issueBody.split(/\\r?\\n/);
+                  const lines = issueBody.split(/\r?\n/);
                   for (const line of lines) {
-                    if (!/^\\s*[-*+]\\s*\\[x\\]\\s+/i.test(line)) continue;
-                    let message = line.replace(/^\\s*[-*+]\\s*\\[x\\]\\s+/i, '').trim();
-                    const commitMatches = [...message.matchAll(/https?:\\/\\/github\\.com\\/[^\\s)]+\\/commit\\/([0-9a-f]{7,40})/gi)];
-                    const prRefs = [...message.matchAll(/(?:^|\\s)#(\\d+)\\b/g)].map(match => Number(match[1]));
+                    if (!/^\s*[-*+]\s*\[x\]\s+/i.test(line)) continue;
+                    let message = line.replace(/^\s*[-*+]\s*\[x\]\s+/i, '').trim();
+                    const commitMatches = [...message.matchAll(/https?:\/\/github\.com\/[^\s)]+\/commit\/([0-9a-f]{7,40})/gi)];
+                    const prRefs = [...message.matchAll(/(?:^|\s)#(\d+)\b/g)].map(match => Number(match[1]));
                     let matched = false;
                     let link = issue.html_url;
                     let reference = '#' + issue.number;
@@ -378,11 +378,11 @@ jobs:
                     }
                     if (!matched) continue;
                     message = message
-                      .replace(/https?:\\/\\/github\\.com\\/[^\\s)]+\\/commit\\/[0-9a-f]{7,40}/gi, '')
-                      .replace(/\\s+#\\d+\\b/g, '')
-                      .replace(/\\s+/g, ' ')
+                      .replace(/https?:\/\/github\.com\/[^\s)]+\/commit\/[0-9a-f]{7,40}/gi, '')
+                      .replace(/\s+#\d+\b/g, '')
+                      .replace(/\s+/g, ' ')
                       .trim()
-                      .replace(/[—–-]\\s*$/, '');
+                      .replace(/[—–-]\s*$/, '');
                     if (!message) continue;
                     const key = message.toLowerCase();
                     if (seenItems.has(key)) continue;
