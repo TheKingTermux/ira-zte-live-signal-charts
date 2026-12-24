@@ -1264,11 +1264,27 @@ HTML_CONTENT = """
         function readLocalHistory(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
+        const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
+        let persistedQualityScoreHistory=[];
+        function renderNetworkQualityHistory(){
+            const target=document.getElementById('insight-quality-history');if(!target)return;
+            const visible=persistedQualityScoreHistory.filter(item=>item.displayed).slice(-8).reverse();
+            target.textContent=visible.map(item=>new Date(item.timestamp).toLocaleString('id-ID')+' · '+item.score+'/100'+(item.reason==='sudden'?' · Perubahan mendadak':'')).join('\\n')||'Belum ada histori kualitas jaringan.';
+        }
         function recordNetworkQualityHistory(score){
-            const target=document.getElementById('insight-quality-history');if(score===null||!Number.isFinite(score)){if(target)target.textContent='Metrik sinyal belum cukup.';return;}
-            const key='ira_network_quality_history_v1',history=readLocalHistory(key),now=Date.now(),last=history[0];
-            if(!last||Math.abs(Number(last.score)-score)>=3||now-Number(last.timestamp||0)>=300000){history.unshift({score,timestamp:now});writeLocalHistory(key,history.slice(0,120));}
-            if(target)target.textContent=readLocalHistory(key).slice(0,8).map(v=>new Date(v.timestamp).toLocaleString('id-ID')+' · '+v.score+'/100').join('\\n')||'Belum ada histori.';
+            const target=document.getElementById('insight-quality-history');
+            if(score===null||!Number.isFinite(score)){if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';else renderNetworkQualityHistory();return;}
+            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1],lastDisplayed=[...persistedQualityScoreHistory].reverse().find(item=>item.displayed);
+            const sudden=!!lastDisplayed&&Math.abs(Number(lastDisplayed.score)-score)>=QUALITY_SCORE_SUDDEN_DELTA;
+            const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
+            const displayDue=!lastDisplayed||now-Number(lastDisplayed.timestamp||0)>=QUALITY_SCORE_DISPLAY_INTERVAL;
+            if(snapshotDue||sudden){
+                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now,displayed:displayDue||sudden,reason:sudden?'sudden':(displayDue?'interval':'snapshot')});
+                persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+                try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality score cache:',error);}
+                persistHistoryFile();
+            }
+            renderNetworkQualityHistory();
         }
         let wanOutageStartedAt=0,wanOutageReason='';
         try{wanOutageStartedAt=Number(localStorage.getItem('ira_wan_outage_started_at_v1'))||0;wanOutageReason=localStorage.getItem('ira_wan_outage_reason_v1')||'';}catch(_){}
@@ -2893,11 +2909,11 @@ HTML_CONTENT = """
         let historyFileLoaded=false,historyFileSaveTimer=null;
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
-        function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
+        function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),quality_score_history:persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
         function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
-        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(result?.success)stored=result.data||{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}if(stored&&typeof stored==='object'){const merged=new Map();[...(Array.isArray(stored.signal_history)?stored.signal_history:[]),...readSignalHistory()].forEach(item=>{const stamp=Number(item?.timestamp);if(Number.isFinite(stamp)&&stamp>0)merged.set(stamp,item);});persistedSignalHistory=Array.from(merged.values()).sort((x,y)=>Number(x.timestamp)-Number(y.timestamp)).slice(-SIGNAL_HISTORY_LIMIT);localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));}historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();persistHistoryFile();}catch(error){historyFileLoaded=true;console.warn('Gagal memuat history.json:',error);}}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(result?.success)stored=result.data||{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}if(stored&&typeof stored==='object'){const merged=new Map();[...(Array.isArray(stored.signal_history)?stored.signal_history:[]),...readSignalHistory()].forEach(item=>{const stamp=Number(item?.timestamp);if(Number.isFinite(stamp)&&stamp>0)merged.set(stamp,item);});persistedSignalHistory=Array.from(merged.values()).sort((x,y)=>Number(x.timestamp)-Number(y.timestamp)).slice(-SIGNAL_HISTORY_LIMIT);localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityMap=new Map();[...(Array.isArray(stored.quality_score_history)?stored.quality_score_history:[]),...readLocalHistory('ira_network_quality_history_v1').map(item=>({...item,displayed:true,reason:item.reason||'legacy'}))].forEach(item=>{const stamp=Number(item?.timestamp),value=Number(item?.score);if(Number.isFinite(stamp)&&stamp>0&&Number.isFinite(value))qualityMap.set(stamp,{score:Math.max(0,Math.min(100,Math.round(value))),timestamp:stamp,displayed:item.displayed!==false,reason:String(item.reason||'snapshot')});});persistedQualityScoreHistory=Array.from(qualityMap.values()).sort((a,b)=>a.timestamp-b.timestamp).slice(-QUALITY_SCORE_HISTORY_LIMIT);localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=true;console.warn('Gagal memuat history.json:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
@@ -5422,7 +5438,8 @@ class Api:
             samples = data.get("signal_history", [])
             daily = data.get("daily_uptime_history", [])
             settings = data.get("smart_signal_settings", {})
-            if not isinstance(samples, list) or not isinstance(daily, list) or not isinstance(settings, dict):
+            quality_history = data.get("quality_score_history", [])
+            if not isinstance(samples, list) or not isinstance(daily, list) or not isinstance(settings, dict) or not isinstance(quality_history, list):
                 raise ValueError("Struktur history.json tidak valid.")
             clean_samples = []
             for item in samples[-15000:]:
@@ -5437,11 +5454,20 @@ class Api:
                 if isinstance(item, dict) and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", str(item.get("day", ""))):
                     clean_daily.append({"day": str(item["day"]), "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
                         "down_ms": max(0, int(item.get("down_ms", 0) or 0)), "samples": max(0, int(item.get("samples", 0) or 0))})
+            clean_quality_history = []
+            for item in quality_history[-10080:]:
+                if isinstance(item, dict):
+                    stamp, score = item.get("timestamp"), item.get("score")
+                    if isinstance(stamp, (int, float)) and stamp > 0 and isinstance(score, (int, float)) and 0 <= score <= 100:
+                        clean_quality_history.append({"timestamp": stamp, "score": int(round(score)),
+                            "displayed": bool(item.get("displayed", True)),
+                            "reason": str(item.get("reason") or "snapshot")[:20]})
             clean_settings = {"enabled": bool(settings.get("enabled", True)),
                 "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
                 "rsrq": max(-40, min(0, float(settings.get("rsrq", -18)))),
                 "snr": max(-20, min(50, float(settings.get("snr", 3))))}
             clean = {"version": 1, "signal_history": clean_samples,
+                "quality_score_history": clean_quality_history,
                 "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
             encoded = json.dumps(clean, ensure_ascii=False, indent=2)
             if len(encoded) > 8 * 1024 * 1024:
