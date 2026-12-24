@@ -4079,7 +4079,7 @@ HTML_CONTENT = """
 </html>
 """
  
-# Runtime bundles are pinned and embedded before the WebView is created; no CDN request is needed.
+# Runtime bundles are checksum-pinned, embedded before WebView creation, and independent of CDN availability.
 
 def _load_frontend_runtime_asset(filename):
     """Load a pinned frontend runtime from source checkout or PyInstaller's one-file bundle."""
