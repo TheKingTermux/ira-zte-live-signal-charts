@@ -1418,6 +1418,8 @@ HTML_CONTENT = """
 
         let routerSessionFailureNotified = false;
         let routerSessionModalAutoCloseTimer = null;
+        let routerSessionRefreshModalDelayTimer = null;
+        let routerSessionRefreshModalShown = false;
         function stopRouterSessionModalAutoClose() {
             if (routerSessionModalAutoCloseTimer) clearTimeout(routerSessionModalAutoCloseTimer);
             routerSessionModalAutoCloseTimer = null;
@@ -1449,6 +1451,7 @@ HTML_CONTENT = """
             const box = document.getElementById('routerSessionBox');
             if (!title || !desc || !icon || !loginButton || !box) return;
             if (state === 'refreshing') {
+                routerSessionRefreshModalShown = true;
                 playAlertSound('auth_refreshing');
                 stopRouterSessionModalAutoClose();
                 title.textContent = 'MEMPERBARUI SESI ROUTER...';
@@ -1470,6 +1473,7 @@ HTML_CONTENT = """
             if (state !== 'refreshing') startRouterSessionModalAutoClose();
         }
         function closeRouterSessionModal() {
+            routerSessionRefreshModalShown = false;
             routerSessionModalDismissed = true;
             stopRouterSessionModalAutoClose();
             closeModal('routerSessionModal', 'routerSessionBox');
@@ -1531,19 +1535,34 @@ HTML_CONTENT = """
         async function refreshRouterSessionWhileActive() {
             stopRouterSessionKeeper();
             if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt || routerSessionFailureNotified) return;
-            routerSessionRefreshBusy = true; routerSessionModalDismissed = false;
-            showRouterSessionModal('refreshing');
+            routerSessionRefreshBusy = true;
+            routerSessionModalDismissed = false;
+            routerSessionRefreshModalShown = false;
+            if (routerSessionRefreshModalDelayTimer) clearTimeout(routerSessionRefreshModalDelayTimer);
+            // A normal background refresh usually completes quickly. Avoid flashing the blocking modal
+            // on every renewal; show it only when the router takes noticeably longer to respond.
+            routerSessionRefreshModalDelayTimer = setTimeout(() => {
+                routerSessionRefreshModalDelayTimer = null;
+                if (routerSessionRefreshBusy && !routerSessionModalDismissed) showRouterSessionModal('refreshing');
+            }, 1200);
             logRouterSessionDebugEvent('refresh_started', 0, 'active');
             const refreshTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             addHistoryLog('Memperbarui Sesi Router', refreshTime, 'Aplikasi sedang melakukan autentikasi ulang otomatis ke router.');
             try {
                 const result = await requestRouterSessionRefresh(12000);
+                if (routerSessionRefreshModalDelayTimer) {
+                    clearTimeout(routerSessionRefreshModalDelayTimer);
+                    routerSessionRefreshModalDelayTimer = null;
+                }
                 if (result?.success) {
-                    routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000;
+                    const refreshedTimeout = Math.max(60, Number(result.timeout) || 300);
+                    routerSessionExpiryAt = Date.now() + refreshedTimeout * 1000;
                     routerSessionFailureNotified = false;
-                    logRouterSessionDebugEvent('refresh_success', result.timeout || 300, 'active');
+                    logRouterSessionDebugEvent('refresh_success', refreshedTimeout, 'active');
                     playAlertSound('auth_refresh_success');
-                    closeRouterSessionModal(); scheduleRouterSessionRefresh();
+                    if (routerSessionRefreshModalShown) closeRouterSessionModal();
+                    else routerSessionModalDismissed = true;
+                    scheduleRouterSessionRefresh();
                 } else {
                     routerSessionExpiryAt = 0;
                     const detail = result?.error || 'Autentikasi ulang ditolak oleh router.';
@@ -1554,7 +1573,13 @@ HTML_CONTENT = """
                 routerSessionExpiryAt = 0;
                 const detail = 'Gagal menghubungi router saat memperbarui sesi: ' + (error?.message || error);
                 logRouterSessionDebugEvent('refresh_failed'); console.warn(detail); notifyRouterSessionExpired(detail);
-            } finally { routerSessionRefreshBusy = false; }
+            } finally {
+                if (routerSessionRefreshModalDelayTimer) {
+                    clearTimeout(routerSessionRefreshModalDelayTimer);
+                    routerSessionRefreshModalDelayTimer = null;
+                }
+                routerSessionRefreshBusy = false;
+            }
         }
         document.addEventListener('visibilitychange', () => {
             if (routerAppIsActive()) { if (routerSessionExpiryAt && routerSessionExpiryAt <= Date.now()) refreshRouterSessionWhileActive(); else scheduleRouterSessionRefresh(); }
