@@ -1,0 +1,76 @@
+name: Vendor Local Frontend Assets
+
+on:
+  push:
+    branches:
+      - feat/network-monitoring-suite
+    paths:
+      - "router_app.py"
+      - "android/app/src/main/assets/index.html"
+      - ".github/workflows/vendor-frontend-assets.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vendor:
+    name: Download and commit pinned frontend runtimes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate Bot Token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Checkout target branch
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.ref }}
+      - name: Download pinned runtime assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build-assets/frontend android/app/src/main/assets/vendor
+
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://cdn.tailwindcss.com/3.4.17 \
+            --output build-assets/frontend/tailwindcss-3.4.17.js
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js \
+            --output build-assets/frontend/chart.umd.min.js
+
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v3.4.17/LICENSE \
+            --output build-assets/frontend/LICENSE.tailwindcss
+          curl --fail --location --retry 3 \
+            https://raw.githubusercontent.com/chartjs/Chart.js/v4.6.3/LICENSE.md \
+            --output build-assets/frontend/LICENSE.chartjs
+
+          test "$(wc -c < build-assets/frontend/tailwindcss-3.4.17.js)" -gt 50000
+          test "$(wc -c < build-assets/frontend/chart.umd.min.js)" -gt 50000
+          grep -qi "tailwind" build-assets/frontend/tailwindcss-3.4.17.js
+          grep -qi "chart" build-assets/frontend/chart.umd.min.js
+
+          cp build-assets/frontend/tailwindcss-3.4.17.js android/app/src/main/assets/vendor/
+          cp build-assets/frontend/chart.umd.min.js android/app/src/main/assets/vendor/
+          cp build-assets/frontend/LICENSE.tailwindcss android/app/src/main/assets/vendor/
+          cp build-assets/frontend/LICENSE.chartjs android/app/src/main/assets/vendor/
+          sha256sum build-assets/frontend/*.js
+      - name: Commit vendored assets
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add build-assets/frontend android/app/src/main/assets/vendor
+          if git diff --cached --quiet; then
+            echo "Vendored frontend assets are already up to date."
+            exit 0
+          fi
+          git commit -m "build(frontend): vendor pinned Tailwind and Chart.js runtimes"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
