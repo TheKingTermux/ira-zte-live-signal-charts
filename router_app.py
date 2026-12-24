@@ -1183,7 +1183,8 @@ HTML_CONTENT = """
             console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
             if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing',
                 'Bundle Chart.js tidak menghasilkan window.Chart. Runtime status: ' +
-                JSON.stringify(window.__iraFrontendRuntimeStatus || {}));
+                JSON.stringify(window.__iraFrontendRuntimeStatus || {}) + '. Error awal: ' +
+                (window.__iraFrontendRuntimeErrors || []).join(' | ').slice(0, 1200));
         }
 
         const CHART_ANIMATE = true;
