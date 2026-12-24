@@ -476,6 +476,9 @@ HTML_CONTENT = """
                 </div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><div id="insight-quality-history" class="text-[10px] text-slate-300">Menunggu metrik sinyal…</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
+
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-3 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div></div></div><div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
+                <section class="rounded-xl border border-emerald-900/50 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Network Uptime Monitor</h4><div class="grid grid-cols-2 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Uptime hari ini</div><div id="daily-uptime-value" class="text-sm font-bold text-emerald-300">Mengumpulkan data…</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Downtime hari ini</div><div id="daily-downtime-value" class="text-sm font-bold text-amber-300">—</div></div></div><div id="daily-uptime-history" class="text-[10px] text-slate-300 whitespace-pre-line">Riwayat harian akan muncul setelah pemantauan berjalan.</div><p class="text-[9px] text-slate-500">Waktu ketika aplikasi tidak berjalan tidak dihitung sebagai uptime.</p></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="space-y-1 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="space-y-1 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
                 <p class="text-[9px] text-slate-500">Uptime WAN berasal dari <code>real_time</code>. Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
@@ -2640,6 +2643,20 @@ HTML_CONTENT = """
             ]
         };
         const signalHistory = [];
+
+        // PR A monitoring: persistent signal samples, configurable alerts and daily uptime accounting.
+        const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=5000;
+        function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+        function saveSignalHistory(v){try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(v.slice(-SIGNAL_HISTORY_LIMIT)));}catch(e){console.warn('Signal history storage:',e);}}
+        let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
+        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}}
+        function loadSmartSignalSettings(){let v={};try{v=JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){};for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
+        function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
+        function renderSignalHistory(){const p=document.getElementById('signal-history-period')?.value||'86400000',cut=p==='all'?0:Date.now()-Number(p),items=persistedSignalHistory.filter(x=>x.timestamp>=cut),last=items[items.length-1],set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v??'—';};set('signal-history-rsrp',last?' '+last.rsrp+' dBm':null);set('signal-history-rsrq',last?.rsrq!==null&&last?.rsrq!==undefined?last.rsrq+' dB':null);set('signal-history-snr',last?.sinr!==null&&last?.sinr!==undefined?last.sinr+' dB':null);const el=document.getElementById('signal-history-list');if(el)el.textContent=items.slice(-15).reverse().map(x=>new Date(x.timestamp).toLocaleString('id-ID')+' · RSRP '+x.rsrp+' · RSRQ '+(x.rsrq??'—')+' · SNR '+(x.sinr??'—')).join('\n')||'Belum ada sampel pada periode ini.';}
+        const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
+        function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\n');}
+        loadSmartSignalSettings();renderSignalHistory();
+
         let lastPingOkAt = 0;
         const issueStartedAt = { tower: null, internet: null };
         const issueDiagnosis = { tower: null, internet: null };
@@ -2649,13 +2666,9 @@ HTML_CONTENT = """
             if (!Number.isFinite(rsrp) || rsrp === 0) return;
             const sinr = parseFloat(data.nr5g_snr);
             const rsrq = parseFloat(data.nr5g_rsrq);
-            signalHistory.push({
-                rsrp: rsrp,
-                sinr: Number.isFinite(sinr) ? sinr : null,
-                rsrq: Number.isFinite(rsrq) ? rsrq : null,
-                pci: data.nr5g_pci || null
-            });
-            if (signalHistory.length > 15) signalHistory.shift();
+            const sample={timestamp:Date.now(),rsrp:rsrp,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
+            signalHistory.push(sample);if(signalHistory.length>15)signalHistory.shift();
+            persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();evaluateSmartSignal(sample);
         }
 
         function rankCauses(causeMap, score, summary, note) {
@@ -3493,6 +3506,7 @@ HTML_CONTENT = """
             renderRouterInsights(data);
         }
         function renderRouterInsights(data){
+            recordDailyUptime(data);
             const el=id=>document.getElementById(id),n=Number(data?.real_time);
             if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=(d?d+'h ':'')+h+'j '+m+'m '+s+'d';}else el('insight-wan-uptime').textContent='—';}
             const log=data?._router_log_insights||{};
@@ -5526,14 +5540,14 @@ class Api:
         host = host.strip()
         try:
             param = "-n" if platform.system().lower() == "windows" else "-c"
-            command = ["ping", param, "4", host]
+            command = ["ping", param, "20", host]
             # Prevent a console window flashing when ping is triggered from the
             # GUI in both frozen EXE and regular Python launches on Windows.
             run_options = {
                 "stdout": subprocess.PIPE,
                 "stderr": subprocess.STDOUT,
                 "text": True,
-                "timeout": 20,
+                "timeout": 60,
                 "check": False,
                 "shell": False,
             }
