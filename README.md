@@ -224,8 +224,8 @@ Pilih kanal rilis sesuai kebutuhan. **Stable** direkomendasikan untuk penggunaan
 
 | Jenis aplikasi | Berkas yang perlu diunduh | Keterangan |
 | --- | --- | --- |
-| Windows Portable | `IRA_ZTE_Live_Signal_Charts-Portable-<versi>.exe` | Jalankan langsung tanpa instalasi. |
-| Windows Installer | `IRA_ZTE_Live_Signal_Charts-Setup-<versi>.exe` | Jalankan setup untuk memasang aplikasi ke folder pilihan. |
+| Windows Portable | `IRA ZTE Live Signal Charts Portable <versi>.exe` | Jalankan langsung tanpa instalasi. |
+| Windows Installer | `IRA ZTE Live Signal Charts Setup <versi>.exe` | Jalankan setup untuk memasang aplikasi ke folder pilihan. |
 | Python | `router_app.py` | Jalankan dengan Python setelah memasang dependensi. |
 | Android | Berkas `.apk` | Pasang pada perangkat Android yang kompatibel. |
 
