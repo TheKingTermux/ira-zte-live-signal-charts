@@ -2,8 +2,7 @@
 """Buat berkas version-info untuk PyInstaller (--version-file).
 
 Task Manager menampilkan FileDescription pada tab Proses/Aplikasi, bukan nama berkas. Tanpa berkas ini
-PyInstaller tidak menulis metadata sehingga yang tampil nama berkas ber-garis-bawah
-("IRA ZTE Live Signal Charts"). Dengan berkas ini yang tampil: "IRA ZTE Live Signal Charts".
+PyInstaller tidak menulis metadata sehingga nama proses dapat mengikuti nama teknis berkas. Dengan berkas ini, nama yang ditampilkan menjadi "IRA ZTE Live Signal Charts".
 
 Pemakaian:
     python scripts/make_version_info.py --version 1.1-dev.10 --out build-assets/version_info.txt
