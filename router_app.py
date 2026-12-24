@@ -99,6 +99,7 @@ HTML_CONTENT = """
             max-height: 300px;
             opacity: 1;
         }
+        .router-details-content.open { max-height: 1400px; }
         #settingsBox {
             height: auto;
             max-height: 92vh;
