@@ -45,8 +45,8 @@ HTML_CONTENT = """
     <style>
         /* Router Details reuses the existing signal-criteria accordion animation. */
         /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
-        #settingsBox { min-height:0; display:flex; flex-direction:column; }
-        #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:calc(92vh - 190px); overflow:hidden; position:relative; }
+        #settingsBox { height:92vh; max-height:92vh; min-height:0; display:flex; flex-direction:column; }
+        #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
         #settingsContent > .tab-pane { position:absolute; inset:0; width:100%; height:100%; max-height:100%; min-height:0; overflow-x:hidden; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
         #tab-monitoring { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
         #app-body { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
@@ -101,16 +101,18 @@ HTML_CONTENT = """
         }
         .router-details-content.open { max-height: 1400px; }
         #settingsBox {
-            height: auto;
+            height: 92vh;
             max-height: 92vh;
-            transition: height 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.25s ease-in-out;
+            min-height: 0;
+            transition: transform 0.25s ease-in-out;
         }
         #settingsContent {
-            flex: 0 0 auto;
-            height: 0;
-            max-height: calc(92vh - 190px);
-            transition: height 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-            will-change: height;
+            flex: 1 1 0%;
+            min-height: 0;
+            height: auto;
+            max-height: none;
+            overflow: hidden;
+            position: relative;
         }
         .tab-pane {
             transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -446,7 +448,7 @@ HTML_CONTENT = """
                         <div class="space-y-2">
                             <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">IP WAN</div><div id="extra-wan-ip" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-ip-detail" class="text-[9px] text-slate-500 mt-1">Alamat koneksi ke jaringan operator</div></div>
                             <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">DNS</div><div id="extra-wan-dns" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-dns-detail" class="text-[9px] text-slate-500 mt-1">DNS utama dan cadangan</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="text-sm font-bold text-cyan-300 mt-1">—</div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload (Mbps)</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-bold"><span class="text-sky-300">↓ <span id="extra-realtime-download">—</span></span><span class="text-violet-300">↑ <span id="extra-realtime-upload">—</span></span></div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">Mbps · Download biru / Upload ungu</div></div>
                         </div>
                     </section>
                     <section id="extra-group-wifi" class="min-w-0 space-y-2">
@@ -3810,6 +3812,18 @@ HTML_CONTENT = """
                 while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
                 return `${amount.toFixed(2)} ${units[unit]}`;
             };
+            const setDirectionalDetail = (element, downloadText, uploadText) => {
+                if (!element) return;
+                element.replaceChildren();
+                const download = document.createElement('span');
+                download.className = 'text-sky-300';
+                download.textContent = `↓ ${downloadText} download`;
+                const separator = document.createTextNode('  ·  ');
+                const upload = document.createElement('span');
+                upload.className = 'text-violet-300';
+                upload.textContent = `↑ ${uploadText} upload`;
+                element.append(download, separator, upload);
+            };
             const renderPeriod = (period, rxKey, txKey) => {
                 const rx = pick([rxKey]), tx = pick([txKey]);
                 const total = rx || tx ? Number(rx?.value || 0) + Number(tx?.value || 0) : null;
@@ -3817,7 +3831,7 @@ HTML_CONTENT = """
                 const detailEl = document.getElementById(`extra-${period}-detail`);
                 if (rx || tx) {
                     if (valueEl) valueEl.textContent = formatBytes(total);
-                    if (detailEl) detailEl.textContent = `↓ ${rx ? formatBytes(rx.value) : '—'} download  ·  ↑ ${tx ? formatBytes(tx.value) : '—'} upload`;
+                    setDirectionalDetail(detailEl, rx ? formatBytes(rx.value) : '—', tx ? formatBytes(tx.value) : '—');
                 } else {
                     if (valueEl) valueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
                     if (detailEl) detailEl.textContent = authenticated
@@ -3828,17 +3842,21 @@ HTML_CONTENT = """
             };
             const realRxSpeed = pick(['real_rx_speed']);
             const realTxSpeed = pick(['real_tx_speed']);
-            const speedValueEl = document.getElementById('extra-realtime-speed');
+            const speedDownloadEl = document.getElementById('extra-realtime-download');
+            const speedUploadEl = document.getElementById('extra-realtime-upload');
             const speedDetailEl = document.getElementById('extra-realtime-speed-detail');
             const toMbps = (bytesPerSecond) => {
                 const value = Number(bytesPerSecond);
                 return Number.isFinite(value) ? (value * 8 / 1000000).toFixed(2) : String(bytesPerSecond);
             };
             if (realRxSpeed || realTxSpeed) {
-                if (speedValueEl) speedValueEl.textContent = `${realRxSpeed ? toMbps(realRxSpeed.value) : '—'} / ${realTxSpeed ? toMbps(realTxSpeed.value) : '—'} Mbps`;
-                if (speedDetailEl) speedDetailEl.textContent = `↓ Download  ·  ↑ Upload${!realRxSpeed || !realTxSpeed ? ' (sebagian nilai belum tersedia)' : ''}`;
+                if (speedDownloadEl) speedDownloadEl.textContent = realRxSpeed ? toMbps(realRxSpeed.value) : '—';
+                if (speedUploadEl) speedUploadEl.textContent = realTxSpeed ? toMbps(realTxSpeed.value) : '—';
+                if (speedDetailEl) speedDetailEl.textContent = `Mbps${!realRxSpeed || !realTxSpeed ? ' · sebagian nilai belum tersedia' : ''}`;
             } else {
-                if (speedValueEl) speedValueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                const unavailable = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                if (speedDownloadEl) speedDownloadEl.textContent = unavailable;
+                if (speedUploadEl) speedUploadEl.textContent = unavailable;
                 if (speedDetailEl) speedDetailEl.textContent = authenticated ? 'Router belum mengirim kecepatan realtime' : 'Login router diperlukan untuk meminta data';
                 if (!authenticated) loginNeeded = true;
             }
