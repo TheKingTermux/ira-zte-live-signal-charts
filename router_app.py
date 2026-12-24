@@ -429,46 +429,7 @@ HTML_CONTENT = """
             </div>
         </div>
 
-        <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'; document.getElementById('dashboard-main')?.classList.toggle('dashboard-scrollable', this.open)" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
-                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
-                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
-            </summary>
-            <div class="px-3 pb-3">
-                <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
-                <div id="router-additional-login" class="hidden mb-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-2 text-[10px] text-amber-200">
-                    Data publik tetap berjalan. Untuk membuka nilai WAN, Wi-Fi, perangkat, dan pemakaian data yang terlindungi, <button onclick="toggleSettingsModal()" class="underline font-semibold text-amber-100">login ke router melalui Pengaturan</button>.
-                </div>
-                <div class="overflow-x-auto">
-                <div class="min-w-[600px] grid grid-cols-3 gap-2 items-start">
-                    <section id="extra-group-ip" class="min-w-0 space-y-2">
-                        <div class="h-10 rounded-lg border-t-2 border-cyan-500 bg-cyan-950/30 px-1 py-2 text-center text-[10px] font-bold text-cyan-200 flex items-center justify-center">IP &amp; Kecepatan</div>
-                        <div class="space-y-2">
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">IP WAN</div><div id="extra-wan-ip" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-ip-detail" class="text-[9px] text-slate-500 mt-1">Alamat koneksi ke jaringan operator</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">DNS</div><div id="extra-wan-dns" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-dns-detail" class="text-[9px] text-slate-500 mt-1">DNS utama dan cadangan</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="text-sm font-bold text-cyan-300 mt-1">—</div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload (Mbps)</div></div>
-                        </div>
-                    </section>
-                    <section id="extra-group-wifi" class="min-w-0 space-y-2">
-                        <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
-                        <div class="space-y-2">
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div></div>
-                        </div>
-                    </section>
-                    <section id="extra-group-usage" class="min-w-0 space-y-2">
-                        <div class="h-10 rounded-lg border-t-2 border-amber-500 bg-amber-950/30 px-1 py-2 text-center text-[10px] font-bold text-amber-200 flex items-center justify-center">Pemakaian Data</div>
-                        <div class="space-y-2">
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-indigo-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Total Data Terpakai</div><div id="extra-total-usage" class="text-sm font-bold text-indigo-300 mt-1">—</div><div id="extra-total-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-sky-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Pemakaian Hari Ini</div><div id="extra-day-usage" class="text-sm font-bold text-sky-300 mt-1">—</div><div id="extra-day-detail" class="text-[9px] text-slate-500 mt-1">↓ — · ↑ —</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-amber-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Pemakaian Bulan Ini</div><div id="extra-month-usage" class="text-sm font-bold text-amber-300 mt-1">—</div><div id="extra-month-detail" class="text-[9px] text-slate-500 mt-1">↓ — · ↑ —</div></div>
-                        </div>
-                    </section>
-                </div>
-                </div>
-            </div>
-        </details>
+        
 
         <details id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-emerald-300 bg-slate-900/50 hover:bg-slate-800/50">
@@ -493,8 +454,8 @@ HTML_CONTENT = """
                 </div>
                 <div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
                 <section class="rounded-xl border border-emerald-900/50 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Network Uptime Monitor</h4><div class="grid grid-cols-2 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Uptime hari ini</div><div id="daily-uptime-value" class="text-sm font-bold text-emerald-300">Mengumpulkan data…</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Downtime hari ini</div><div id="daily-downtime-value" class="text-sm font-bold text-amber-300">—</div></div></div><div id="daily-uptime-history" class="text-[10px] text-slate-300 whitespace-pre-line">Riwayat harian akan muncul setelah pemantauan berjalan.</div><p class="text-[9px] text-slate-500">Waktu ketika aplikasi tidak berjalan tidak dihitung sebagai uptime.</p></section>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="space-y-1 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="space-y-1 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="max-h-56 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="max-h-48 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
                 <p class="text-[9px] text-slate-500">Uptime WAN berasal dari <code>real_time</code>. Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
             </div>
         </details>
@@ -565,6 +526,8 @@ HTML_CONTENT = """
             <!-- Modal Tabs Header -->
             <div class="flex border-b border-slate-800 text-xs shrink-0">
                 <button onclick="switchTab('tab-general')" id="btn-tab-general" class="flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400 bg-cyan-500/10 transition-all duration-300">Pengaturan Umum</button>
+                <button onclick="switchTab('tab-advanced')" id="btn-tab-advanced" class="flex-1 min-w-max px-3 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Pengaturan Lanjutan</button>
+                <button onclick="switchTab('tab-monitoring')" id="btn-tab-monitoring" class="flex-1 min-w-max px-3 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Monitoring</button>
                 <button onclick="switchTab('tab-ping')" id="btn-tab-ping" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Ping Tool</button>
                 <button onclick="switchTab('tab-speed')" id="btn-tab-speed" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Speed Test</button>
                 <button onclick="switchTab('tab-about')" id="btn-tab-about" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">About</button>
@@ -612,6 +575,21 @@ HTML_CONTENT = """
                         <input id="setting-ping-freq-custom" type="number" min="1" max="3600" step="1" placeholder="Interval custom (detik)" oninput="changePingFrequency('custom')" class="hidden mt-2 w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500 transition-all">
                         <p class="text-[10px] text-slate-500 mt-1">Default mengikuti 2× interval refresh data. Custom: 1–3600 detik.</p>
                     </div>
+                    <div id="startup-setting" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                            <input id="setting-startup" type="checkbox" onchange="changeStartup(this.checked)" class="accent-cyan-500">
+                            Jalankan aplikasi saat Windows dimulai
+                        </label>
+                        <p id="startup-status" class="text-[10px] text-slate-500 mt-1">Hanya tersedia untuk aplikasi hasil instalasi.</p>
+                    </div>
+                </div>
+
+                <!-- Tab: Pengaturan Lanjutan -->
+                <div id="tab-advanced" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
+                    <p class="text-[10px] text-slate-400">Pengaturan teknis router dan ekspor diagnostik.</p>
+                    <button onclick="exportDiagnosticLogs()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl">📄 Ekspor Log Debug</button>
+                    <p id="export-status" class="text-[10px] text-slate-400 min-h-[14px] break-all"></p>
+                    
                     <div id="router-ip-setting" class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
                         <div>
                             <label for="router-ip-input" class="text-[11px] font-semibold text-slate-300 block">Alamat IP Router</label>
@@ -644,16 +622,53 @@ HTML_CONTENT = """
                         </div>
                     </div>
 
-                    <div id="startup-setting" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-3">
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
-                            <input id="setting-startup" type="checkbox" onchange="changeStartup(this.checked)" class="accent-cyan-500">
-                            Jalankan aplikasi saat Windows dimulai
-                        </label>
-                        <p id="startup-status" class="text-[10px] text-slate-500 mt-1">Hanya tersedia untuk aplikasi hasil instalasi.</p>
-                    </div>
+                    
                 </div>
-
-                <!-- Tab 2: Ping Tool -->
+                <!-- Tab: Monitoring -->
+                <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
+                    <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, event sistem, dan pemantauan uptime.</p>
+                    <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
+                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
+            </summary>
+            <div class="px-3 pb-3">
+                <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
+                <div id="router-additional-login" class="hidden mb-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-2 text-[10px] text-amber-200">
+                    Data publik tetap berjalan. Untuk membuka nilai WAN, Wi-Fi, perangkat, dan pemakaian data yang terlindungi, <button onclick="toggleSettingsModal()" class="underline font-semibold text-amber-100">login ke router melalui Pengaturan</button>.
+                </div>
+                <div class="overflow-x-auto">
+                <div class="min-w-[600px] grid grid-cols-3 gap-2 items-start">
+                    <section id="extra-group-ip" class="min-w-0 space-y-2">
+                        <div class="h-10 rounded-lg border-t-2 border-cyan-500 bg-cyan-950/30 px-1 py-2 text-center text-[10px] font-bold text-cyan-200 flex items-center justify-center">IP &amp; Kecepatan</div>
+                        <div class="space-y-2">
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">IP WAN</div><div id="extra-wan-ip" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-ip-detail" class="text-[9px] text-slate-500 mt-1">Alamat koneksi ke jaringan operator</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">DNS</div><div id="extra-wan-dns" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-dns-detail" class="text-[9px] text-slate-500 mt-1">DNS utama dan cadangan</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="text-sm font-bold text-cyan-300 mt-1">—</div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload (Mbps)</div></div>
+                        </div>
+                    </section>
+                    <section id="extra-group-wifi" class="min-w-0 space-y-2">
+                        <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
+                        <div class="space-y-2">
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div></div>
+                        </div>
+                    </section>
+                    <section id="extra-group-usage" class="min-w-0 space-y-2">
+                        <div class="h-10 rounded-lg border-t-2 border-amber-500 bg-amber-950/30 px-1 py-2 text-center text-[10px] font-bold text-amber-200 flex items-center justify-center">Pemakaian Data</div>
+                        <div class="space-y-2">
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-indigo-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Total Data Terpakai</div><div id="extra-total-usage" class="text-sm font-bold text-indigo-300 mt-1">—</div><div id="extra-total-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-sky-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Pemakaian Hari Ini</div><div id="extra-day-usage" class="text-sm font-bold text-sky-300 mt-1">—</div><div id="extra-day-detail" class="text-[9px] text-slate-500 mt-1">↓ — · ↑ —</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-amber-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Pemakaian Bulan Ini</div><div id="extra-month-usage" class="text-sm font-bold text-amber-300 mt-1">—</div><div id="extra-month-detail" class="text-[9px] text-slate-500 mt-1">↓ — · ↑ —</div></div>
+                        </div>
+                    </section>
+                </div>
+                </div>
+            </div>
+        </details>
+                </div>
+                <!-- Tab 4: Ping Tool -->
                 <div id="tab-ping" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
                     <div>
                         <label class="text-[11px] font-semibold text-slate-300 block mb-1">Target Host / IP</label>
@@ -749,8 +764,6 @@ HTML_CONTENT = """
 
                 <!-- Tab 4: About & Update Details -->
                 <div id="tab-about" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
-                    <button onclick="exportDiagnosticLogs()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl">📄 Ekspor Log Debug</button>
-                    <p id="export-status" class="text-[10px] text-slate-400 min-h-[14px] break-all"></p>
                     <div class="rounded-xl border border-cyan-900/70 bg-cyan-950/20 p-4">
                         <div class="text-lg font-black tracking-wide text-cyan-300">IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</div>
                         <div class="text-[11px] text-slate-400 mt-1">Versi aplikasi: <span id="about-app-version" class="text-slate-200 font-semibold">__APP_VERSION__</span></div>
@@ -1247,7 +1260,7 @@ HTML_CONTENT = """
         // Connection state is debounced so a single timeout does not cause alert/recovery flapping.
         function readLocalHistory(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
-        function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;return(d?d+'h ':'')+(h?h+'j ':'')+(m?m+'m ':'')+s+'d';}
+        function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');if(score===null||!Number.isFinite(score)){if(target)target.textContent='Metrik sinyal belum cukup.';return;}
             const key='ira_network_quality_history_v1',history=readLocalHistory(key),now=Date.now(),last=history[0];
@@ -1902,7 +1915,7 @@ HTML_CONTENT = """
         }
 
         function switchTab(tabId) {
-            const allTabs = ['tab-general', 'tab-ping', 'tab-speed', 'tab-about'];
+            const allTabs = ['tab-general', 'tab-advanced', 'tab-monitoring', 'tab-ping', 'tab-speed', 'tab-about'];
             if (!allTabs.includes(tabId) || tabId === activeSettingsTab) return;
 
             const previousTab = activeSettingsTab;
@@ -1943,9 +1956,10 @@ HTML_CONTENT = """
             }, 250);
             settingsTabTimers.set(previousTab, timer);
 
-            ['general', 'ping', 'speed', 'about'].forEach(name => {
+            ['general', 'advanced', 'monitoring', 'ping', 'speed', 'about'].forEach(name => {
                 const btn = document.getElementById('btn-tab-' + name);
                 const selected = 'tab-' + name === tabId;
+                if (!btn) return;
                 btn.className = selected
                     ? 'flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400 bg-cyan-500/10 transition-all duration-300'
                     : 'flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300';
@@ -2892,8 +2906,11 @@ HTML_CONTENT = """
             const list = document.getElementById('signal-history-list');
             if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
         }
-        const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
-        function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\\n');}
+        const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0,lastUptimeState=null;
+        function localDayKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
+        function renderDailyUptimeHistory(){const hist=readLocalHistory(UPTIME_KEY),today=localDayKey(new Date()),entry=hist.find(x=>x.day===today)||{up_ms:0,down_ms:0};const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\\n');}
+        function addDailyUptimeDuration(hist,start,end,state){let cursor=start;while(cursor<end){const date=new Date(cursor),midnight=new Date(date);midnight.setHours(24,0,0,0);const segmentEnd=Math.min(end,midnight.getTime()),day=localDayKey(date);let entry=hist.find(x=>x.day===day);if(!entry){entry={day,up_ms:0,down_ms:0,samples:0};hist.push(entry);}if(state)entry.up_ms+=segmentEnd-cursor;else entry.down_ms+=segmentEnd-cursor;cursor=segmentEnd;}hist.sort((x,y)=>y.day.localeCompare(x.day));}
+        function recordDailyUptime(data){const now=Date.now(),hist=readLocalHistory(UPTIME_KEY),state=typeof data?.internet_ok==='boolean'?data.internet_ok:null;if(lastUptimeSampleAt&&lastUptimeState!==null){const elapsed=Math.max(0,now-lastUptimeSampleAt),maxGap=Math.max(5000,Math.min(60000,Number(currentIntervalTime||2000)*3)),dt=Math.min(elapsed,maxGap);if(dt>0)addDailyUptimeDuration(hist,now-dt,now,lastUptimeState);}lastUptimeSampleAt=now;if(state!==null)lastUptimeState=state;const day=localDayKey(new Date(now));let entry=hist.find(x=>x.day===day);if(!entry){entry={day,up_ms:0,down_ms:0,samples:0};hist.push(entry);}entry.samples=(Number(entry.samples)||0)+1;hist.sort((x,y)=>y.day.localeCompare(x.day));writeLocalHistory(UPTIME_KEY,hist.slice(0,14));renderDailyUptimeHistory();persistHistoryFile();}
         try { loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) {
             console.error('Gagal menyiapkan Signal History saat startup:', error);
@@ -3758,13 +3775,13 @@ HTML_CONTENT = """
         function renderRouterInsights(data){
             recordDailyUptime(data);
             const el=id=>document.getElementById(id),n=Number(data?.real_time);
-            if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=(d?d+'h ':'')+h+'j '+m+'m '+s+'d';}else el('insight-wan-uptime').textContent='—';}
+            if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=formatDurationMs(n*1000);}else el('insight-wan-uptime').textContent='—';}
             const log=data?._router_log_insights||{};
             if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'Belum terverifikasi';
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
             const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
-            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+' · '+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+' · '+(e.description||'')).join('\\n')||'Tidak ada event yang dapat diklasifikasikan.';
+            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
             const r=data?._ubus_responses||{};
             const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
             const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
@@ -3782,10 +3799,10 @@ HTML_CONTENT = """
             }
             try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
-            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+' · '+(v.ip_address||'IP tidak tersedia')+' · '+(v.mac_address||'MAC tidak valid')+' · '+(v.interface_type||'Wi-Fi')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?' · Offline: '+v.last_offline:''));
+            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · Interface: '+(v.interface_type||'Wi-Fi')+'\\nLast seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?'\\nOffline sejak: '+v.last_offline:''));
             const noLive=!online.length&&!offline.length;
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lan.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lan.map(v=>(v.hostname||'Unknown')+' · '+(v.mac||'MAC tidak tersedia')).join('\\n'):'');
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lan.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lan.map(v=>(v.hostname||'Unknown')+'\\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\\n\\n'):'');
             const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
             add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
             const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
@@ -4195,7 +4212,22 @@ def _embed_frontend_runtime(html, marker, filename):
     )
     # Report success only after the bundle has actually executed. The previous order
     # marked a bundle as loaded before its source ran, making startup diagnostics misleading.
-    replacement = "<script>\n" + source + "\n</script>" + status_check
+    if runtime_name == "chart":
+        error_capture = (
+            "<script>window.__iraFrontendRuntimeErrors = window.__iraFrontendRuntimeErrors || [];"
+            "window.addEventListener('error', function(event) {"
+            "window.__iraFrontendRuntimeErrors.push(String(event.message || 'JavaScript error'));"
+            "});</script>"
+        )
+        bundle_script = (
+            "<script>(function(exports, module, define){\\n" + source +
+            "\\n}).call(window, undefined, undefined, undefined);"
+            "if (typeof window.Chart !== 'function' && typeof globalThis.Chart === 'function') window.Chart = globalThis.Chart;"
+            "</script>"
+        )
+        replacement = error_capture + bundle_script + status_check
+    else:
+        replacement = "<script>\\n" + source + "\\n</script>" + status_check
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     return html.replace(marker, replacement, 1)
