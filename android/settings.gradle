@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "IRA-ZTE-Live-Signal-Charts"
+rootProject.name = "IRA ZTE Live Signal Charts"
 include(":app")
