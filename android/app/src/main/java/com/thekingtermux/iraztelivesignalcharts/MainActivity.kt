@@ -1165,13 +1165,17 @@ class MainActivity : Activity() {
                     Triple(112, "zwrt_wlan", "report"),
                     Triple(113, "zwrt_web", "web_privacy_read_flag_get"),
                     Triple(114, "zwrt_data", "get_wwaniface"),
-                    Triple(115, "uci", "get")
+                    Triple(115, "uci", "get"),
+                    Triple(116, "zwrt_router.api", "router_wireless_access_list"),
+                    Triple(117, "zwrt_router.api", "router_get_modified_lan_hostname")
                 )
                 val params = mapOf(
                     103 to JSONObject().put("source_module", "web").put("cid", 1),
                     104 to JSONObject().put("source_module", "web").put("cid", 1).put("type", 4),
                     114 to JSONObject().put("source_module", "web").put("cid", 1).put("connect_status", ""),
-                    115 to JSONObject().put("config", "zte_nwinfo").put("section", "ant_ext_inter_state")
+                    115 to JSONObject().put("config", "zte_nwinfo").put("section", "ant_ext_inter_state"),
+                    116 to JSONObject().put("start_id", 1).put("end_id", 64),
+                    117 to JSONObject()
                 )
                 val authPayload = JSONArray()
                 calls.forEach { (id, service, method) ->
@@ -1200,10 +1204,68 @@ class MainActivity : Activity() {
                 routerSessionToken = null
                 routerSessionExpiry = 0L
             }
+            // Key log WebUI endpoint: keep only conservative parsed metadata, never raw log text.
+            try {
+                val connection = (URL("http://$ip/log/keylog/keylog.type").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = timeoutMs.coerceAtLeast(8000)
+                    readTimeout = timeoutMs.coerceAtLeast(8000)
+                    setRequestProperty("Referer", "http://$ip/index.html")
+                    setRequestProperty("Origin", "http://$ip")
+                    setRequestProperty("Accept", "text/plain, */*")
+                    setRequestProperty("Cookie", "sysauth=$token; ubus_rpc_session=$token")
+                    setRequestProperty("X-Requested-With", "XMLHttpRequest")
+                }
+                val logText = try {
+                    val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                    stream?.bufferedReader()?.use { it.readText().take(2 * 1024 * 1024) }.orEmpty()
+                } finally { connection.disconnect() }
+                merged.put("_router_log_insights", parseRouterKeylog(logText))
+            } catch (e: Exception) {
+                merged.put("_router_log_insights", JSONObject().put("available", false)
+                    .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
+                logError("router", "keylog_fetch", e, mapOf("router_ip" to ip))
+            }
             if (responseMap.length() == 0) return null
             merged.put("_ubus_responses", responseMap)
             merged.put("_authenticated", token != null && routerSessionToken != null)
             return merged
+        }
+
+        private fun parseRouterKeylog(raw: String): JSONObject {
+            val explicitTerms = listOf("system reboot", "rebooting system", "kernel boot",
+                "boot completed", "starting kernel", "system startup complete")
+            val serviceTerms = listOf("notifydaemonready", "load_wireless_config_to_current",
+                "handle_wlan_config_init", "reload_wireless_and_diff_config")
+            val lineRegex = Regex("^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\s*:\\s*(.*)$")
+            val explicit = JSONArray()
+            val service = JSONArray()
+            val lines = raw.lineSequence().takeLast(20000).toList()
+            for (line in lines) {
+                val match = lineRegex.find(line.trim()) ?: continue
+                val stamp = match.groupValues[1]
+                if (stamp.startsWith("2000-01-01") || stamp.startsWith("1970-01-01")) continue
+                val message = match.groupValues[2]
+                val lower = message.lowercase(Locale.ROOT)
+                val target = when {
+                    explicitTerms.any { lower.contains(it) } -> explicit
+                    serviceTerms.any { lower.contains(it) } -> service
+                    else -> null
+                } ?: continue
+                if (target.length() >= 20) continue
+                target.put(JSONObject().put("timestamp", stamp)
+                    .put("type", if (target === explicit) "explicit_boot_marker" else "service_initialization")
+                    .put("confidence", if (target === explicit) "high" else "low")
+                    .put("description", message.take(180)))
+            }
+            val events = if (explicit.length() > 0) explicit else service
+            val last = if (events.length() > 0) events.optJSONObject(events.length() - 1) else null
+            return JSONObject().put("available", true).put("line_count", lines.size)
+                .put("explicit_boot_detected", explicit.length() > 0)
+                .put("system_uptime_available", false).put("events", events)
+                .put("last_event", last ?: JSONObject.NULL)
+                .put("note", if (explicit.length() > 0) "Penanda boot eksplisit ditemukan di key log."
+                    else "Tidak ada penanda boot eksplisit. Inisialisasi Wi-Fi/layanan tidak dihitung sebagai reboot.")
         }
 
         private fun buildRouterData(): String {
