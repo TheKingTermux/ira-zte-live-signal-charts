@@ -697,7 +697,8 @@ class MainActivity : Activity() {
                 val data = JSONObject(raw)
                 if (data.optJSONArray("signal_history") == null ||
                     data.optJSONObject("smart_signal_settings") == null ||
-                    data.optJSONArray("daily_uptime_history") == null) return@synchronized false
+                    data.optJSONArray("daily_uptime_history") == null ||
+                    (data.has("quality_score_history") && data.optJSONArray("quality_score_history") == null)) return@synchronized false
                 val file = File(filesDir, "history.json")
                 val temp = File(filesDir, "history.json.tmp")
                 FileOutputStream(temp).use { stream ->
