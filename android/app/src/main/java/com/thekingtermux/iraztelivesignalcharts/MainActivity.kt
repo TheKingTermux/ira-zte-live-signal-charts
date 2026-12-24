@@ -1394,7 +1394,12 @@ class MainActivity : Activity() {
                     .put("confidence", if (target === explicit) "high" else "low")
                     .put("description", message.take(180)))
             }
-            val events = if (explicit.length() > 0) explicit else service
+            val combined = ArrayList<JSONObject>()
+            for (index in 0 until explicit.length()) explicit.optJSONObject(index)?.let { combined.add(it) }
+            for (index in 0 until service.length()) service.optJSONObject(index)?.let { combined.add(it) }
+            combined.sortBy { it.optString("timestamp") }
+            val events = JSONArray()
+            combined.takeLast(40).forEach { events.put(it) }
             val last = if (events.length() > 0) events.optJSONObject(events.length() - 1) else null
             return JSONObject().put("available", true).put("line_count", lines.size)
                 .put("explicit_boot_detected", explicit.length() > 0)
