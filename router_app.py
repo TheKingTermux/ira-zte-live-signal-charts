@@ -41,7 +41,11 @@ HTML_CONTENT = """
 <head>
     <meta charset="UTF-8">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <style>/* LOCAL_TAILWIND_CSS */</style>
+    <style>/* LOCAL_TAILWIND_CSS */        #router-additional-data { interpolate-size: allow-keywords; }
+        #router-additional-data::details-content { block-size:0; overflow:hidden; opacity:0; transition:block-size .45s cubic-bezier(.22,1,.36,1),opacity .3s ease,content-visibility .45s allow-discrete; }
+        #router-additional-data[open]::details-content { block-size:auto; opacity:1; }
+        #tab-monitoring { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
+</style>
     <!-- Chart.js is embedded from the bundled local runtime asset. -->
     <script>/* LOCAL_CHART_RUNTIME */</script>
     <style>
@@ -614,7 +618,10 @@ HTML_CONTENT = """
                         <div>
                             <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
                         </div>
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password & Auto Login saat aplikasi dibuka</label>
+                        <div class="space-y-1.5">
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-remember-password" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password (terenkripsi)</label>
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" disabled onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Auto Login saat aplikasi dibuka</label>
+                        </div>
                         <div class="flex gap-2 items-center">
                             <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
                             <span id="router-login-status" class="text-[10px] text-slate-400"></span>
@@ -1405,14 +1412,28 @@ HTML_CONTENT = """
         }
 
         async function saveRouterCredentialOptions() {
-            const enabled = !!document.getElementById('router-auto-login')?.checked;
+            const remember = !!document.getElementById('router-remember-password')?.checked;
+            const autoLogin = remember && !!document.getElementById('router-auto-login')?.checked;
+            const password = document.getElementById('router-login-password')?.value || '';
+            updateRouterCredentialControls();
             try {
-                const result = await window.pywebview.api.set_router_credential_options(enabled, enabled);
+                if (remember && !password && !routerCredentialStored) {
+                    setRouterStatus('router-login-status', 'Masukkan password router terlebih dahulu; password dapat disimpan meskipun login sebelumnya gagal.', 'info');
+                    return;
+                }
+                const result = remember && password
+                    ? await window.pywebview.api.set_router_credentials(password, true, autoLogin)
+                    : await window.pywebview.api.set_router_credential_options(remember, autoLogin);
                 if (!result?.success) {
-                    document.getElementById('router-auto-login').checked = false;
                     playAlertSound('auth_credentials_error');
                     setRouterStatus('router-login-status', result?.error || 'Gagal menyimpan opsi login.', 'error');
-                } else { playAlertSound('auth_credentials_saved'); setRouterStatus('router-login-status', enabled ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan dihapus; Auto Login nonaktif.', 'ok'); }
+                } else {
+                    routerCredentialStored = remember;
+                    playAlertSound('auth_credentials_saved');
+                    setRouterStatus('router-login-status', remember
+                        ? (autoLogin ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan terenkripsi; Auto Login nonaktif.')
+                        : 'Password tersimpan dihapus; Remember Password dan Auto Login nonaktif.', 'ok');
+                }
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
         function logRouterSessionDebugEvent(event, timeoutSeconds = 0, trigger = '') {
@@ -1606,10 +1627,21 @@ HTML_CONTENT = """
             event.preventDefault(); dashboard.scrollTop += event.deltaY;
         }, { passive: false });
 
+        let routerCredentialStored = false;
+        function updateRouterCredentialControls() {
+            const rememberBox = document.getElementById('router-remember-password');
+            const autoBox = document.getElementById('router-auto-login');
+            if (autoBox) { autoBox.disabled = !rememberBox?.checked; if (!rememberBox?.checked) autoBox.checked = false; }
+        }
         async function loadRouterCredentialOptions() {
             try {
                 const options = await window.pywebview.api.get_router_credential_options();
-                document.getElementById('router-auto-login').checked = !!options.remember_password && !!options.auto_login;
+                routerCredentialStored = !!options.remember_password;
+                const rememberBox = document.getElementById('router-remember-password');
+                const autoBox = document.getElementById('router-auto-login');
+                if (rememberBox) rememberBox.checked = routerCredentialStored;
+                if (autoBox) autoBox.checked = routerCredentialStored && !!options.auto_login;
+                updateRouterCredentialControls();
             } catch (error) { console.warn('Gagal memuat opsi login router:', error); }
         }
         async function loginRouterFromUi() {
@@ -1626,15 +1658,17 @@ HTML_CONTENT = """
             try {
                 if (!window.pywebview?.api?.login_router) throw new Error('Bridge aplikasi belum siap. Coba lagi beberapa detik.');
                 const result = await window.pywebview.api.login_router(password);
-                if (passwordInput) passwordInput.value = '';
                 if (result?.success) {
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('login_success', result.timeout || 300, 'manual');
                     playAlertSound('auth_manual_success');
                     closeRouterSessionModal();
                     startRouterSessionKeeper(result.timeout || 300);
-                    const saveAndAutoLogin = !!document.getElementById('router-auto-login')?.checked;
-                    const saved = await window.pywebview.api.set_router_credentials(password, saveAndAutoLogin, saveAndAutoLogin);
+                    const remember = !!document.getElementById('router-remember-password')?.checked;
+                    const saveAndAutoLogin = remember && !!document.getElementById('router-auto-login')?.checked;
+                    const saved = await window.pywebview.api.set_router_credentials(password, remember, saveAndAutoLogin);
+                    routerCredentialStored = !!(remember && saved?.success);
+                    if (passwordInput) passwordInput.value = '';
                     if (status) { status.textContent = `Login berhasil; session aktif ${result.timeout || 300} detik.` + (saved?.success ? (remember ? ' Password tersimpan terenkripsi.' : ' Password tidak disimpan.') : ' ' + (saved?.error || 'Password gagal disimpan.')); status.className = 'text-[10px] ' + (saved?.success ? 'text-emerald-400' : 'text-amber-400'); }
                     if (typeof fetchTelemetry === 'function') await fetchTelemetry();
                 } else if (status) {
@@ -1900,7 +1934,8 @@ HTML_CONTENT = """
                 void content.offsetHeight;
                 content.style.removeProperty('transition');
             }
-            pane.style.overflowY = naturalHeight > targetHeight ? 'auto' : 'hidden';
+            pane.style.minHeight = '0';
+            pane.style.overflowY = tabId === 'tab-monitoring' ? 'auto' : (naturalHeight > targetHeight ? 'auto' : 'hidden');
         }
 
         function switchTab(tabId) {
@@ -1937,6 +1972,7 @@ HTML_CONTENT = """
                 if (activeSettingsTab !== tabId) return;
                 nextPane.classList.remove('opacity-0', 'scale-[0.985]', 'translate-y-1', 'pointer-events-none');
                 nextPane.classList.add('opacity-100', 'scale-100', 'translate-y-0', 'pointer-events-auto');
+                requestAnimationFrame(() => resizeSettingsContent(tabId, true));
             });
 
             const timer = setTimeout(() => {
@@ -2849,12 +2885,24 @@ HTML_CONTENT = """
                 const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
                 if(!points.length)return;
                 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-                const progress=signalHistoryAnimationPaused||reducedMotion?1:((performance.now()%7000)/7000);
-                const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
-                const p0=points[index].getProps(['x','y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y'],true);
-                const x=p0.x+(p1.x-p0.x)*fraction,y=p0.y+(p1.y-p0.y)*fraction;
-                const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
-                ctx.save();ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();
+                const now=performance.now();
+                if(!chart.$signalHistoryStartedAt)chart.$signalHistoryStartedAt=now;
+                const phase=signalHistoryAnimationPaused||reducedMotion?11000:(now-chart.$signalHistoryStartedAt)%11000;
+                let progress=1,alpha=1,visible=true;
+                if(!signalHistoryAnimationPaused&&!reducedMotion){
+                    if(phase<900){progress=0;alpha=phase/900;}
+                    else if(phase<7500){progress=(phase-900)/6600;alpha=1;}
+                    else if(phase<8500){progress=1;alpha=1;}
+                    else if(phase<9500){progress=1;alpha=1-(phase-8500)/1000;}
+                    else visible=false;
+                }
+                if(visible&&alpha>0){
+                    const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
+                    const p0=points[index].getProps(['x','y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y'],true);
+                    const x=p0.x+(p1.x-p0.x)*fraction,y=p0.y+(p1.y-p0.y)*fraction;
+                    const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
+                    ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();
+                }
                 if(!signalHistoryAnimationPaused&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;if(chart.canvas?.isConnected&&!signalHistoryAnimationPaused)chart.draw();});}
             }
         };
@@ -2937,7 +2985,7 @@ HTML_CONTENT = """
             renderDailyUptimeHistory();persistHistoryFile();
             networkUptimeDebug.last_history_days=hist.length;networkUptimeDebug.last_today_up_ms=entry.up_ms||0;networkUptimeDebug.last_today_down_ms=entry.down_ms||0;
         }
-        try { loadSmartSignalSettings(); renderSignalHistory(); }
+        try { renderDailyUptimeHistory(); loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) {
             console.error('Gagal menyiapkan Signal History saat startup:', error);
             if (window.__iraReportStartup) window.__iraReportStartup('signal_history_init_error', error?.stack || error?.message || error);
@@ -3799,16 +3847,19 @@ HTML_CONTENT = """
             renderRouterInsights(data);
         }
         function renderRouterInsights(data){
-            recordDailyUptime(data);
             const el=id=>document.getElementById(id),n=Number(data?.real_time);
             if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=formatDurationMs(n*1000);}else el('insight-wan-uptime').textContent='—';}
+            const r=data?._ubus_responses||{};
+            const systemInfo=r['system.info']||{},systemUptime=Number(systemInfo.uptime);
+            if(el('insight-system-uptime')) {
+                el('insight-system-uptime').textContent=Number.isFinite(systemUptime)&&systemUptime>=0?formatDurationMs(systemUptime*1000):'Tidak tersedia';
+                el('insight-system-uptime').title=Number.isFinite(systemUptime)&&systemUptime>=0?'Sumber: ubus system.info · uptime '+systemUptime+' detik':'Firmware tidak mengirim nilai uptime melalui ubus system.info.';
+            }
             const log=data?._router_log_insights||{};
-            if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'Belum terverifikasi';
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
             const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
             if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
-            const r=data?._ubus_responses||{};
             const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
             const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
             const lan=Array.isArray(r['zwrt_router.api.router_get_modified_lan_hostname']?.devices)?r['zwrt_router.api.router_get_modified_lan_hostname'].devices:[];
@@ -3853,6 +3904,7 @@ HTML_CONTENT = """
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
             const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
             const rawInternetOk = data.internet_ok === true;
+            recordDailyUptime(data);
             if (rawTowerConnected) recordSignalSample(data);
 
             const towerStatusEl = document.getElementById('tower-status-val');
@@ -5954,6 +6006,7 @@ class Api:
                 116: ("zwrt_router.api", "router_wireless_access_list", {"start_id": 1, "end_id": 64}),
                 117: ("zwrt_router.api", "router_get_modified_lan_hostname", {}),
                 118: ("zwrt_router.api", "router_offline_list", {"start_id": 1, "end_id": 64}),
+                119: ("system", "info", {}),
             }
             with self._router_method_lock:
                 unsupported_methods = set(self._unsupported_router_methods)
