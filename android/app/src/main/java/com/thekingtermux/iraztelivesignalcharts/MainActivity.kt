@@ -850,7 +850,7 @@ class MainActivity : Activity() {
         @Volatile private var routerRefreshPassword: String? = null
         private val routerRefreshLock = Any()
         private val unsupportedRouterMethods = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-        @Volatile private var keylogEndpointDisabled = false
+        @Volatile private var routerWebToken: String? = null
 
         private fun credentialKey(): SecretKey {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -922,6 +922,10 @@ class MainActivity : Activity() {
             }
             try {
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                connection.getHeaderFields()["Set-Cookie"].orEmpty().forEach { header ->
+                    val match = Regex("(?:^|[,;]\\\\s*)webtoken=\\\"?([^\\\";,]+)\\\"?", RegexOption.IGNORE_CASE).find(header)
+                    if (match != null) routerWebToken = match.groupValues[1]
+                }
                 val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() } ?: "[]"
                 return JSONArray(body)
@@ -1103,7 +1107,7 @@ class MainActivity : Activity() {
                 routerSessionExpiry = 0L
                 routerRefreshPassword = null
                 unsupportedRouterMethods.clear()
-                keylogEndpointDisabled = false
+                routerWebToken = null
             }
             return JSONObject().put("success", true).put("ip", normalized).put("configured", true).toString()
         }
@@ -1241,38 +1245,31 @@ class MainActivity : Activity() {
                 routerSessionToken = null
                 routerSessionExpiry = 0L
             }
-            // Key log WebUI endpoint: only request it while an authenticated session exists.
-            if (token != null && !keylogEndpointDisabled) {
-            try {
-                val connection = (URL("http://$ip/log/keylog/keylog.type").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = timeoutMs.coerceAtLeast(8000)
-                    readTimeout = timeoutMs.coerceAtLeast(8000)
-                    setRequestProperty("Referer", "http://$ip/index.html")
-                    setRequestProperty("Origin", "http://$ip")
-                    setRequestProperty("Accept", "text/plain, */*")
-                    setRequestProperty("Cookie", "sysauth=$token; ubus_rpc_session=$token")
-                    setRequestProperty("X-Requested-With", "XMLHttpRequest")
-                }
-                val responseCode = connection.responseCode
-                val logText = try {
-                    val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
-                    stream?.bufferedReader()?.use { it.readText().take(2 * 1024 * 1024) }.orEmpty()
-                } finally { connection.disconnect() }
-                if (responseCode == 405) {
-                    keylogEndpointDisabled = true
-                    val error = IllegalStateException("HTTP 405: URL Not Allowed")
-                    merged.put("_router_log_insights", JSONObject().put("available", false)
-                        .put("error", error.message))
-                    logError("router", "keylog_fetch", error, mapOf("router_ip" to ip))
-                } else {
+            // Key log WebUI endpoint uses the rotating webtoken cookie from /ubus/ responses.
+            val webtoken = routerWebToken
+            if (token != null && !webtoken.isNullOrBlank()) {
+                try {
+                    val connection = (URL("http://$ip/log/keylog/keylog.type?_=" + System.currentTimeMillis()).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = timeoutMs.coerceAtLeast(8000)
+                        readTimeout = timeoutMs.coerceAtLeast(8000)
+                        setRequestProperty("Referer", "http://$ip/index.html")
+                        setRequestProperty("Accept", "text/plain, */*")
+                        setRequestProperty("Cookie", "webtoken=\\\"$webtoken\\\"")
+                        setRequestProperty("X-Requested-With", "XMLHttpRequest")
+                    }
+                    val responseCode = connection.responseCode
+                    val logText = try {
+                        val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+                        stream?.bufferedReader()?.use { it.readText().take(2 * 1024 * 1024) }.orEmpty()
+                    } finally { connection.disconnect() }
+                    if (responseCode !in 200..299) throw java.io.IOException("HTTP $responseCode: " + logText.take(180))
                     merged.put("_router_log_insights", parseRouterKeylog(logText))
+                } catch (e: Exception) {
+                    merged.put("_router_log_insights", JSONObject().put("available", false)
+                        .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
+                    logError("router", "keylog_fetch", e, mapOf("router_ip" to ip))
                 }
-            } catch (e: Exception) {
-                merged.put("_router_log_insights", JSONObject().put("available", false)
-                    .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
-                logError("router", "keylog_fetch", e, mapOf("router_ip" to ip))
-            }
             }
             if (responseMap.length() == 0) return null
             merged.put("_ubus_responses", responseMap)
