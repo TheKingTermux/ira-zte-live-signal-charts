@@ -1493,15 +1493,26 @@ HTML_CONTENT = """
         }
 
         let routerSessionKeeperTimer = null, routerSessionExpiryAt = 0, routerSessionRefreshBusy = false, routerRefreshSeq = 0;
+        let routerSessionScheduleGeneration = 0;
         let routerSessionModalDismissed = false;
         const pendingRouterRefresh = new Map();
         window.onRouterSessionRefreshResult = (id, result) => { const resolve = pendingRouterRefresh.get(id); if (resolve) resolve(result); };
         function routerAppIsActive() { return document.visibilityState === 'visible' && document.hasFocus(); }
-        function stopRouterSessionKeeper() { if (routerSessionKeeperTimer) clearTimeout(routerSessionKeeperTimer); routerSessionKeeperTimer = null; }
+        function stopRouterSessionKeeper() {
+            routerSessionScheduleGeneration++;
+            if (routerSessionKeeperTimer) clearTimeout(routerSessionKeeperTimer);
+            routerSessionKeeperTimer = null;
+        }
         function scheduleRouterSessionRefresh() {
             stopRouterSessionKeeper();
-            if (!routerAppIsActive() || !routerSessionExpiryAt) return;
-            routerSessionKeeperTimer = setTimeout(refreshRouterSessionWhileActive, Math.max(1000, routerSessionExpiryAt - Date.now() - 30000));
+            if (!routerAppIsActive() || !routerSessionExpiryAt || routerSessionRefreshBusy) return;
+            const generation = routerSessionScheduleGeneration;
+            const delay = Math.max(1000, routerSessionExpiryAt - Date.now() - 30000);
+            routerSessionKeeperTimer = setTimeout(() => {
+                if (generation !== routerSessionScheduleGeneration) return;
+                routerSessionKeeperTimer = null;
+                refreshRouterSessionWhileActive();
+            }, delay);
         }
         function startRouterSessionKeeper(timeoutSeconds) {
             routerSessionFailureNotified = false; routerSessionModalDismissed = false;
@@ -1531,13 +1542,16 @@ HTML_CONTENT = """
         async function refreshRouterSessionWhileActive() {
             stopRouterSessionKeeper();
             if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt || routerSessionFailureNotified) return;
+            // A queued/stale timeout or focus event must never renew a session early.
+            if (Date.now() < routerSessionExpiryAt - 30000) {
+                scheduleRouterSessionRefresh();
+                return;
+            }
             routerSessionRefreshBusy = true;
             routerSessionModalDismissed = false;
             // This is a silent background renewal, not an interactive login flow.
             // Keep progress in history and reserve the modal for an actual authentication failure.
             logRouterSessionDebugEvent('refresh_started', 0, 'active');
-            const refreshTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            addHistoryLog('Memperbarui Sesi Router', refreshTime, 'Aplikasi sedang melakukan autentikasi ulang otomatis ke router.');
             try {
                 const result = await requestRouterSessionRefresh(12000);
                 if (result?.success) {
@@ -1545,6 +1559,9 @@ HTML_CONTENT = """
                     routerSessionExpiryAt = Date.now() + refreshedTimeout * 1000;
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('refresh_success', refreshedTimeout, 'active');
+                    const refreshTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    addHistoryLog('Sesi Router Diperbarui', refreshTime,
+                        'Masa aktif sesi diperpanjang menjadi ' + refreshedTimeout + ' detik.', 'info');
                     playAlertSound('auth_refresh_success');
                     routerSessionModalDismissed = true;
                     scheduleRouterSessionRefresh();
@@ -3221,13 +3238,16 @@ HTML_CONTENT = """
             updatePingMonitorFrequency();
         }
 
-        function addHistoryLog(status, timeStr, note = '') {
+        function addHistoryLog(status, timeStr, note = '', typeOverride = null) {
             const isConn = status.includes('Tersambung') || status.includes('Normal');
-            const logItem = { status: status, time: timeStr, type: isConn ? 'connect' : 'disconnect', note: note || '' };
+            const type = typeOverride || (isConn ? 'connect' : 'disconnect');
+            const logItem = { status: status, time: timeStr, type: type, note: note || '' };
             connectionHistory.unshift(logItem);
-            
+
+            // Informational events (for example a successful silent session renewal) are
+            // not connection outages and must not increment the unread-disruption badge.
             let modal = document.getElementById('historyModal');
-            if (modal.classList.contains('pointer-events-none')) {
+            if (type !== 'info' && modal.classList.contains('pointer-events-none')) {
                 unreadCount++;
                 let badge = document.getElementById('bell-badge');
                 badge.innerText = unreadCount;
@@ -3244,8 +3264,8 @@ HTML_CONTENT = """
             }
             let html = '';
             connectionHistory.forEach(item => {
-                let badgeColor = item.type === 'connect' ? 'bg-emerald-950/50 text-emerald-400 border-emerald-500/30' : 'bg-orange-950/50 text-orange-400 border-orange-500/30';
-                let icon = item.type === 'connect' ? '🟢' : '🟠';
+                let badgeColor = item.type === 'connect' ? 'bg-emerald-950/50 text-emerald-400 border-emerald-500/30' : (item.type === 'info' ? 'bg-sky-950/50 text-sky-300 border-sky-500/30' : 'bg-orange-950/50 text-orange-400 border-orange-500/30');
+                let icon = item.type === 'connect' ? '🟢' : (item.type === 'info' ? '🔐' : '🟠');
                 html += `
                     <div class="bg-slate-950/60 border border-slate-800/80 p-2.5 rounded-xl flex items-center justify-between">
                         <div class="flex items-center gap-2">
@@ -3256,7 +3276,7 @@ HTML_CONTENT = """
                                 ${item.note ? '<div class="text-[10px] text-slate-500 mt-0.5">' + item.note + '</div>' : ''}
                             </div>
                         </div>
-                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeColor}">${item.type === 'connect' ? 'Normal' : 'Gangguan'}</span>
+                        <span class="text-[10px] px-2 py-0.5 rounded-full border ${badgeColor}">${item.type === 'connect' ? 'Normal' : (item.type === 'info' ? 'Info' : 'Gangguan')}</span>
                     </div>
                 `;
             });
