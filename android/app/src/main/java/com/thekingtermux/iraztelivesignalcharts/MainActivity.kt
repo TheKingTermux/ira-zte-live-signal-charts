@@ -968,6 +968,10 @@ class MainActivity : Activity() {
         fun setRouterCredentialOptions(remember: Boolean, autoLogin: Boolean): String {
             if (autoLogin && !remember) return JSONObject().put("success", false)
                 .put("error", "Auto Login memerlukan Remember Password.").toString()
+            if (remember && settings.getString("router_password_ciphertext", null).isNullOrEmpty()) {
+                return JSONObject().put("success", false)
+                    .put("error", "Login ulang dan aktifkan Remember Password untuk menyimpan password.").toString()
+            }
             settings.edit().putBoolean("router_remember_password", remember)
                 .putBoolean("router_auto_login", autoLogin).apply()
             if (!remember) clearRouterCredentials()
