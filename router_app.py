@@ -573,7 +573,7 @@ HTML_CONTENT = """
                     <div id="router-auth-setting" class="rounded-xl border border-amber-900/70 bg-amber-950/15 p-3 space-y-2">
                         <div>
                             <div class="text-[11px] font-semibold text-amber-300">Login Router (untuk endpoint lanjutan)</div>
-                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password hanya digunakan untuk autentikasi langsung ke router. Jika Remember Password aktif, password disimpan terenkripsi menggunakan Windows DPAPI dan terikat ke akun Windows ini. Password tidak dikirim ke server pengembang.</p>
+                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password hanya diproses secara lokal untuk autentikasi langsung ke router pada jaringan Anda; password tidak dikirim ke pengembang, GitHub, server aplikasi, atau layanan pihak ketiga. Jika Remember Password aktif, password disimpan terenkripsi menggunakan Windows DPAPI dan terikat ke akun Windows ini. Aplikasi tidak mengirim password melalui telemetri maupun menyertakannya dalam log atau ekspor diagnostik.</p>
                         </div>
                         <div class="text-[10px] text-slate-400">Username: <code class="text-cyan-300">admin</code> (otomatis, sesuai request login router)</div>
                         <div>
