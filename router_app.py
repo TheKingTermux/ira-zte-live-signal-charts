@@ -650,7 +650,7 @@ HTML_CONTENT = """
                     <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
                     
                 </div>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><div id="insight-quality-history" class="text-[10px] text-slate-300">Menunggu metrik sinyal…</div></section>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Titik oranye menandai perubahan skor mendadak ≥10 poin.</p></div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
                 <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
@@ -1266,10 +1266,39 @@ HTML_CONTENT = """
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
         let persistedQualityScoreHistory=[];
+        let qualityScoreHistoryChart=null;
         function renderNetworkQualityHistory(){
-            const target=document.getElementById('insight-quality-history');if(!target)return;
-            const visible=persistedQualityScoreHistory.filter(item=>item.displayed).slice(-8).reverse();
-            target.textContent=visible.map(item=>new Date(item.timestamp).toLocaleString('id-ID')+' · '+item.score+'/100'+(item.reason==='sudden'?' · Perubahan mendadak':'')).join('\\n')||'Belum ada histori kualitas jaringan.';
+            const canvas=document.getElementById('insight-quality-history-chart');
+            if(!canvas||typeof Chart==='undefined')return;
+            if(!qualityScoreHistoryChart){
+                qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','');
+                if(qualityScoreHistoryChart){
+                    qualityScoreHistoryChart.options.scales.y.min=0;
+                    qualityScoreHistoryChart.options.scales.y.max=100;
+                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>{
+                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
+                        return 'Quality Score: '+context.parsed.y+'/100'+(sample?.reason==='sudden'?' · Perubahan mendadak':'');
+                    };
+                }
+            }
+            if(!qualityScoreHistoryChart)return;
+            const period=document.getElementById('quality-score-history-period')?.value||'86400000';
+            const cutoff=period==='all'?0:Date.now()-Number(period);
+            const source=persistedQualityScoreHistory.filter(item=>Number(item.timestamp)>=cutoff&&Number.isFinite(Number(item.score)));
+            const stride=Math.max(1,Math.ceil(source.length/500));
+            const visible=source.filter((item,index)=>index%stride===0);
+            if(source.length&&visible[visible.length-1]!==source[source.length-1])visible.push(source[source.length-1]);
+            qualityScoreHistoryChart.$qualityVisible=visible;
+            qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
+            const dataset=qualityScoreHistoryChart.data.datasets[0];
+            dataset.data=visible.map(item=>Number(item.score));
+            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?4:0);
+            dataset.pointHoverRadius=5;
+            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
+            qualityScoreHistoryChart.update();
+            const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
+            const status=document.getElementById('quality-score-history-status');
+            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID'):'Belum ada histori kualitas jaringan.';
         }
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
@@ -2994,7 +3023,7 @@ HTML_CONTENT = """
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
             const button = document.getElementById('signal-history-animation-toggle');
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
-            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
+            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
         }
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
