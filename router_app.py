@@ -464,6 +464,22 @@ HTML_CONTENT = """
             </div>
         </details>
 
+        <details id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-emerald-300 bg-slate-900/50 hover:bg-slate-800/50">
+                <span>🧭 ROUTER INSIGHTS &amp; UPTIME</span><span class="text-slate-500">▾</span>
+            </summary>
+            <div class="p-3 space-y-3">
+                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div class="sub-card rounded-xl border border-cyan-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">WAN Connection Uptime</div><div id="insight-wan-uptime" class="text-sm font-bold text-cyan-300 mt-1">—</div><div class="text-[9px] text-slate-500">Durasi koneksi WAN aktif</div></div>
+                    <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
+                    <div class="sub-card rounded-xl border border-amber-900/50 bg-slate-950/70 p-3 text-center col-span-2 sm:col-span-1"><div class="text-[9px] uppercase text-slate-400">System Uptime</div><div id="insight-system-uptime" class="text-sm font-bold text-amber-300 mt-1">Belum terverifikasi</div><div class="text-[9px] text-slate-500">Tidak disamakan dengan uptime WAN</div></div>
+                </div>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="space-y-1 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="space-y-1 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
+                <p class="text-[9px] text-slate-500">Uptime WAN berasal dari <code>real_time</code>. Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
+            </div>
+        </details>
+
         <!-- Signal Rating Criteria Accordion (Dropdown Initially Hidden) -->
         <div class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <button onclick="toggleAccordion()" class="w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
@@ -3398,7 +3414,34 @@ HTML_CONTENT = """
             renderPeriod('day', 'day_rx_bytes', 'day_tx_bytes');
             renderPeriod('month', 'month_rx_bytes', 'month_tx_bytes');
             if (loginNotice) loginNotice.classList.toggle('hidden', !loginNeeded);
+            renderRouterInsights(data);
         }
+        function renderRouterInsights(data) {
+            const el=id=>document.getElementById(id);
+            const n=Number(data?.real_time);
+            if(el('insight-wan-uptime')) {
+                if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=(d?d+'h ':'')+h+'j '+m+'m '+s+'d';}
+                else el('insight-wan-uptime').textContent='—';
+            }
+            const log=data?._router_log_insights||{};
+            if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'Belum terverifikasi';
+            if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
+            if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
+            const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
+            if(el('insight-log-events'))el('insight-log-events').innerHTML=events.length?events.map(e=>'<div class="border-b border-slate-800/70 py-1"><span class="text-slate-400">'+escapeRouterHtml(e.timestamp||'')+'</span> · <span class="'+(e.confidence==='high'?'text-emerald-300':'text-amber-300')+'">'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'</span><div class="text-slate-500">'+escapeRouterHtml(e.description||'')+'</div></div>').join(''):'<span class="text-slate-500">Tidak ada event yang dapat diklasifikasikan.</span>';
+            const responses=data?._ubus_responses||{}, entries=[];
+            const walk=(v,d=0)=>{if(d>5||v==null)return;if(Array.isArray(v)){v.forEach(x=>walk(x,d+1));return;}if(typeof v!=='object')return;const keys=Object.keys(v).map(k=>k.toLowerCase());if(keys.some(k=>/mac|ipaddr|ip_address|hostname|host_name|device_name/.test(k))){entries.push(v);return;}Object.values(v).forEach(x=>walk(x,d+1));};
+            ['zwrt_router.api.router_wireless_access_list','zwrt_router.api.router_get_modified_lan_hostname'].forEach(k=>walk(responses[k]));
+            const devices=Array.from(new Map(entries.map((v,i)=>[String(v.mac||v.macaddr||v.mac_address||v.ip||v.ipaddr||v.hostname||i),v])).values()).slice(0,64);
+            if(el('insight-device-count'))el('insight-device-count').textContent=devices.length?devices.length+' entri terdeteksi':(data?._authenticated?'Format respons belum dikenali':'Login diperlukan');
+            if(el('insight-device-list'))el('insight-device-list').innerHTML=devices.length?devices.map(v=>'<div class="flex flex-wrap justify-between gap-2 border-b border-slate-800/70 py-1"><span>'+escapeRouterHtml(v.hostname||v.host_name||v.device_name||v.name||'Perangkat')+'</span><span class="text-slate-500">'+escapeRouterHtml(v.ip||v.ipaddr||v.ip_address||'')+(v.mac||v.macaddr||v.mac_address?' · '+escapeRouterHtml(v.mac||v.macaddr||v.mac_address):'')+'</span></div>').join(''):'<span class="text-slate-500">'+(data?._authenticated?'Respons diterima, struktur perangkat belum dikenali.':'Login router diperlukan untuk membaca perangkat.')+'</span>';
+            const scores=[];const score=(v,lo,hi)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-lo)/(hi-lo)))*100);};
+            score(data?.signalbar,0,5);score(data?.nr5g_rsrp,-120,-80);score(data?.nr5g_rsrq,-20,-8);score(data?.nr5g_snr,0,30);
+            const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
+            if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
+            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=q===null?'Metrik sinyal belum tersedia':scores.length+' metrik · estimasi';
+        }
+        function escapeRouterHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
         function renderRouterFieldInventory(data) {
             latestRouterData = (data && typeof data === 'object') ? data : {};
             renderRouterAdditionalData(latestRouterData);
