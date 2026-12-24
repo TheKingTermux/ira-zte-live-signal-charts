@@ -41,9 +41,9 @@ HTML_CONTENT = """
 <head>
     <meta charset="UTF-8">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>/* LOCAL_TAILWIND_RUNTIME */</script>
+    <!-- Chart.js is embedded from the bundled local runtime asset. -->
+    <script>/* LOCAL_CHART_RUNTIME */</script>
     <style>
         /* Subtle dropdown interaction; native option menus remain OS-rendered. */
         select { transform-origin: top center; transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease, background-color 180ms ease; }
@@ -949,6 +949,46 @@ HTML_CONTENT = """
     </div>
 
     <script>
+        window.__iraStartupEvents = window.__iraStartupEvents || [];
+        window.__iraReportStartup = function(kind, detail) {
+            const item = { kind: String(kind || 'event').slice(0, 80), detail: String(detail || '').slice(0, 1200) };
+            const api = window.pywebview && window.pywebview.api;
+            if (api && typeof api.log_startup_event === 'function') {
+                try { const result = api.log_startup_event(item.kind, item.detail); if (result && result.catch) result.catch(() => {}); }
+                catch (_) { window.__iraStartupEvents.push(item); }
+            } else window.__iraStartupEvents.push(item);
+            try { console.error('[IRA startup]', item.kind, item.detail); } catch (_) {}
+        };
+        window.addEventListener('error', function(event) {
+            window.__iraReportStartup('javascript_error',
+                (event && event.message || 'Unknown error') + ' | ' +
+                (event && event.filename || '') + ':' + (event && event.lineno || 0) + ':' + (event && event.colno || 0));
+        });
+        window.addEventListener('unhandledrejection', function(event) {
+            const reason = event && event.reason;
+            window.__iraReportStartup('unhandled_rejection', reason && (reason.stack || reason.message) || reason || 'Unknown rejection');
+        });
+        document.addEventListener('DOMContentLoaded', function() {
+            setTimeout(function() {
+                const splash = document.getElementById('splash');
+                if (!splash || window.__iraSplashFinished) return;
+                window.__iraReportStartup('splash_timeout', 'Splash masih aktif 10 detik setelah DOMContentLoaded.');
+                if (document.getElementById('ira-startup-failure')) return;
+                const panel = document.createElement('div');
+                panel.id = 'ira-startup-failure';
+                panel.style.cssText = 'margin:18px auto 0;max-width:520px;padding:14px;border:1px solid #b45309;border-radius:12px;background:#1c1917;color:#fef3c7;font:12px/1.5 system-ui,sans-serif;text-align:left;';
+                const heading = document.createElement('strong'); heading.textContent = 'Dashboard belum berhasil diinisialisasi';
+                const message = document.createElement('p');
+                message.style.cssText = 'margin:6px 0 10px;color:#fde68a;';
+                message.textContent = 'Proses startup belum selesai. Kirim file startup.log agar penyebabnya bisa ditelusuri.';
+                const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Muat ulang aplikasi';
+                retry.style.cssText = 'padding:7px 12px;border-radius:8px;background:#b45309;color:white;font-weight:700;';
+                retry.addEventListener('click', function() { window.location.reload(); });
+                panel.appendChild(heading); panel.appendChild(message); panel.appendChild(retry); splash.appendChild(panel);
+            }, 10000);
+        });
+    </script>
+    <script>
         // Akses penyimpanan yang aman: localStorage bisa melempar SecurityError
         // di WebView (halaman dari string HTML). Tanpa ini satu error saja
         // menghentikan inisialisasi dan status terus "Menghubungkan...".
@@ -1030,9 +1070,22 @@ HTML_CONTENT = """
         const SPLASH_FADE_MS = 550;
         let splashFinished = false;
         const splashWaiters = [];
+        window.__iraSplashFinished = false;
 
+        function runSplashCallback(callback) {
+            try {
+                const result = callback();
+                if (result && typeof result.catch === 'function') result.catch(error => {
+                    console.error('Callback startup setelah splash gagal:', error);
+                    if (window.__iraReportStartup) window.__iraReportStartup('splash_callback_error', error?.stack || error?.message || error);
+                });
+            } catch (error) {
+                console.error('Callback startup setelah splash gagal:', error);
+                if (window.__iraReportStartup) window.__iraReportStartup('splash_callback_error', error?.stack || error?.message || error);
+            }
+        }
         function whenSplashDone(callback) {
-            if (splashFinished) { callback(); return; }
+            if (splashFinished) { runSplashCallback(callback); return; }
             splashWaiters.push(callback);
         }
 
@@ -1045,9 +1098,9 @@ HTML_CONTENT = """
                 splash.classList.add('splash-hide');
                 setTimeout(() => { if (splash.parentNode) splash.parentNode.removeChild(splash); }, SPLASH_FADE_MS + 150);
             }
-            splashWaiters.splice(0).forEach(callback => {
-                try { callback(); } catch (error) { console.error('Callback setelah splash gagal:', error); }
-            });
+            window.__iraSplashFinished = true;
+            if (window.__iraReportStartup) window.__iraReportStartup('splash_finished', 'Splash timer selesai.');
+            splashWaiters.splice(0).forEach(runSplashCallback);
         }
 
         function startSplash() {
@@ -1065,8 +1118,13 @@ HTML_CONTENT = """
 
         startSplash();
 
-        Chart.defaults.color = '#64748b';
-        Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+        if (typeof Chart !== 'undefined') {
+            Chart.defaults.color = '#64748b';
+            Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+        } else {
+            console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
+            if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing', 'Global Chart tidak tersedia setelah aset lokal dimuat.');
+        }
 
         const CHART_ANIMATE = true;
         // ===== Grafik: jumlah titik adaptif (30 / 15), sumbu ping mulai dari 0, pembaruan halus =====
@@ -1202,6 +1260,15 @@ HTML_CONTENT = """
         });
 
         let pywebviewInitialized = false;
+        let pywebviewInitializing = false;
+
+        function startupWithTimeout(promise, label, timeoutMs = 10000) {
+            let timer = null;
+            return Promise.race([
+                Promise.resolve(promise),
+                new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Timeout ' + label + ' setelah ' + timeoutMs + ' ms')), timeoutMs); })
+            ]).finally(() => { if (timer) clearTimeout(timer); });
+        }
 
         // ===== Alamat router (cukup IP; jalur /ubus tetap) =====
         const ROUTER_DEFAULT_IP = '192.168.0.1';
@@ -1565,62 +1632,81 @@ HTML_CONTENT = """
         async function platformTestRouter(ip) { return await window.pywebview.api.test_router_connection(ip); }
 
         async function initializeDesktopBridge() {
-            if (pywebviewInitialized || !window.pywebview || !window.pywebview.api) return;
-            pywebviewInitialized = true;
-            await hydratePersistedSettings();   // pulihkan pengaturan dari backend, lalu terapkan ke kontrol
-            try { loadSettings(); } catch (error) { console.error('Gagal menerapkan pengaturan tersimpan:', error); }
+            if (pywebviewInitialized || pywebviewInitializing || !window.pywebview || !window.pywebview.api) return;
+            pywebviewInitializing = true;
+            if (window.__iraReportStartup) window.__iraReportStartup('bridge_detected', 'pywebview.api tersedia.');
             try {
-            const pingFreqSelect = document.getElementById('setting-ping-freq');
-            const savedPingFreq = safeStorage.getItem('router_ping_freq');
-            if (savedPingFreq === null || savedPingFreq === 'auto') {
-                pingFreqSelect.value = 'auto';
-                updatePingMonitorFrequency(false);
-            } else {
-                const savedInterval = Number.parseInt(savedPingFreq, 10);
-                if (Number.isFinite(savedInterval) && savedInterval >= 1000 && savedInterval <= 3600000) {
-                    pingFreqSelect.value = 'custom';
-                    pingMonitorInterval = savedInterval;
-                    const customInput = document.getElementById('setting-ping-freq-custom');
-                    customInput.classList.remove('hidden');
-                    customInput.value = String(Math.round(savedInterval / 1000));
-                    const pingTitle = document.getElementById('ping-chart-title');
-                    if (pingTitle) pingTitle.textContent = '📈 Ping Latency — setiap ' + (pingMonitorInterval / 1000) + ' detik';
-                } else {
-                    pingFreqSelect.value = 'auto';
-                    safeStorage.setItem('router_ping_freq', 'auto');
-                    updatePingMonitorFrequency(false);
+                await startupWithTimeout(hydratePersistedSettings(), 'pemulihan pengaturan', 10000);
+                try { loadSettings(); } catch (error) {
+                    console.error('Gagal menerapkan pengaturan tersimpan:', error);
+                    if (window.__iraReportStartup) window.__iraReportStartup('load_settings_error', error?.stack || error?.message || error);
                 }
-            }
-            } catch (error) {
-                console.error('Gagal memuat pengaturan ping:', error);
-            }
-            loadStartupSetting();
-            await loadRouterCredentialOptions();
-            // Telemetri dimuat setelah splash selesai (judul -> logo -> jeda -> dashboard).
-            whenSplashDone(async () => {
-                await ensureRouterConfigured();   // pertama kali: tanya alamat router dulu
                 try {
-                    const options = await window.pywebview.api.get_router_credential_options();
-                    if (options?.auto_login) {
-                        const result = await window.pywebview.api.auto_login_router();
-                        if (result?.success) { playAlertSound('auth_auto_success'); routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', result.timeout || 300, 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
-                        else if (result?.error) { playAlertSound('auth_auto_failed'); setRouterStatus('router-login-status', result.error, 'error'); }
+                    const pingFreqSelect = document.getElementById('setting-ping-freq');
+                    const savedPingFreq = safeStorage.getItem('router_ping_freq');
+                    if (savedPingFreq === null || savedPingFreq === 'auto') {
+                        pingFreqSelect.value = 'auto'; updatePingMonitorFrequency(false);
+                    } else {
+                        const savedInterval = Number.parseInt(savedPingFreq, 10);
+                        if (Number.isFinite(savedInterval) && savedInterval >= 1000 && savedInterval <= 3600000) {
+                            pingFreqSelect.value = 'custom'; pingMonitorInterval = savedInterval;
+                            const customInput = document.getElementById('setting-ping-freq-custom');
+                            customInput.classList.remove('hidden'); customInput.value = String(Math.round(savedInterval / 1000));
+                            const pingTitle = document.getElementById('ping-chart-title');
+                            if (pingTitle) pingTitle.textContent = '📈 Ping Latency — setiap ' + (pingMonitorInterval / 1000) + ' detik';
+                        } else {
+                            pingFreqSelect.value = 'auto'; safeStorage.setItem('router_ping_freq', 'auto'); updatePingMonitorFrequency(false);
+                        }
                     }
-                } catch (error) { console.error('Auto Login router gagal:', error); }
-                startPolling();
-                startPingMonitor();
-            });
+                } catch (error) {
+                    console.error('Gagal memuat pengaturan ping:', error);
+                    if (window.__iraReportStartup) window.__iraReportStartup('ping_settings_error', error?.stack || error?.message || error);
+                }
+                try { await startupWithTimeout(loadRouterCredentialOptions(), 'opsi autentikasi router', 10000); }
+                catch (error) { console.error('Gagal memuat opsi autentikasi router:', error); }
+                try { loadStartupSetting(); } catch (error) { console.warn('Gagal memuat status startup Windows:', error); }
+                pywebviewInitialized = true;
+                if (window.__iraReportStartup) window.__iraReportStartup('bridge_initialized', 'Inisialisasi bridge selesai.');
+                const queued = Array.isArray(window.__iraStartupEvents) ? window.__iraStartupEvents.splice(0) : [];
+                queued.forEach(item => {
+                    try { const pending = window.pywebview.api.log_startup_event(item.kind, item.detail); if (pending && pending.catch) pending.catch(() => {}); } catch (_) {}
+                });
+                whenSplashDone(async () => {
+                    try { await startupWithTimeout(ensureRouterConfigured(), 'konfigurasi alamat router', 15000); }
+                    catch (error) {
+                        console.error('Konfigurasi router saat startup gagal:', error);
+                        if (window.__iraReportStartup) window.__iraReportStartup('router_config_startup_error', error?.stack || error?.message || error);
+                    }
+                    try {
+                        const options = await startupWithTimeout(window.pywebview.api.get_router_credential_options(), 'pemeriksaan auto-login', 10000);
+                        if (options?.auto_login) {
+                            const result = await startupWithTimeout(window.pywebview.api.auto_login_router(), 'auto-login router', 15000);
+                            if (result?.success) { playAlertSound('auth_auto_success'); routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', result.timeout || 300, 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
+                            else if (result?.error) { playAlertSound('auth_auto_failed'); setRouterStatus('router-login-status', result.error, 'error'); }
+                        }
+                    } catch (error) {
+                        console.error('Auto Login router gagal:', error);
+                        if (window.__iraReportStartup) window.__iraReportStartup('auto_login_startup_error', error?.stack || error?.message || error);
+                    }
+                    startPolling(); startPingMonitor();
+                    if (window.__iraReportStartup) window.__iraReportStartup('dashboard_started', 'Polling telemetry dan ping monitor dimulai.');
+                });
+            } catch (error) {
+                pywebviewInitialized = false;
+                console.error('Inisialisasi bridge desktop gagal:', error);
+                if (window.__iraReportStartup) window.__iraReportStartup('bridge_init_error', error?.stack || error?.message || error);
+            } finally { pywebviewInitializing = false; }
         }
 
         // The ready event can fire before this listener is attached in some WebView
         // startup paths. Check the bridge as well, so desktop polling cannot remain
         // forever on the initial "Menghubungkan..." state.
-        window.addEventListener('pywebviewready', initializeDesktopBridge);
+        window.addEventListener('pywebviewready', () => initializeDesktopBridge().catch(error => { if (window.__iraReportStartup) window.__iraReportStartup('bridge_ready_error', error?.stack || error?.message || error); }));
         document.addEventListener('DOMContentLoaded', () => {
             initializeDesktopBridge();
             let bridgeChecks = 0;
             const checkBridge = () => {
-                if (pywebviewInitialized || bridgeChecks++ >= 30) return;
+                if (pywebviewInitialized || bridgeChecks++ >= 120) return;
                 initializeDesktopBridge();
                 if (!pywebviewInitialized) setTimeout(checkBridge, 250);
             };
@@ -2731,7 +2817,11 @@ HTML_CONTENT = """
         }
         const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
         function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\n');}
-        loadSmartSignalSettings();renderSignalHistory();
+        try { loadSmartSignalSettings(); renderSignalHistory(); }
+        catch (error) {
+            console.error('Gagal menyiapkan Signal History saat startup:', error);
+            if (window.__iraReportStartup) window.__iraReportStartup('signal_history_init_error', error?.stack || error?.message || error);
+        }
 
         let lastPingOkAt = 0;
         const issueStartedAt = { tower: null, internet: null };
@@ -3978,6 +4068,51 @@ HTML_CONTENT = """
 </body>
 </html>
 """
+ 
+def _load_frontend_runtime_asset(filename):
+    """Load a pinned frontend runtime from source checkout or PyInstaller's one-file bundle."""
+    roots = []
+    frozen_root = getattr(sys, "_MEIPASS", None)
+    if frozen_root:
+        roots.append(Path(frozen_root) / "frontend")
+    source_root = Path(__file__).resolve().parent
+    roots.extend((source_root / "build-assets" / "frontend", source_root / "frontend"))
+    for root in roots:
+        candidate = root / filename
+        if candidate.is_file():
+            content = candidate.read_text(encoding="utf-8")
+            if content.strip():
+                return content
+    searched = ", ".join(str(root / filename) for root in roots)
+    raise FileNotFoundError(f"Frontend runtime asset '{filename}' tidak ditemukan. Lokasi diperiksa: {searched}")
+
+
+def _embed_frontend_runtime(html, marker, filename):
+    """Embed local JavaScript into HTML so the desktop WebView never requests a CDN."""
+    source = _load_frontend_runtime_asset(filename)
+    source = re.sub(r"</script", r"<\\/script", source, flags=re.IGNORECASE)
+    replacement = "<script>\\n" + source + "\\n</script>"
+    if html.count(marker) != 1:
+        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
+    return html.replace(marker, replacement, 1)
+
+
+def _write_startup_log(event, detail=""):
+    """Write startup diagnostics to the per-user folder (windowed EXE has no console)."""
+    try:
+        base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())
+        log_path = Path(base) / "IRA_ZTE_Live_Signal_Charts" / "logs" / "startup.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        safe_detail = str(detail or "").replace("\\r", " ").replace("\\n", " | ")[:1800]
+        with log_path.open("a", encoding="utf-8") as stream:
+            stream.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\\n")
+    except Exception:
+        pass
+
+
+HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_TAILWIND_RUNTIME */", "tailwindcss-3.4.17.js")
+HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_CHART_RUNTIME */", "chart.umd.min.js")
+
 
 HTML_CONTENT = HTML_CONTENT.replace("__APP_VERSION__", APP_VERSION)
 
@@ -4923,6 +5058,10 @@ class Api:
         self._router_session_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
+
+    def log_startup_event(self, event, detail=""):
+        _write_startup_log(str(event)[:100], str(detail)[:1800])
+        return {"success": True}
 
     def get_update_progress(self):
         with self._update_progress_lock:
@@ -6309,13 +6448,21 @@ class Api:
 
 
 if __name__ == '__main__':
-    api = Api()
-    window = webview.create_window(
-        'IRA ZTE MC8501 5G LIVE SIGNAL CHARTS', 
-        html=HTML_CONTENT, 
-        js_api=api, 
-        width=1100, 
-        height=800,
-        resizable=True
-    )
-    webview.start()
+    try:
+        _write_startup_log('python_entry', f'frozen={bool(getattr(sys, "frozen", False))}; executable={sys.executable}')
+        api = Api()
+        _write_startup_log('api_initialized', 'Backend API berhasil dibuat.')
+        window = webview.create_window(
+            'IRA ZTE MC8501 5G LIVE SIGNAL CHARTS',
+            html=HTML_CONTENT,
+            js_api=api,
+            width=1100,
+            height=800,
+            resizable=True
+        )
+        _write_startup_log('webview_window_created', 'Window WebView berhasil dibuat.')
+        webview.start()
+        _write_startup_log('webview_stopped', 'Event loop WebView berhenti normal.')
+    except BaseException:
+        _write_startup_log('fatal_startup_error', traceback.format_exc())
+        raise
