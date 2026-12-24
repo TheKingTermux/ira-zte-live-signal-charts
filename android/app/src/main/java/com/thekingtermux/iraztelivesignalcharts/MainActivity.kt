@@ -933,7 +933,7 @@ class MainActivity : Activity() {
                 if (salt.isEmpty()) return JSONObject().put("success", false)
                     .put("error", "Router tidak mengembalikan salt login (zte_web_sault).")
                 val first = java.security.MessageDigest.getInstance("SHA-256")
-                    .digest(password.toByteArray(Charsets.UTF_8)).joinToString("") { "%02X".format(it) }
+                    .digest(password.toByteArray(Charsets.UTF_8)).joinToString("") { "%02X".format(it.toInt() and 0xFF) }
                 val hash = java.security.MessageDigest.getInstance("SHA-256")
                     .digest((first + salt).toByteArray(Charsets.UTF_8)).joinToString("") { "%02X".format(it) }
                 val loginReply = ubusPost(ip, "web_login", JSONArray().put(JSONObject()
