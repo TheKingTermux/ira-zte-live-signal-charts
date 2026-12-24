@@ -1831,7 +1831,9 @@ HTML_CONTENT = """
                 let result = await window.pywebview.api.run_ping(host);
                 outputEl.classList.remove('animate-pulse');
                 if (result.success) {
-                    outputEl.innerText = result.output;
+                    const raw=result.output||'',times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
+                    let summary='';if(times.length){const avg=times.reduce((a,b)=>a+b,0)/times.length,jitter=times.length>1?times.slice(1).reduce((s,v,i)=>s+Math.abs(v-times[i]),0)/(times.length-1):0,p95=sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)],loss=Math.max(0,100-Math.round(times.length/20*100));summary='\\n\\nAnalisis 20 paket: diterima '+times.length+'/20 · packet loss '+loss+'% · min '+Math.min(...times).toFixed(1)+' ms · avg '+avg.toFixed(1)+' ms · max '+Math.max(...times).toFixed(1)+' ms · jitter '+jitter.toFixed(1)+' ms · p95 '+p95.toFixed(1)+' ms';const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);hist.unshift({host,timestamp:Date.now(),sent:20,received:times.length,loss,avg,jitter,p95});writeLocalHistory(key,hist.slice(0,100));}
+                    outputEl.innerText = raw + summary;
                 } else {
                     outputEl.innerText = `Error: ${result.output}`;
                 }
