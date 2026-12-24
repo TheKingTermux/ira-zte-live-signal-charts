@@ -1156,6 +1156,7 @@ class MainActivity : Activity() {
                 routerSessionToken = null
                 routerSessionExpiry = 0L
             }
+            if (responseMap.length() == 0) return null
             merged.put("_ubus_responses", responseMap)
             merged.put("_authenticated", token != null && routerSessionToken != null)
             return merged
