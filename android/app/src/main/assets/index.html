@@ -2745,7 +2745,6 @@
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
             const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
             if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\n'+(e.description||'')).join('\n\n')||'Tidak ada event yang dapat diklasifikasikan.';
-            const r=data?._ubus_responses||{};
             const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
             const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
             const lan=Array.isArray(r['zwrt_router.api.router_get_modified_lan_hostname']?.devices)?r['zwrt_router.api.router_get_modified_lan_hostname'].devices:[];
