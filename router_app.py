@@ -5179,6 +5179,44 @@ class Api:
                 router_remember_password=False, router_auto_login=False)
         return {"success": not error, "error": error}
 
+    @staticmethod
+    def _parse_router_keylog(raw_text):
+        """Extract conservative restart evidence without treating Wi-Fi reloads as device reboots."""
+        lines = str(raw_text or "").splitlines()
+        explicit_terms = ("system reboot", "rebooting system", "kernel boot", "boot completed",
+                          "starting kernel", "system startup complete")
+        service_terms = ("notifydaemonready", "load_wireless_config_to_current",
+                         "handle_wlan_config_init", "reload_wireless_and_diff_config")
+        explicit, service_events = [], []
+        for line in lines[-20000:]:
+            match = re.match(r"^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\s*:\\s*(.*)$", line.strip())
+            if not match:
+                continue
+            stamp, message = match.groups()
+            if stamp.startswith("2000-01-01") or stamp.startswith("1970-01-01"):
+                continue
+            lower = message.lower()
+            if any(term in lower for term in explicit_terms):
+                explicit.append({"timestamp": stamp, "type": "explicit_boot_marker",
+                                 "confidence": "high", "description": message[:180]})
+            elif any(term in lower for term in service_terms):
+                service_events.append({"timestamp": stamp, "type": "service_initialization",
+                                       "confidence": "low", "description": message[:180]})
+        events = explicit[-20:]
+        if not explicit:
+            # Preserve service initializations as observations only; they are not reboot proof.
+            events = service_events[-20:]
+        return {
+            "available": True,
+            "line_count": len(lines),
+            "explicit_boot_detected": bool(explicit),
+            "system_uptime_available": False,
+            "events": events,
+            "last_event": events[-1] if events else None,
+            "note": ("Penanda boot eksplisit ditemukan di key log." if explicit else
+                     "Tidak ada penanda boot eksplisit. Inisialisasi Wi-Fi/layanan tidak dihitung sebagai reboot perangkat.")
+        }
+
     def _router_request(self, ip, timeout=3):
         """Read public telemetry and, when logged in, the protected router/WAN/data endpoints."""
         url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
@@ -5246,6 +5284,8 @@ class Api:
                 113: ("zwrt_web", "web_privacy_read_flag_get", {}),
                 114: ("zwrt_data", "get_wwaniface", {"source_module": "web", "cid": 1, "connect_status": ""}),
                 115: ("uci", "get", {"config": "zte_nwinfo", "section": "ant_ext_inter_state"}),
+                116: ("zwrt_router.api", "router_wireless_access_list", {"start_id": 1, "end_id": 64}),
+                117: ("zwrt_router.api", "router_get_modified_lan_hostname", {}),
             }
             try:
                 auth_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
@@ -5259,6 +5299,23 @@ class Api:
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
+
+            # Key log is exposed by the authenticated WebUI endpoint, not by ubus.
+            # Keep only parsed event metadata in the telemetry payload; never export raw logs.
+            try:
+                log_headers = self._ubus_headers(ip, "keylog.type")
+                log_headers.update({"Accept": "text/plain, */*", "Cookie": f"sysauth={token}; ubus_rpc_session={token}"})
+                log_response = requests.get(f"http://{ip}/log/keylog/keylog.type",
+                    headers=log_headers, timeout=max(timeout, 8), verify=False)
+                log_response.raise_for_status()
+                if len(log_response.content) <= 2 * 1024 * 1024:
+                    merged["_router_log_insights"] = self._parse_router_keylog(log_response.text)
+                else:
+                    merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
+            except Exception as e:
+                merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
+                self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
+                    dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
 
         if not any(key in responses for key in (
             "zte_nwinfo_api.nwinfo_get_netinfo", "zwrt_router.api.router_get_status_no_auth",
