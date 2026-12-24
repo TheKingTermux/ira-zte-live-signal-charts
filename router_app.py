@@ -580,14 +580,13 @@ HTML_CONTENT = """
                     <div id="router-auth-setting" class="rounded-xl border border-amber-900/70 bg-amber-950/15 p-3 space-y-2">
                         <div>
                             <div class="text-[11px] font-semibold text-amber-300">Login Router (untuk endpoint lanjutan)</div>
-                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password hanya diproses untuk autentikasi langsung ke router pada jaringan lokal Anda; password tidak dikirim ke pengembang, GitHub, server aplikasi, atau layanan pihak ketiga. Jika Remember Password aktif, password disimpan terenkripsi menggunakan Windows DPAPI dan terikat ke akun Windows ini. Password tidak dikirim melalui telemetri maupun disertakan dalam log atau ekspor diagnostik. Gunakan hanya pada jaringan lokal tepercaya karena API router berkomunikasi melalui HTTP.</p>
+                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password hanya diproses untuk autentikasi langsung ke router pada jaringan lokal Anda; password tidak dikirim ke pengembang, GitHub, server aplikasi, atau layanan pihak ketiga. Jika opsi Ingat Password & Auto Login aktif, password disimpan terenkripsi menggunakan Windows DPAPI dan terikat ke akun Windows ini, lalu digunakan untuk login otomatis saat aplikasi dibuka. Password tidak dikirim melalui telemetri maupun disertakan dalam log atau ekspor diagnostik. Gunakan hanya pada jaringan lokal tepercaya karena API router berkomunikasi melalui HTTP.</p>
                         </div>
                         <div class="text-[10px] text-slate-400">Username: <code class="text-cyan-300">admin</code> (otomatis, sesuai request login router)</div>
                         <div>
                             <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
                         </div>
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300"><input id="router-remember-password" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Remember Password</label>
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Auto Login saat aplikasi dibuka</label>
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password & Auto Login saat aplikasi dibuka</label>
                         <div class="flex gap-2 items-center">
                             <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
                             <span id="router-login-status" class="text-[10px] text-slate-400"></span>
@@ -1053,7 +1052,11 @@ HTML_CONTENT = """
             y.beginAtZero = true;
             y.min = 0;
             y.max = Math.max(step * 2, Math.ceil(target / step) * step);
-            y.ticks.stepSize = step;
+            // Keep the ping graph readable and consistent: exactly three Y-axis labels.
+            y.ticks.count = 3;
+            y.ticks.maxTicksLimit = 3;
+            y.ticks.autoSkip = false;
+            delete y.ticks.stepSize;
         }
 
         function applyMaxDataPoints() {
@@ -1179,20 +1182,13 @@ HTML_CONTENT = """
         }
 
         async function saveRouterCredentialOptions() {
-            const remember = !!document.getElementById('router-remember-password')?.checked;
-            const autoLogin = !!document.getElementById('router-auto-login')?.checked;
-            if (autoLogin && !remember) {
-                document.getElementById('router-remember-password').checked = true;
-                setRouterStatus('router-login-status', 'Auto Login memerlukan Remember Password.', 'error');
-                return;
-            }
+            const enabled = !!document.getElementById('router-auto-login')?.checked;
             try {
-                const result = await window.pywebview.api.set_router_credential_options(remember, autoLogin);
+                const result = await window.pywebview.api.set_router_credential_options(enabled, enabled);
                 if (!result?.success) {
-                    if (result?.remember_password === false) document.getElementById('router-remember-password').checked = false;
-                    if (result?.auto_login === false) document.getElementById('router-auto-login').checked = false;
+                    document.getElementById('router-auto-login').checked = false;
                     setRouterStatus('router-login-status', result?.error || 'Gagal menyimpan opsi login.', 'error');
-                } else setRouterStatus('router-login-status', remember ? 'Opsi login tersimpan.' : 'Password tersimpan dihapus.', 'ok');
+                } else setRouterStatus('router-login-status', enabled ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan dihapus; Auto Login nonaktif.', 'ok');
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
         function logRouterSessionDebugEvent(event, timeoutSeconds = 0, trigger = '') {
@@ -1317,8 +1313,7 @@ HTML_CONTENT = """
         async function loadRouterCredentialOptions() {
             try {
                 const options = await window.pywebview.api.get_router_credential_options();
-                document.getElementById('router-remember-password').checked = !!options.remember_password;
-                document.getElementById('router-auto-login').checked = !!options.auto_login;
+                document.getElementById('router-auto-login').checked = !!options.remember_password && !!options.auto_login;
             } catch (error) { console.warn('Gagal memuat opsi login router:', error); }
         }
         async function loginRouterFromUi() {
@@ -1341,9 +1336,8 @@ HTML_CONTENT = """
                     logRouterSessionDebugEvent('login_success', result.timeout || 300, 'manual');
                     closeRouterSessionModal();
                     startRouterSessionKeeper(result.timeout || 300);
-                    const remember = !!document.getElementById('router-remember-password')?.checked;
-                    const autoLogin = !!document.getElementById('router-auto-login')?.checked;
-                    const saved = await window.pywebview.api.set_router_credentials(password, remember, autoLogin);
+                    const saveAndAutoLogin = !!document.getElementById('router-auto-login')?.checked;
+                    const saved = await window.pywebview.api.set_router_credentials(password, saveAndAutoLogin, saveAndAutoLogin);
                     if (status) { status.textContent = `Login berhasil; session aktif ${result.timeout || 300} detik.` + (saved?.success ? (remember ? ' Password tersimpan terenkripsi.' : ' Password tidak disimpan.') : ' ' + (saved?.error || 'Password gagal disimpan.')); status.className = 'text-[10px] ' + (saved?.success ? 'text-emerald-400' : 'text-amber-400'); }
                     if (typeof fetchTelemetry === 'function') await fetchTelemetry();
                 } else if (status) {
