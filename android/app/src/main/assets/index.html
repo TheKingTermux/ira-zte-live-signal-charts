@@ -468,9 +468,9 @@
         
 
         <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <button type="button" onclick="toggleRouterAdditional()" class="w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
-                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
-                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
+            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="relative z-20 isolate w-full min-h-[38px] p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors cursor-pointer pointer-events-auto">
+                <span class="pointer-events-none flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="pointer-events-none text-slate-400 transition-transform duration-300">▼</span>
             </button>
             <div id="router-additional-content" class="accordion-content router-details-content px-3 pb-3">
                 <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
@@ -2173,9 +2173,11 @@
         function toggleRouterAdditional() {
             const content = document.getElementById('router-additional-content');
             const arrow = document.getElementById('router-additional-arrow');
-            if (!content || !arrow) return;
+            const toggle = document.getElementById('router-additional-toggle');
+            if (!content || !arrow || !toggle) return;
             const opening = !content.classList.contains('open');
             content.classList.toggle('open', opening);
+            toggle.setAttribute('aria-expanded', String(opening));
             arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
