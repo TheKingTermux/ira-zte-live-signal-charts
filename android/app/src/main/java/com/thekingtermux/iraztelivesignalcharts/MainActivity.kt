@@ -848,6 +848,9 @@ class MainActivity : Activity() {
         @Volatile private var routerSessionToken: String? = null
         @Volatile private var routerSessionExpiry = 0L
         @Volatile private var routerRefreshPassword: String? = null
+        private val routerRefreshLock = Any()
+        private val unsupportedRouterMethods = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+        @Volatile private var keylogEndpointDisabled = false
 
         private fun credentialKey(): SecretKey {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -1026,8 +1029,18 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun refreshRouterSessionAsync(id: Int) {
             Thread {
-                val password = routerRefreshPassword
-                val result = if (password.isNullOrEmpty()) JSONObject().put("success", false).put("error", "Password sesi sementara tidak tersedia. Login ulang diperlukan.") else authenticateRouter(password)
+                val result = synchronized(routerRefreshLock) {
+                    val remaining = ((routerSessionExpiry - System.currentTimeMillis()) / 1000L).toInt()
+                    if (!routerSessionToken.isNullOrEmpty() && remaining > 60) {
+                        // Another queued refresh already renewed the same session; reuse its expiry.
+                        JSONObject().put("success", true).put("timeout", remaining)
+                    } else {
+                        val password = routerRefreshPassword
+                        if (password.isNullOrEmpty()) JSONObject().put("success", false)
+                            .put("error", "Password sesi sementara tidak tersedia. Login ulang diperlukan.")
+                        else authenticateRouter(password)
+                    }
+                }
                 val script = "window.onRouterSessionRefreshResult && window.onRouterSessionRefreshResult($id, $result);"
                 runOnUiThread { webView.evaluateJavascript(script, null) }
             }.start()
@@ -1083,7 +1096,15 @@ class MainActivity : Activity() {
                 errorLog.add("router_config", "set_router_ip", message, mapOf("ip" to ip), dedupeKey = "router_config:set:$message:$ip")
                 return JSONObject().put("success", false).put("error", message).toString()
             }
+            val previousIp = routerIp()
             settings.edit().putString("router_ip", normalized).putBoolean("router_ip_confirmed", true).apply()
+            if (normalized != previousIp) {
+                routerSessionToken = null
+                routerSessionExpiry = 0L
+                routerRefreshPassword = null
+                unsupportedRouterMethods.clear()
+                keylogEndpointDisabled = false
+            }
             return JSONObject().put("success", true).put("ip", normalized).put("configured", true).toString()
         }
 
@@ -1180,7 +1201,8 @@ class MainActivity : Activity() {
                     118 to JSONObject().put("start_id", 1).put("end_id", 64)
                 )
                 val authPayload = JSONArray()
-                calls.forEach { (id, service, method) ->
+                val activeCalls = calls.filterNot { "${it.second}.${it.third}" in unsupportedRouterMethods }
+                activeCalls.forEach { (id, service, method) ->
                     authPayload.put(JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", "call")
                         .put("params", JSONArray().put(token).put(service).put(method).put(params[id] ?: JSONObject())))
                 }
@@ -1196,9 +1218,22 @@ class MainActivity : Activity() {
                         while (keys.hasNext()) { val key = keys.next(); merged.put(key, obj.opt(key)) }
                     } else if (response.has("error")) {
                         val error = response.optJSONObject("error")
-                        if (error != null && (error.optInt("code") == -32002 || error.optInt("code") == -32003)) {
-                            routerSessionToken = null
-                            routerSessionExpiry = 0L
+                        if (error != null) {
+                            val message = error.optString("message").lowercase(Locale.ROOT)
+                            val methodLabel = calls.firstOrNull { it.first == response.optInt("id") }
+                                ?.let { "${it.second}.${it.third}" }
+                            if (error.optInt("code") == -32000 && message.contains("object not found")) {
+                                methodLabel?.let { unsupportedRouterMethods.add(it) }
+                            }
+                            val invalidSession = listOf(
+                                "invalid session", "session expired", "session is expired",
+                                "session not found", "invalid token", "token expired",
+                                "authentication required", "not authenticated"
+                            ).any { message.contains(it) }
+                            if (invalidSession) {
+                                routerSessionToken = null
+                                routerSessionExpiry = 0L
+                            }
                         }
                     }
                 }
@@ -1207,7 +1242,7 @@ class MainActivity : Activity() {
                 routerSessionExpiry = 0L
             }
             // Key log WebUI endpoint: only request it while an authenticated session exists.
-            if (token != null) {
+            if (token != null && !keylogEndpointDisabled) {
             try {
                 val connection = (URL("http://$ip/log/keylog/keylog.type").openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -1219,11 +1254,20 @@ class MainActivity : Activity() {
                     setRequestProperty("Cookie", "sysauth=$token; ubus_rpc_session=$token")
                     setRequestProperty("X-Requested-With", "XMLHttpRequest")
                 }
+                val responseCode = connection.responseCode
                 val logText = try {
-                    val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                    val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
                     stream?.bufferedReader()?.use { it.readText().take(2 * 1024 * 1024) }.orEmpty()
                 } finally { connection.disconnect() }
-                merged.put("_router_log_insights", parseRouterKeylog(logText))
+                if (responseCode == 405) {
+                    keylogEndpointDisabled = true
+                    val error = IllegalStateException("HTTP 405: URL Not Allowed")
+                    merged.put("_router_log_insights", JSONObject().put("available", false)
+                        .put("error", error.message))
+                    logError("router", "keylog_fetch", error, mapOf("router_ip" to ip))
+                } else {
+                    merged.put("_router_log_insights", parseRouterKeylog(logText))
+                }
             } catch (e: Exception) {
                 merged.put("_router_log_insights", JSONObject().put("available", false)
                     .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
