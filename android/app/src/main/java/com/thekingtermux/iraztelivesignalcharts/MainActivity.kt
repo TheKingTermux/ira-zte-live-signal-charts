@@ -35,6 +35,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 /**
  * Catatan error native (ring buffer) yang ikut diekspor ke debug JSON. Error yang sama berulang digabung
@@ -827,8 +835,187 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun cancelSpeedTest(): String = speedTest.cancel()
 
-        // ---- Konfigurasi alamat router (SharedPreferences) ----
+        // ---- Login router dan kredensial terenkripsi Android Keystore -------------------------------
         private val settings by lazy { getSharedPreferences("ira_settings", android.content.Context.MODE_PRIVATE) }
+        private val routerKeyAlias = "ira_router_credentials_v1"
+        @Volatile private var routerSessionToken: String? = null
+        @Volatile private var routerSessionExpiry = 0L
+
+        private fun credentialKey(): SecretKey {
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            (store.getKey(routerKeyAlias, null) as? SecretKey)?.let { return it }
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            generator.init(KeyGenParameterSpec.Builder(
+                routerKeyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .setKeySize(256)
+                .build())
+            return generator.generateKey()
+        }
+
+        private fun saveRouterPassword(password: String): Boolean {
+            return try {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, credentialKey())
+                val encrypted = cipher.doFinal(password.toByteArray(Charsets.UTF_8))
+                val iv = Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+                val ciphertext = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+                settings.edit().putString("router_password_iv", iv)
+                    .putString("router_password_ciphertext", ciphertext).apply()
+                true
+            } catch (e: Exception) {
+                logError("router_login", "save_credentials", e)
+                false
+            }
+        }
+
+        private fun loadRouterPassword(): String? {
+            return try {
+                val ivText = settings.getString("router_password_iv", null) ?: return null
+                val cipherText = settings.getString("router_password_ciphertext", null) ?: return null
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, credentialKey(),
+                    GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+                String(cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)), Charsets.UTF_8)
+            } catch (e: Exception) {
+                logError("router_login", "decrypt_credentials", e)
+                clearRouterCredentials()
+                null
+            }
+        }
+
+        private fun clearRouterCredentials() {
+            settings.edit().remove("router_password_iv").remove("router_password_ciphertext")
+                .putBoolean("router_remember_password", false)
+                .putBoolean("router_auto_login", false).apply()
+        }
+
+        private fun ubusHeaders(ip: String, tag: String) = mapOf(
+            "Content-Type" to "application/json",
+            "Referer" to "http://$ip/index.html",
+            "Origin" to "http://$ip",
+            "User-Agent" to "Mozilla/5.0 (Linux; Android 17) AppleWebKit/537.36 Chrome/159.0.0.0 Mobile Safari/537.36",
+            "z-mode" to "0", "z-tag" to tag, "X-Requested-With" to "XMLHttpRequest"
+        )
+
+        private fun ubusPost(ip: String, tag: String, payload: JSONArray, timeoutMs: Int = 8000): JSONArray {
+            val connection = (URL("http://$ip/ubus/?t=${System.currentTimeMillis()}").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                connectTimeout = timeoutMs
+                readTimeout = timeoutMs
+                doOutput = true
+                ubusHeaders(ip, tag).forEach { (key, value) -> setRequestProperty(key, value) }
+            }
+            try {
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() } ?: "[]"
+                return JSONArray(body)
+            } finally { connection.disconnect() }
+        }
+
+        private fun ubusObject(item: JSONObject?): JSONObject? =
+            item?.optJSONArray("result")?.optJSONObject(1)
+
+        private fun authenticateRouter(password: String): JSONObject {
+            if (password.isEmpty()) return JSONObject().put("success", false).put("error", "Password wajib diisi.")
+            val ip = routerIp()
+            val zero = "00000000000000000000000000000000"
+            try {
+                val saltReply = ubusPost(ip, "web_login_info", JSONArray().put(JSONObject()
+                    .put("jsonrpc", "2.0").put("id", 1).put("method", "call")
+                    .put("params", JSONArray().put(zero).put("zwrt_web").put("web_login_info").put(JSONObject()))))
+                val saltObject = ubusObject(saltReply.optJSONObject(0))
+                val salt = saltObject?.optString("zte_web_sault").orEmpty()
+                if (salt.isEmpty()) return JSONObject().put("success", false)
+                    .put("error", "Router tidak mengembalikan salt login (zte_web_sault).")
+                val first = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(password.toByteArray(Charsets.UTF_8)).joinToString("") { "%02X".format(it) }
+                val hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest((first + salt).toByteArray(Charsets.UTF_8)).joinToString("") { "%02X".format(it) }
+                val loginReply = ubusPost(ip, "web_login", JSONArray().put(JSONObject()
+                    .put("jsonrpc", "2.0").put("id", 2).put("method", "call")
+                    .put("params", JSONArray().put(zero).put("zwrt_web").put("web_login")
+                        .put(JSONObject().put("username", "admin").put("password", hash)))))
+                val loginObject = ubusObject(loginReply.optJSONObject(0))
+                val token = loginObject?.optString("ubus_rpc_session").orEmpty()
+                if (loginObject == null || loginObject.optInt("result", -1) != 0 || token.isEmpty()) {
+                    return JSONObject().put("success", false)
+                        .put("error", "Login ditolak router. Cek username/password atau status akun.")
+                        .put("lock_left", saltObject?.optInt("login_fail_lock_lefttime", 0) ?: 0)
+                }
+                val timeout = loginObject.optInt("timeout", 300).coerceAtLeast(60)
+                routerSessionToken = token
+                routerSessionExpiry = System.currentTimeMillis() + timeout * 1000L
+                return JSONObject().put("success", true).put("timeout", timeout)
+            } catch (e: Exception) {
+                logError("router_login", "authenticate", e, mapOf("router_ip" to ip))
+                return JSONObject().put("success", false)
+                    .put("error", "${e.javaClass.simpleName}: ${e.localizedMessage ?: "kesalahan jaringan"}")
+            }
+        }
+
+        @JavascriptInterface
+        fun getRouterCredentialOptions(): String = JSONObject()
+            .put("remember_password", settings.getBoolean("router_remember_password", false))
+            .put("auto_login", settings.getBoolean("router_auto_login", false))
+            .toString()
+
+        @JavascriptInterface
+        fun setRouterCredentialOptions(remember: Boolean, autoLogin: Boolean): String {
+            if (autoLogin && !remember) return JSONObject().put("success", false)
+                .put("error", "Auto Login memerlukan Remember Password.").toString()
+            settings.edit().putBoolean("router_remember_password", remember)
+                .putBoolean("router_auto_login", autoLogin).apply()
+            if (!remember) clearRouterCredentials()
+            return JSONObject().put("success", true).toString()
+        }
+
+        @JavascriptInterface
+        fun loginRouterAsync(id: Int, password: String?, remember: Boolean, autoLogin: Boolean) {
+            Thread {
+                val secret = password.orEmpty()
+                val result = authenticateRouter(secret)
+                if (result.optBoolean("success")) {
+                    if (remember) {
+                        val saved = saveRouterPassword(secret)
+                        settings.edit().putBoolean("router_remember_password", saved)
+                            .putBoolean("router_auto_login", saved && autoLogin).apply()
+                        if (!saved) result.put("warning", "Login berhasil, tetapi password tidak dapat disimpan secara aman.")
+                    } else {
+                        clearRouterCredentials()
+                    }
+                }
+                val script = "window.onRouterLoginResult && window.onRouterLoginResult($id, $result);"
+                runOnUiThread { webView.evaluateJavascript(script, null) }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun autoLoginRouterAsync(id: Int) {
+            Thread {
+                val result = if (!settings.getBoolean("router_auto_login", false)) {
+                    JSONObject().put("success", false).put("skipped", true)
+                } else {
+                    val password = loadRouterPassword()
+                    if (password.isNullOrEmpty()) JSONObject().put("success", false)
+                        .put("error", "Password tersimpan tidak dapat dibaca. Login ulang diperlukan.")
+                    else authenticateRouter(password)
+                }
+                val script = "window.onRouterAutoLoginResult && window.onRouterAutoLoginResult($id, $result);"
+                runOnUiThread { webView.evaluateJavascript(script, null) }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun clearRouterLogin() {
+            routerSessionToken = null
+            routerSessionExpiry = 0L
+            clearRouterCredentials()
+        }
 
         private fun routerIp(): String =
             normalizeRouterIp(settings.getString("router_ip", null) ?: defaultRouterIp) ?: defaultRouterIp
@@ -887,24 +1074,86 @@ class MainActivity : Activity() {
 
         // Memanggil zte_nwinfo_api di router. Melempar IOException bila tak terjangkau, JSONException bila bukan JSON.
         private fun requestRouter(ip: String, timeoutMs: Int): JSONObject? {
-            val url = URL("http://$ip/ubus/?t=${System.currentTimeMillis()}")
-            val connection = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "POST"; connectTimeout = timeoutMs; readTimeout = timeoutMs; doOutput = true
-                setRequestProperty("Content-Type", "application/json")
-                setRequestProperty("Referer", "http://$ip/index.html")
-                setRequestProperty("Origin", "http://$ip")
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; arm_64; Android 17; SM-G965F) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.109 YaBrowser/26.12.1.125 Mobile Safari/537.36")
-                setRequestProperty("z-mode", "0"); setRequestProperty("z-tag", "nwinfo_get_netinfo")
-                setRequestProperty("X-Requested-With", "XMLHttpRequest")
+            val zero = "00000000000000000000000000000000"
+            val publicCalls = listOf(
+                Triple(1, "zwrt_router.api", "router_get_status_no_auth"),
+                Triple(2, "zwrt_zte_mdm.api", "get_sim_info_before"),
+                Triple(3, "zte_nwinfo_api", "nwinfo_get_netinfo")
+            )
+            val publicPayload = JSONArray()
+            publicCalls.forEach { (id, service, method) ->
+                publicPayload.put(JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", "call")
+                    .put("params", JSONArray().put(zero).put(service).put(method).put(JSONObject())))
             }
-            try {
-                val payload = """[{"jsonrpc":"2.0","method":"call","params":["00000000000000000000000000000000","zte_nwinfo_api","nwinfo_get_netinfo",{}],"id":1}]"""
-                connection.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                val array = JSONArray(connection.inputStream.bufferedReader().use { it.readText() })
-                return array.optJSONObject(0)?.optJSONArray("result")?.optJSONObject(1)
-            } finally {
-                connection.disconnect()
+            val merged = JSONObject()
+            val responseMap = JSONObject()
+            val publicReply = ubusPost(ip, "nwinfo_get_netinfo", publicPayload, timeoutMs)
+            publicReply.forEach { item ->
+                val obj = ubusObject(item as? JSONObject)
+                if (obj != null) {
+                    val id = (item as JSONObject).optInt("id")
+                    val method = publicCalls.firstOrNull { it.first == id }?.let { "${it.second}.${it.third}" } ?: "unknown"
+                    responseMap.put(method, obj)
+                    val keys = obj.keys()
+                    while (keys.hasNext()) { val key = keys.next(); merged.put(key, obj.opt(key)) }
+                }
             }
+
+            val token = routerSessionToken.takeIf { System.currentTimeMillis() < routerSessionExpiry }
+            if (token != null) {
+                val calls = listOf(
+                    Triple(101, "zwrt_router.api", "router_get_wan_mode_para"),
+                    Triple(102, "zwrt_router.api", "router_get_status"),
+                    Triple(103, "zwrt_data", "get_wwandst_monthlimit"),
+                    Triple(104, "zwrt_data", "get_wwandst"),
+                    Triple(105, "zwrt_zte_mdm.api", "get_sim_info"),
+                    Triple(106, "zte_nwinfo_api", "nwinfo_get_netinfo"),
+                    Triple(107, "zwrt_wms", "zwrt_get_wms_nvitems"),
+                    Triple(108, "zwrt_wms", "zwrt_wms_get_wms_capacity"),
+                    Triple(109, "zwrt_router.api", "router_get_user_list_num"),
+                    Triple(110, "zwrt_led", "get_nightmode_state"),
+                    Triple(111, "zwrt_zte_dm", "get_update_info"),
+                    Triple(112, "zwrt_wlan", "report"),
+                    Triple(113, "zwrt_web", "web_privacy_read_flag_get"),
+                    Triple(114, "zwrt_data", "get_wwaniface"),
+                    Triple(115, "uci", "get")
+                )
+                val params = mapOf(
+                    103 to JSONObject().put("source_module", "web").put("cid", 1),
+                    104 to JSONObject().put("source_module", "web").put("cid", 1).put("type", 4),
+                    114 to JSONObject().put("source_module", "web").put("cid", 1).put("connect_status", ""),
+                    115 to JSONObject().put("config", "zte_nwinfo").put("section", "ant_ext_inter_state")
+                )
+                val authPayload = JSONArray()
+                calls.forEach { (id, service, method) ->
+                    authPayload.put(JSONObject().put("jsonrpc", "2.0").put("id", id).put("method", "call")
+                        .put("params", JSONArray().put(token).put(service).put(method).put(params[id] ?: JSONObject())))
+                }
+                val authReply = ubusPost(ip, "router_get_status", authPayload, timeoutMs.coerceAtLeast(8000))
+                authReply.forEach { item ->
+                    val response = item as? JSONObject ?: return@forEach
+                    val obj = ubusObject(response)
+                    if (obj != null) {
+                        val id = response.optInt("id")
+                        val method = calls.firstOrNull { it.first == id }?.let { "${it.second}.${it.third}" } ?: "unknown"
+                        responseMap.put(method, obj)
+                        val keys = obj.keys()
+                        while (keys.hasNext()) { val key = keys.next(); merged.put(key, obj.opt(key)) }
+                    } else if (response.has("error")) {
+                        val error = response.optJSONObject("error")
+                        if (error?.optInt("code") in listOf(-32002, -32003)) {
+                            routerSessionToken = null
+                            routerSessionExpiry = 0L
+                        }
+                    }
+                }
+            } else {
+                routerSessionToken = null
+                routerSessionExpiry = 0L
+            }
+            merged.put("_ubus_responses", responseMap)
+            merged.put("_authenticated", token != null && routerSessionToken != null)
+            return merged
         }
 
         private fun buildRouterData(): String {
