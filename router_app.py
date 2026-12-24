@@ -5232,7 +5232,7 @@ class Api:
                          "handle_wlan_config_init", "reload_wireless_and_diff_config")
         explicit, service_events = [], []
         for line in lines[-20000:]:
-            match = re.match(r"^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\s*:\\s*(.*)$", line.strip())
+            match = re.match(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*:\s*(.*)$", line.strip())
             if not match:
                 continue
             stamp, message = match.groups()
