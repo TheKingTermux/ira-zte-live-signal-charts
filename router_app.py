@@ -639,14 +639,14 @@ HTML_CONTENT = """
                 </div>
                 <!-- Tab: Monitoring -->
                 <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
-                    <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, event sistem, dan pemantauan uptime.</p>
+                    <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, dan event sistem.</p>
                     <details id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-emerald-300 bg-slate-900/50 hover:bg-slate-800/50">
-                <span>🧭 ROUTER INSIGHTS &amp; UPTIME</span><span class="text-slate-500">▾</span>
+                <span>🧭 ROUTER INSIGHTS</span><span class="text-slate-500">▾</span>
             </summary>
             <div class="p-3 space-y-3">
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <div class="sub-card rounded-xl border border-cyan-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">WAN Connection Uptime</div><div id="insight-wan-uptime" class="text-sm font-bold text-cyan-300 mt-1">—</div><div class="text-[9px] text-slate-500">Durasi koneksi WAN aktif</div></div>
+                <div class="grid grid-cols-2 gap-2">
+                    
                     <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
                     
                 </div>
@@ -665,7 +665,7 @@ HTML_CONTENT = """
                 
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="max-h-56 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="max-h-48 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
-                <p class="text-[9px] text-slate-500">Uptime WAN berasal dari <code>real_time</code>. Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
+                <p class="text-[9px] text-slate-500">Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
             </div>
         </details>
                 </div>
@@ -3839,8 +3839,7 @@ HTML_CONTENT = """
             renderRouterInsights(data);
         }
         function renderRouterInsights(data){
-            const el=id=>document.getElementById(id),n=Number(data?.real_time);
-            if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=formatDurationMs(n*1000);}else el('insight-wan-uptime').textContent='—';}
+            const el=id=>document.getElementById(id);
             const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
