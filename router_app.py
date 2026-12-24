@@ -1149,7 +1149,7 @@ HTML_CONTENT = """
                     item.latency === null ? 'Ping —' : 'Ping ' + Number(item.latency).toFixed(1) + ' ms',
                     item.jitter === null ? '' : 'Jitter ' + Number(item.jitter).toFixed(1) + ' ms'
                 ].filter(Boolean).join(' · ');
-                return (index === 0 ? 'Terbaru · ' : '') + new Date(item.timestamp).toLocaleString('id-ID') + '\n' + values + (item.server ? '\n' + item.server : '');
+                return (index === 0 ? 'Terbaru · ' : '') + new Date(item.timestamp).toLocaleString('id-ID') + '\\n' + values + (item.server ? '\\n' + item.server : '');
             });
             if (history.length > 1) {
                 const current = history[0], previous = history[1];
@@ -1161,8 +1161,9 @@ HTML_CONTENT = """
                 ].filter(Boolean);
                 if (changes.length) lines.splice(1, 0, 'Perubahan vs tes sebelumnya: ' + changes.join(' · '));
             }
-            target.textContent = lines.join('\n\n') || 'Belum ada hasil benchmark tersimpan.';
+            target.textContent = lines.join('\\n\\n') || 'Belum ada hasil benchmark tersimpan.';
         }
+
 
         let wasConnected = null;
         let wasInternetOk = null;
