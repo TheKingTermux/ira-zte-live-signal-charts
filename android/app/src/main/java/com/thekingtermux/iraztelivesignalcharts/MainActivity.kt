@@ -923,7 +923,7 @@ class MainActivity : Activity() {
             try {
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 connection.getHeaderFields()["Set-Cookie"].orEmpty().forEach { header ->
-                    val match = Regex("(?:^|[,;]\\s*)webtoken=\\"?([^\\",;]+)\\"?", RegexOption.IGNORE_CASE).find(header)
+                    val match = Regex("(?:^|[,;]\\s*)webtoken=\"?([^\",;]+)\"?", RegexOption.IGNORE_CASE).find(header)
                     if (match != null) routerWebToken = match.groupValues[1]
                 }
                 val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
@@ -1255,7 +1255,7 @@ class MainActivity : Activity() {
                         readTimeout = timeoutMs.coerceAtLeast(8000)
                         setRequestProperty("Referer", "http://$ip/index.html")
                         setRequestProperty("Accept", "text/plain, */*")
-                        setRequestProperty("Cookie", "webtoken=\\"$webtoken\\"")
+                        setRequestProperty("Cookie", "webtoken=\"$webtoken\"")
                         setRequestProperty("X-Requested-With", "XMLHttpRequest")
                     }
                     val responseCode = connection.responseCode
