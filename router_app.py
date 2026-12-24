@@ -3531,6 +3531,8 @@ HTML_CONTENT = """
                     // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
                     recordWanReconnect();
                     addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
+                    playAlertSound();
+                    showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
                 }
                 if (!wasConnected) {
                     towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
