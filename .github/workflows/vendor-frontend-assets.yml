@@ -3,7 +3,7 @@ name: Vendor Local Frontend Assets
 on:
   push:
     branches:
-      - feat/network-monitoring-suite
+      - "**"
     paths:
       - "router_app.py"
       - "android/app/src/main/assets/index.html"
@@ -53,6 +53,8 @@ jobs:
           test "$(wc -c < build-assets/frontend/chart.umd.min.js)" -gt 50000
           grep -qi "tailwind" build-assets/frontend/tailwindcss-3.4.17.js
           grep -qi "chart" build-assets/frontend/chart.umd.min.js
+          echo "176e894661aa9cdc9a5cba6c720044cbbf7b8bd80d1c9a142a7c24b1b6c50d15  build-assets/frontend/tailwindcss-3.4.17.js" | sha256sum --check --strict
+          echo "aa7281a46b2bee72d57d87f710ff7d4e085b6c44681b0eb79556dd2513c96ea8  build-assets/frontend/chart.umd.min.js" | sha256sum --check --strict
 
           cp build-assets/frontend/tailwindcss-3.4.17.js android/app/src/main/assets/vendor/
           cp build-assets/frontend/chart.umd.min.js android/app/src/main/assets/vendor/
