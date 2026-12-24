@@ -3655,7 +3655,7 @@ HTML_CONTENT = """
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = 'ira-zte-diagnostic-' + formatWibDateTime().replace(/[:.]/g, '-') + '.json';
+                link.download = 'ira-zte-diagnostic-' + new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).replace(/[ :]/g, '-') + '-WIB.json';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             } catch (error) {
