@@ -55,6 +55,18 @@ Aplikasi Desktop dan Android untuk memantau telemetri jaringan **ZTE MC8501 5G**
 - **Informasi seluler**, seperti PCI, Cell ID, jenis jaringan, indikator sinyal, serta pita frekuensi aktif yang tersedia dari API router.
 - **Label kualitas sinyal** dari *Mantap* hingga *Buruk* berdasarkan ambang batas yang digunakan dashboard.
 
+#### Data Router Tambahan (login opsional)
+
+Panel **Data Router Tambahan** menyediakan informasi yang tidak selalu tersedia melalui endpoint publik router. Data yang ditampilkan bergantung pada firmware dan respons API perangkat.
+
+- **WAN dan jaringan:** status WAN aktual dari router, WAN IP, serta DNS.
+- **Kecepatan realtime:** nilai download dan upload yang dilaporkan router.
+- **Wi-Fi dan perangkat:** nama jaringan Wi-Fi 2,4 GHz/5 GHz serta jumlah perangkat yang terhubung, jika tersedia.
+- **Pemakaian data:** statistik pemakaian total, harian, dan bulanan, jika disediakan firmware.
+- **Login router:** masukkan password akun admin router melalui kontrol login pada panel untuk meminta data yang memerlukan autentikasi.
+
+Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data tambahan yang dilindungi hanya diminta setelah autentikasi berhasil; jika belum login atau sesi berakhir, panel akan meminta pengguna untuk login kembali.
+
 ### 2. Diagnostik koneksi dan riwayat
 
 - **Riwayat koneksi** untuk mencatat perubahan status koneksi menara seluler dan internet selama sesi aplikasi.
@@ -270,7 +282,8 @@ Aplikasi akan membuka jendela desktop **IRA ZTE MC8501 5G LIVE SIGNAL CHARTS**.
 4. Pantau nilai RSRP, RSSI, RSRQ, SINR, informasi sel, serta status tower dan internet dari dashboard.
 5. Gunakan **Ping Tools** untuk menguji host/IP tertentu secara manual.
 6. Gunakan **Speed Test** untuk menguji performa koneksi. Hasil dapat dipengaruhi kondisi jaringan dan server tes.
-7. Buka **Settings → About** untuk memeriksa versi, memilih kanal pembaruan, atau mengekspor log diagnostik.
+7. Jika ingin melihat data router tambahan, buka panel **Data Router Tambahan**, lalu login menggunakan password admin router ketika diminta. Login ini opsional; dashboard dasar tetap berfungsi tanpa autentikasi.
+8. Buka **Settings → About** untuk memeriksa versi, memilih kanal pembaruan, atau mengekspor log diagnostik.
 
 ## Konfigurasi Router
 
@@ -285,6 +298,14 @@ Jika alamat IP pengelolaan router berbeda, sesuaikan endpoint serta header `Refe
 Aplikasi dirancang untuk antarmuka internal router ZTE tersebut dan **bukan dashboard universal untuk semua jenis router**. Dukungan konfigurasi IP router kustom melalui UI belum termasuk dalam dokumentasi fitur saat ini; perubahan alamat dilakukan melalui konfigurasi kode sumber.
 
 Pengaturan **Frekuensi Update Data** mengubah interval pengambilan data menjadi 1, 2, atau 4 detik.
+
+### Login dan data yang memerlukan autentikasi
+
+Beberapa endpoint internal ZTE hanya mengembalikan informasi lengkap setelah login. Aplikasi menyediakan autentikasi lokal menggunakan akun `admin` router. Password diproses untuk mekanisme login router dan dikirim hanya ke alamat router lokal yang sedang dikonfigurasi; aplikasi tidak mengirimkannya ke server pengembang.
+
+Token sesi router disimpan **sementara di memori aplikasi** dan memiliki masa berlaku sesuai respons router. Password maupun token sesi tidak disimpan ke konfigurasi aplikasi. Setelah sesi kedaluwarsa atau router menolak sesi, pengguna perlu melakukan login kembali.
+
+Jangan gunakan fitur login pada perangkat yang bukan milik Anda atau yang tidak Anda berwenang kelola. Pastikan koneksi ke halaman pengelolaan router berlangsung di jaringan lokal tepercaya.
 
 ## Referensi Metrik Sinyal
 
@@ -331,6 +352,8 @@ Ambang batas tersebut merupakan acuan bawaan untuk membantu membaca kondisi siny
 - Implementasi saat ini menonaktifkan peringatan keamanan permintaan urllib3 dan menggunakan verifikasi TLS yang dinonaktifkan pada permintaan router. Hal ini perlu ditinjau kembali jika kode diadaptasi untuk HTTPS.
 - Jalankan aplikasi hanya di jaringan lokal yang tepercaya. **Jangan paparkan antarmuka pengelolaan router ke internet publik.**
 - Riwayat koneksi disimpan selama sesi aplikasi berjalan dan dapat hilang saat aplikasi dimulai ulang atau ketika riwayat dibersihkan.
+- Password login router hanya digunakan untuk proses autentikasi ke router lokal. Password tidak disimpan ke konfigurasi aplikasi maupun dikirim ke server pengembang.
+- Token sesi autentikasi disimpan sementara di memori dan tidak dimasukkan ke laporan diagnostik. Ekspor diagnostik menyertakan inventaris field router dan sumber datanya untuk membantu pemeriksaan, dengan penyamaran informasi sensitif.
 - Ekspor diagnostik tidak dirancang untuk menyertakan password, cookie, token, atau kredensial router, tetapi tetap periksa laporan sebelum membagikannya.
 - Jangan membagikan tangkapan layar, log, atau berkas konfigurasi yang dapat mengungkap alamat jaringan, identitas perangkat, atau informasi pribadi tanpa memeriksanya terlebih dahulu.
 
