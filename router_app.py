@@ -474,6 +474,8 @@ HTML_CONTENT = """
                     <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
                     <div class="sub-card rounded-xl border border-amber-900/50 bg-slate-950/70 p-3 text-center col-span-2 sm:col-span-1"><div class="text-[9px] uppercase text-slate-400">System Uptime</div><div id="insight-system-uptime" class="text-sm font-bold text-amber-300 mt-1">Belum terverifikasi</div><div class="text-[9px] text-slate-500">Tidak disamakan dengan uptime WAN</div></div>
                 </div>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><div id="insight-quality-history" class="text-[10px] text-slate-300">Menunggu metrik sinyal…</div></section>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="space-y-1 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="space-y-1 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
                 <p class="text-[9px] text-slate-500">Uptime WAN berasal dari <code>real_time</code>. Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
@@ -659,6 +661,7 @@ HTML_CONTENT = """
                         <button onclick="animateButton(this); runSpeedTest()" id="btn-speed-test" class="bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 disabled:cursor-not-allowed text-white px-4 py-2 rounded-xl text-xs font-semibold transition-all active:scale-95">▶ Mulai Speed Test</button>
                     </div>
 
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 mt-3"><div class="text-[11px] font-bold text-cyan-300 mb-2">Connection Benchmark · 5 hasil terakhir</div><div id="speed-benchmark-history" class="text-[10px] text-slate-300">Belum ada hasil benchmark tersimpan.</div></div>
                     <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
                         <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
                             <div class="text-[10px] text-slate-400">DOWNLOAD</div>
@@ -3467,7 +3470,7 @@ HTML_CONTENT = """
             const category=q===null?'Belum tersedia':q>=80?'Sangat Baik':q>=65?'Baik':q>=45?'Cukup':'Buruk';
             if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
             if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi';
-            recordNetworkQualityHistory(q);renderAutoReconnectHistory();
+            recordNetworkQualityHistory(q);renderAutoReconnectHistory();renderSpeedBenchmarkHistory();
         }
         function escapeRouterHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
         function renderRouterFieldInventory(data) {
