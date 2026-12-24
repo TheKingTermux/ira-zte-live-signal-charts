@@ -2924,8 +2924,12 @@ HTML_CONTENT = """
                 }
                 if(visible&&alpha>0){
                     const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
-                    const p0=points[index].getProps(['x','y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y'],true);
-                    const x=p0.x+(p1.x-p0.x)*fraction,y=p0.y+(p1.y-p0.y)*fraction;
+                    const p0=points[index].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true);
+                    // Follow the same cubic Bezier segment used by Chart.js for the rendered curved line.
+                    const t=fraction,u=1-t;
+                    const hasCurve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite);
+                    const x=hasCurve?(u*u*u*p0.x+3*u*u*t*p0.cp2x+3*u*t*t*p1.cp1x+t*t*t*p1.x):(p0.x+(p1.x-p0.x)*t);
+                    const y=hasCurve?(u*u*u*p0.y+3*u*u*t*p0.cp2y+3*u*t*t*p1.cp1y+t*t*t*p1.y):(p0.y+(p1.y-p0.y)*t);
                     const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
                     ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();
                 }
