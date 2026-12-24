@@ -161,6 +161,11 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    override fun onDestroy() {
+        if (::webView.isInitialized) webView.evaluateJavascript("window.stopRouterSessionKeeper && window.stopRouterSessionKeeper();", null)
+        super.onDestroy()
+    }
+
     override fun onBackPressed() {
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
@@ -840,6 +845,7 @@ class MainActivity : Activity() {
         private val routerKeyAlias = "ira_router_credentials_v1"
         @Volatile private var routerSessionToken: String? = null
         @Volatile private var routerSessionExpiry = 0L
+        @Volatile private var routerRefreshPassword: String? = null
 
         private fun credentialKey(): SecretKey {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -950,6 +956,7 @@ class MainActivity : Activity() {
                 val timeout = loginObject.optInt("timeout", 300).coerceAtLeast(60)
                 routerSessionToken = token
                 routerSessionExpiry = System.currentTimeMillis() + timeout * 1000L
+                routerRefreshPassword = password
                 return JSONObject().put("success", true).put("timeout", timeout)
             } catch (e: Exception) {
                 logError("router_login", "authenticate", e, mapOf("router_ip" to ip))
@@ -1015,7 +1022,21 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun refreshRouterSessionAsync(id: Int) {
+            Thread {
+                val password = routerRefreshPassword
+                val result = if (password.isNullOrEmpty()) JSONObject().put("success", false).put("error", "Password sesi sementara tidak tersedia. Login ulang diperlukan.") else authenticateRouter(password)
+                val script = "window.onRouterSessionRefreshResult && window.onRouterSessionRefreshResult($id, $result);"
+                runOnUiThread { webView.evaluateJavascript(script, null) }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun clearRouterRefreshPassword() { routerRefreshPassword = null }
+
+        @JavascriptInterface
         fun clearRouterLogin() {
+            routerRefreshPassword = null
             routerSessionToken = null
             routerSessionExpiry = 0L
             clearRouterCredentials()
