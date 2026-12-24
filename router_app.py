@@ -646,7 +646,7 @@ HTML_CONTENT = """
             </summary>
             <div class="p-3 space-y-3">
                 <div class="grid grid-cols-2 gap-2">
-                    
+                    <div class="sub-card rounded-xl border border-cyan-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">WAN Connection Uptime</div><div id="insight-wan-uptime" class="text-sm font-bold text-cyan-300 mt-1">—</div><div class="text-[9px] text-slate-500">Durasi koneksi WAN aktif</div></div>
                     <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
                     
                 </div>
@@ -3840,6 +3840,14 @@ HTML_CONTENT = """
         }
         function renderRouterInsights(data){
             const el=id=>document.getElementById(id);
+            const uptime=Number(data?.real_time);
+            if(el('insight-wan-uptime')){
+                if(Number.isFinite(uptime)&&uptime>=0){
+                    let seconds=Math.floor(uptime);const days=Math.floor(seconds/86400);seconds%=86400;
+                    const hours=Math.floor(seconds/3600);seconds%=3600;const minutes=Math.floor(seconds/60);seconds%=60;
+                    el('insight-wan-uptime').textContent=(days?days+'h ':'')+hours+'j '+minutes+'m '+seconds+'d';
+                }else el('insight-wan-uptime').textContent='—';
+            }
             const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
