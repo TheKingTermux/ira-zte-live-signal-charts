@@ -2213,13 +2213,22 @@
         }
 
         // ===== Ekspor log debug (Android) =====
+        function formatWibDateTime(value = new Date()) {
+            const date = value instanceof Date ? value : new Date(value);
+            if (Number.isNaN(date.getTime())) return '';
+            return new Intl.DateTimeFormat('id-ID', {
+                timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+            }).format(date).replace(',', '') + ' WIB';
+        }
+
         const diagnosticErrors = [];
         window.addEventListener('error', event => {
-            diagnosticErrors.push({ time: new Date().toISOString(), type: 'error', message: event.message || 'Unknown JS error', source: event.filename || '', line: event.lineno || 0 });
+            diagnosticErrors.push({ time: formatWibDateTime(), type: 'error', message: event.message || 'Unknown JS error', source: event.filename || '', line: event.lineno || 0 });
             if (diagnosticErrors.length > 200) diagnosticErrors.shift();
         });
         window.addEventListener('unhandledrejection', event => {
-            diagnosticErrors.push({ time: new Date().toISOString(), type: 'unhandledrejection', message: String(event.reason || 'Unknown rejection') });
+            diagnosticErrors.push({ time: formatWibDateTime(), type: 'unhandledrejection', message: String(event.reason || 'Unknown rejection') });
             if (diagnosticErrors.length > 200) diagnosticErrors.shift();
         });
         // console.error juga ikut tercatat: banyak kegagalan API/jaringan hanya dilaporkan lewat console.error.
@@ -2231,7 +2240,7 @@
                     if (item !== null && typeof item === 'object') { try { return JSON.stringify(item); } catch (error) { return String(item); } }
                     return String(item);
                 }).join(' ');
-                diagnosticErrors.push({ time: new Date().toISOString(), type: 'console.error', message: text.slice(0, 800) });
+                diagnosticErrors.push({ time: formatWibDateTime(), type: 'console.error', message: text.slice(0, 800) });
                 if (diagnosticErrors.length > 200) diagnosticErrors.shift();
             } catch (error) { /* pencatatan tidak boleh mengganggu aplikasi */ }
             nativeConsoleError(...args);
@@ -2275,7 +2284,7 @@
                     app: 'IRA ZTE MC8501 5G Live Signal Charts',
                     platform_app: 'android',
                     version: typeof bridge.getAppVersion === 'function' ? bridge.getAppVersion() : 'unknown',
-                    exported_at: new Date().toISOString(),
+                    exported_at: formatWibDateTime(),
                     user_agent: navigator.userAgent,
                     status: { connection: text('status-conn'), tower: text('tower-status-val'), internet: text('internet-status-val') },
                     telemetry: { signalbar: text('info-signalbar'), network_type: text('info-nettype'), pci: text('info-pci'), cell_id: text('info-cellid'), nr_arfcn: text('info-arfcn') + ' | ' + text('info-arfcn-freq') },
