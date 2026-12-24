@@ -1890,7 +1890,10 @@
         }
         function updateSignalHistoryChart(chart, items, key) {
             if (!chart) return;
-            const source = items.filter(sample => sample[key] !== null && sample[key] !== undefined && sample[key] !== '' && Number.isFinite(Number(sample[key])));\n            const stride = Math.max(1, Math.ceil(source.length / 500));\n            const visible = source.filter((sample, index) => index % stride === 0);\n            if (source.length && visible[visible.length - 1] !== source[source.length - 1]) visible.push(source[source.length - 1]);
+            const source = items.filter(sample => sample[key] !== null && sample[key] !== undefined && sample[key] !== '' && Number.isFinite(Number(sample[key])));
+            const stride = Math.max(1, Math.ceil(source.length / 500));
+            const visible = source.filter((sample, index) => index % stride === 0);
+            if (source.length && visible[visible.length - 1] !== source[source.length - 1]) visible.push(source[source.length - 1]);
             chart.data.labels = visible.map(sample => new Date(sample.timestamp).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'}));
             chart.data.datasets[0].data = visible.map(sample => Number(sample[key]));
             chart.update();
@@ -1916,7 +1919,7 @@
             updateSignalHistoryChart(signalHistoryCharts.rsrq, items, 'rsrq');
             updateSignalHistoryChart(signalHistoryCharts.snr, items, 'sinr');
             const list = document.getElementById('signal-history-list');
-            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
+            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\n') || 'Belum ada sampel pada periode ini.';
         }
         const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
         function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\n');}
