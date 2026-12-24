@@ -4833,13 +4833,20 @@ class Api:
         buffer = ctypes.create_string_buffer(raw)
         source = DATA_BLOB(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)))
         output = DATA_BLOB()
-        if not ctypes.windll.crypt32.CryptProtectData(ctypes.byref(source), "IRA ZTE router credential", None, None, None, 0, ctypes.byref(output)):
-            return None, f"Windows DPAPI gagal melindungi password (kode {ctypes.GetLastError()})."
+        crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        crypt32.CryptProtectData.argtypes = [ctypes.POINTER(DATA_BLOB), wintypes.LPCWSTR,
+            ctypes.POINTER(DATA_BLOB), wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(DATA_BLOB)]
+        crypt32.CryptProtectData.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+        kernel32.LocalFree.restype = wintypes.HLOCAL
+        if not crypt32.CryptProtectData(ctypes.byref(source), "IRA ZTE router credential", None, None, None, 0, ctypes.byref(output)):
+            return None, f"Windows DPAPI gagal melindungi password (kode {ctypes.get_last_error()})."
         try:
             encrypted = ctypes.string_at(output.pbData, output.cbData)
             return base64.b64encode(encrypted).decode("ascii"), None
         finally:
-            ctypes.windll.kernel32.LocalFree(output.pbData)
+            kernel32.LocalFree(ctypes.cast(output.pbData, wintypes.HLOCAL))
 
     def _unprotect_router_password(self, protected):
         if os.name != "nt" or not protected:
@@ -4853,12 +4860,19 @@ class Api:
         buffer = ctypes.create_string_buffer(raw)
         source = DATA_BLOB(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)))
         output = DATA_BLOB()
-        if not ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(output)):
+        crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        crypt32.CryptUnprotectData.argtypes = [ctypes.POINTER(DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR),
+            ctypes.POINTER(DATA_BLOB), wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(DATA_BLOB)]
+        crypt32.CryptUnprotectData.restype = wintypes.BOOL
+        kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+        kernel32.LocalFree.restype = wintypes.HLOCAL
+        if not crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(output)):
             return None
         try:
             return ctypes.string_at(output.pbData, output.cbData).decode("utf-8")
         finally:
-            ctypes.windll.kernel32.LocalFree(output.pbData)
+            kernel32.LocalFree(ctypes.cast(output.pbData, wintypes.HLOCAL))
 
     def get_router_credential_options(self):
         config = self._load_config()
