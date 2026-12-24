@@ -180,6 +180,30 @@
         #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
         body.theme-light #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #94a3b8; }
         #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
+
+        /* Android WebView: keep the dashboard viewport bounded so the expanded
+           additional-router section can scroll with native touch gestures. */
+        @media (max-width: 600px) {
+            html, body { height: 100%; min-height: 0; }
+            body#app-body {
+                height: 100dvh !important;
+                min-height: 100dvh !important;
+                overflow: hidden !important;
+                display: flex;
+                flex-direction: column;
+            }
+            #dashboard-main.dashboard-scrollable {
+                flex: 1 1 0%;
+                min-height: 0 !important;
+                max-height: 100%;
+                overflow-x: hidden;
+                overflow-y: auto !important;
+                -webkit-overflow-scrolling: touch;
+                overscroll-behavior-y: contain;
+                touch-action: pan-y;
+            }
+            #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
+        }
             .signal-history-chart-wrap { position: relative; height: 118px; min-width: 0; overflow: hidden; }
         .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
         .signal-history-scanline { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 2px; pointer-events: none; opacity: .75; background: linear-gradient(180deg, transparent, #67e8f9, transparent); box-shadow: 0 0 10px #22d3ee; animation: signalHistorySweep 3s ease-in-out infinite; }
