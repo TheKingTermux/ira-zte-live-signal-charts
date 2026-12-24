@@ -5928,7 +5928,7 @@ class Api:
                 asset for asset in assets
                 if isinstance(asset, dict)
                 and name_of(asset).lower().endswith(".exe")
-                and "ira_zte_live_signal_charts" in name_of(asset).lower()
+                and "ira zte live signal charts" in name_of(asset).lower().replace('_', ' ').replace('-', ' ')
                 and "setup" not in name_of(asset).lower()
                 and "installer" not in name_of(asset).lower()
             ]
@@ -5950,7 +5950,7 @@ class Api:
                 asset for asset in assets
                 if isinstance(asset, dict)
                 and name_of(asset).lower().endswith(".apk")
-                and "ira_zte_live_signal_charts" in name_of(asset).lower()
+                and "ira zte live signal charts" in name_of(asset).lower().replace('_', ' ').replace('-', ' ')
             ]
         else:
             return None
@@ -6292,7 +6292,7 @@ class Api:
             # folder instalasi. Bila folder instalasi tidak bisa ditulis oleh pengguna biasa (mis. dipasang ke
             # Program Files, atau ke drive lain dengan hak administrator), skrip dijalankan dengan izin
             # administrator (UAC) sehingga update tetap bisa dipasang.
-            stage_dir = Path(tempfile.gettempdir()) / "IRA_ZTE_Update"
+            stage_dir = Path(tempfile.gettempdir()) / "IRA ZTE Update"
             stage_dir.mkdir(parents=True, exist_ok=True)
             temp_exe = stage_dir / (current_exe.stem + ".update.exe")
             temp_exe.write_bytes(payload)
