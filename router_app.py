@@ -4156,7 +4156,9 @@ def _embed_frontend_runtime(html, marker, filename):
         + ("" if runtime_name == "tailwind" else "window.__iraFrontendRuntimeStatus.chartGlobalAvailable = !!window.Chart;")
         + "</script>"
     )
-    replacement = status_check + "<script>\n" + source + "\n</script>"
+    # Report success only after the bundle has actually executed. The previous order
+    # marked a bundle as loaded before its source ran, making startup diagnostics misleading.
+    replacement = "<script>\n" + source + "\n</script>" + status_check
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     return html.replace(marker, replacement, 1)
@@ -5138,6 +5140,10 @@ class Api:
         self._router_session_expiry = 0.0
         self._router_refresh_password = None  # RAM-only; never persisted or exported.
         self._router_session_lock = threading.Lock()
+        self._router_refresh_lock = threading.Lock()
+        self._router_method_lock = threading.Lock()
+        self._unsupported_router_methods = set()
+        self._keylog_endpoint_disabled = False
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
 
@@ -5484,12 +5490,17 @@ class Api:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def refresh_router_session(self):
-        """Re-authenticate with the RAM-only password while the application is active."""
-        with self._router_session_lock:
-            password = self._router_refresh_password
-        if not password:
-            return {"success": False, "error": "Password sesi sementara tidak tersedia. Login ulang diperlukan."}
-        return self.login_router(password)
+        """Re-authenticate once at a time with the RAM-only password."""
+        if not self._router_refresh_lock.acquire(blocking=False):
+            return {"success": False, "error": "Pembaruan sesi router sedang berlangsung."}
+        try:
+            with self._router_session_lock:
+                password = self._router_refresh_password
+            if not password:
+                return {"success": False, "error": "Password sesi sementara tidak tersedia. Login ulang diperlukan."}
+            return self.login_router(password)
+        finally:
+            self._router_refresh_lock.release()
 
     def clear_router_refresh_password(self):
         with self._router_session_lock:
@@ -5669,6 +5680,19 @@ class Api:
                      "Tidak ada penanda boot eksplisit. Inisialisasi Wi-Fi/layanan tidak dihitung sebagai reboot perangkat.")
         }
 
+    @staticmethod
+    def _is_invalid_router_session_error(error):
+        """Only explicit session/token failures invalidate the login; method ACL errors do not."""
+        if not isinstance(error, dict):
+            return False
+        message = str(error.get("message", "")).strip().lower()
+        invalid_phrases = (
+            "invalid session", "session expired", "session is expired",
+            "session not found", "invalid token", "token expired",
+            "authentication required", "not authenticated",
+        )
+        return any(phrase in message for phrase in invalid_phrases)
+
     def _router_request(self, ip, timeout=3):
         """Read public telemetry and, when logged in, the protected router/WAN/data endpoints."""
         url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
@@ -5691,10 +5715,15 @@ class Api:
                 elif "error" in item:
                     error = item.get("error")
                     responses[label] = {"_error": error}
-                    if isinstance(error, dict) and error.get("code") in (-32002, -32003):
-                        with self._router_session_lock:
-                            self._router_session_token = None
-                            self._router_session_expiry = 0.0
+                    if isinstance(error, dict):
+                        error_message = str(error.get("message", "")).lower()
+                        if error.get("code") == -32000 and "object not found" in error_message:
+                            with self._router_method_lock:
+                                self._unsupported_router_methods.add(label)
+                        if self._is_invalid_router_session_error(error):
+                            with self._router_session_lock:
+                                self._router_session_token = None
+                                self._router_session_expiry = 0.0
                     self._errors.add("router", "ubus_method_error", f"{label}: {error}",
                         dedupe_key=("router", "ubus_method_error", label, str(error)[:100]), router_ip=ip)
 
@@ -5740,6 +5769,12 @@ class Api:
                 117: ("zwrt_router.api", "router_get_modified_lan_hostname", {}),
                 118: ("zwrt_router.api", "router_offline_list", {"start_id": 1, "end_id": 64}),
             }
+            with self._router_method_lock:
+                unsupported_methods = set(self._unsupported_router_methods)
+            authenticated_calls = {
+                call_id: call for call_id, call in authenticated_calls.items()
+                if f"{call[0]}.{call[1]}" not in unsupported_methods
+            }
             try:
                 auth_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
                     "params": [token, service, method, params]}
@@ -5753,22 +5788,24 @@ class Api:
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
 
-            # Key log is exposed by the authenticated WebUI endpoint, not by ubus.
-            # Keep only parsed event metadata in the telemetry payload; never export raw logs.
-            try:
-                log_headers = self._ubus_headers(ip, "keylog.type")
-                log_headers.update({"Accept": "text/plain, */*", "Cookie": f"sysauth={token}; ubus_rpc_session={token}"})
-                log_response = requests.get(f"http://{ip}/log/keylog/keylog.type",
-                    headers=log_headers, timeout=max(timeout, 8), verify=False)
-                log_response.raise_for_status()
-                if len(log_response.content) <= 2 * 1024 * 1024:
-                    merged["_router_log_insights"] = self._parse_router_keylog(log_response.text)
-                else:
-                    merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
-            except Exception as e:
-                merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
-                self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
-                    dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
+            # Key log is optional on this firmware. Stop retrying when WebUI explicitly rejects it.
+            if not self._keylog_endpoint_disabled:
+                try:
+                    log_headers = self._ubus_headers(ip, "keylog.type")
+                    log_headers.update({"Accept": "text/plain, */*", "Cookie": f"sysauth={token}; ubus_rpc_session={token}"})
+                    log_response = requests.get(f"http://{ip}/log/keylog/keylog.type",
+                        headers=log_headers, timeout=max(timeout, 8), verify=False)
+                    log_response.raise_for_status()
+                    if len(log_response.content) <= 2 * 1024 * 1024:
+                        merged["_router_log_insights"] = self._parse_router_keylog(log_response.text)
+                    else:
+                        merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
+                except Exception as e:
+                    if getattr(getattr(e, "response", None), "status_code", None) == 405:
+                        self._keylog_endpoint_disabled = True
+                    merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
+                    self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
+                        dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
 
         if not any(key in responses for key in (
             "zte_nwinfo_api.nwinfo_get_netinfo", "zwrt_router.api.router_get_status_no_auth",
