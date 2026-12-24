@@ -1035,6 +1035,27 @@ class MainActivity : Activity() {
         fun clearRouterRefreshPassword() { routerRefreshPassword = null }
 
         @JavascriptInterface
+        fun logRouterSessionEvent(event: String?, timeoutSeconds: Int, trigger: String?) {
+            val name = event.orEmpty()
+            val allowed = setOf("login_success", "auto_login_success", "refresh_started",
+                "refresh_success", "refresh_failed", "session_expired")
+            if (name !in allowed) return
+            val details = linkedMapOf<String, Any?>()
+            if (name == "login_success" || name == "auto_login_success" || name == "refresh_success") {
+                val timeout = timeoutSeconds.coerceIn(0, 86400)
+                if (timeout > 0) {
+                    details["timeout_seconds"] = timeout
+                    val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
+                    formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    details["expires_at"] = formatter.format(Date(System.currentTimeMillis() + timeout * 1000L))
+                }
+            }
+            if (trigger in setOf("manual", "auto", "active")) details["trigger"] = trigger
+            errorLog.add("router_session", name, "Router session lifecycle event.", details,
+                level = if (name == "refresh_failed" || name == "session_expired") "warning" else "info")
+        }
+
+        @JavascriptInterface
         fun clearRouterLogin() {
             routerRefreshPassword = null
             routerSessionToken = null
