@@ -1024,7 +1024,31 @@
         function recordWanReconnect(){if(!wanOutageStartedAt)return;const endedAt=Date.now(),startedAt=wanOutageStartedAt,events=readLocalHistory('ira_auto_reconnect_history_v1');events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:endedAt-startedAt,reason:wanOutageReason||'WAN terputus'});writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));wanOutageStartedAt=0;wanOutageReason='';try{localStorage.removeItem('ira_wan_outage_started_at_v1');localStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}renderAutoReconnectHistory();}
         function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\\n')||'Belum ada gangguan WAN yang tercatat.';}
         function saveSpeedBenchmark(status){const r=status?.results||{},num=v=>v===undefined||v===null||!Number.isFinite(Number(v))?null:Number(v),item={timestamp:Date.now(),server:status?.servers?.download||status?.servers?.latency||'',download:num(r.download?.avg),upload:num(r.upload?.avg),latency:num(r.latency?.avg),jitter:num(r.latency?.jitter)};if(![item.download,item.upload,item.latency].some(v=>v!==null))return;const h=readLocalHistory('ira_speed_benchmark_history_v1');h.unshift(item);writeLocalHistory('ira_speed_benchmark_history_v1',h.slice(0,50));renderSpeedBenchmarkHistory();}
-        function renderSpeedBenchmarkHistory(){const target=document.getElementById('speed-benchmark-history');if(!target)return;target.textContent=readLocalHistory('ira_speed_benchmark_history_v1').slice(0,5).map((v,i)=>{const values=[v.download===null?'DL —':'DL '+Number(v.download).toFixed(2)+' Mbps',v.upload===null?'UL —':'UL '+Number(v.upload).toFixed(2)+' Mbps',v.latency===null?'Ping —':'Ping '+Number(v.latency).toFixed(1)+' ms',v.jitter===null?'':'Jitter '+Number(v.jitter).toFixed(1)+' ms'].filter(Boolean).join(' · ');return(i===0?'Terbaru · ':'')+new Date(v.timestamp).toLocaleString('id-ID')+'\\n'+values+(v.server?'\\n'+v.server:'');}).join('\\n\\n')||'Belum ada hasil benchmark tersimpan.';}
+        function renderSpeedBenchmarkHistory() {
+            const target = document.getElementById('speed-benchmark-history');
+            if (!target) return;
+            const history = readLocalHistory('ira_speed_benchmark_history_v1');
+            const lines = history.slice(0, 5).map((item, index) => {
+                const values = [
+                    item.download === null ? 'DL —' : 'DL ' + Number(item.download).toFixed(2) + ' Mbps',
+                    item.upload === null ? 'UL —' : 'UL ' + Number(item.upload).toFixed(2) + ' Mbps',
+                    item.latency === null ? 'Ping —' : 'Ping ' + Number(item.latency).toFixed(1) + ' ms',
+                    item.jitter === null ? '' : 'Jitter ' + Number(item.jitter).toFixed(1) + ' ms'
+                ].filter(Boolean).join(' · ');
+                return (index === 0 ? 'Terbaru · ' : '') + new Date(item.timestamp).toLocaleString('id-ID') + '\n' + values + (item.server ? '\n' + item.server : '');
+            });
+            if (history.length > 1) {
+                const current = history[0], previous = history[1];
+                const delta = (a, b, digits, unit) => a === null || b === null ? null : ((a - b) > 0 ? '+' : '') + (a - b).toFixed(digits) + unit;
+                const changes = [
+                    delta(current.download, previous.download, 2, ' Mbps DL'),
+                    delta(current.upload, previous.upload, 2, ' Mbps UL'),
+                    delta(current.latency, previous.latency, 1, ' ms Ping')
+                ].filter(Boolean);
+                if (changes.length) lines.splice(1, 0, 'Perubahan vs tes sebelumnya: ' + changes.join(' · '));
+            }
+            target.textContent = lines.join('\n\n') || 'Belum ada hasil benchmark tersimpan.';
+        }
 
         let wasConnected = null;
         let wasInternetOk = null;
