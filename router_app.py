@@ -1648,22 +1648,39 @@ HTML_CONTENT = """
             }, { once: true });
         });
 
-        async function playAlertSound() {
+        async function playAlertSound(type = 'tower_issue') {
+            // Motif, ritme, dan warna suara unik untuk setiap perubahan status.
+            const patterns = {
+                tower_issue:     { notes:[392,330,262], wave:'sawtooth', duration:0.30, gap:0.15, volume:0.12 },
+                tower_normal:    { notes:[523,659,784], wave:'sine', duration:0.16, gap:0.07, volume:0.20 },
+                internet_issue:  { notes:[740,440,740,440], wave:'square', duration:0.17, gap:0.17, volume:0.075 },
+                internet_normal: { notes:[392,494,659,784], wave:'triangle', duration:0.13, gap:0.045, volume:0.17 }
+            };
+            const pattern = patterns[type] || patterns.tower_issue;
             try {
-                const ctx = getAudioCtx(); if (!ctx) return;
+                const ctx = getAudioCtx();
+                if (!ctx) return;
                 if (ctx.state !== 'running') await ctx.resume();
                 if (ctx.state !== 'running') return;
-                const notes=[880.00,659.25,554.37],step=0.28,decay=1.1,t0=ctx.currentTime+0.04;
-                notes.forEach((freq,i)=>{
-                    const t=t0+i*step,master=ctx.createGain();
-                    master.gain.setValueAtTime(0.0001,t);master.gain.exponentialRampToValueAtTime(0.3,t+0.015);
-                    master.gain.exponentialRampToValueAtTime(0.0001,t+decay);master.connect(ctx.destination);
-                    [[freq,1.0],[freq*2,0.35]].forEach(([f,level])=>{
-                        const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(f,t);
-                        gain.gain.setValueAtTime(level,t);osc.connect(gain);gain.connect(master);osc.start(t);osc.stop(t+decay+0.05);
-                    });
+                const start = ctx.currentTime + 0.04;
+                pattern.notes.forEach((frequency, index) => {
+                    const at = start + index * (pattern.duration + pattern.gap);
+                    const oscillator = ctx.createOscillator();
+                    const envelope = ctx.createGain();
+                    oscillator.type = pattern.wave;
+                    oscillator.frequency.setValueAtTime(frequency, at);
+                    envelope.gain.setValueAtTime(0.0001, at);
+                    envelope.gain.exponentialRampToValueAtTime(pattern.volume, at + 0.012);
+                    envelope.gain.setValueAtTime(pattern.volume, at + pattern.duration * 0.55);
+                    envelope.gain.exponentialRampToValueAtTime(0.0001, at + pattern.duration);
+                    oscillator.connect(envelope);
+                    envelope.connect(ctx.destination);
+                    oscillator.start(at);
+                    oscillator.stop(at + pattern.duration + 0.025);
                 });
-            } catch(e){console.log('Audio alert suppressed:',e);}
+            } catch (error) {
+                console.log('Audio alert suppressed:', error);
+            }
         }
 
         // Smooth settings tabs with content-driven modal height.
@@ -2762,7 +2779,7 @@ HTML_CONTENT = """
         // (tidak bergantung preferensi), ditambah pop-up kecuali disembunyikan pengguna.
         function notifyIssue(kind, message) {
             issueStartedAt[kind] = Date.now();
-            playAlertSound();
+            playAlertSound(kind === 'tower' ? 'tower_issue' : 'internet_issue');
             showConnectionNotice('issue', message);
             if (shouldShowIssuePopup(kind)) showIssuePopup(kind);
         }
@@ -3531,7 +3548,7 @@ HTML_CONTENT = """
                     // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
                     recordWanReconnect();
                     addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
-                    playAlertSound();
+                    playAlertSound('internet_normal');
                     showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
                 }
                 if (!wasConnected) {
@@ -3551,7 +3568,7 @@ HTML_CONTENT = """
                         wasConnected = true;
                         closeIssuePopup('tower');
                         addHistoryLog('Tower Kembali Normal', nowTime);
-                        playAlertSound();
+                        playAlertSound('tower_normal');
                         if (towerIssueNotified) {
                             showConnectionNotice('recovered', '✅ TOWER KEMBALI NORMAL.', 9000);
                         }
@@ -3585,7 +3602,7 @@ HTML_CONTENT = """
                         recordWanReconnect();
                         if (internetIssueNotified || hadWanOutage) {
                             addHistoryLog('Internet Kembali Normal', nowTime);
-                            playAlertSound();
+                            playAlertSound('internet_normal');
                             showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
                         }
                         internetIssueNotified = false;
