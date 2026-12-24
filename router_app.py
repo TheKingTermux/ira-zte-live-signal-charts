@@ -5465,7 +5465,7 @@ class Api:
         value = response.cookies.get("webtoken") if getattr(response, "cookies", None) is not None else None
         if not value:
             set_cookie = response.headers.get("Set-Cookie", "")
-            match = re.search(r'(?:^|[,;]\\s*)webtoken=(?:"([^";]+)"|([^;,\\s]+))', set_cookie, re.IGNORECASE)
+            match = re.search(r'(?:^|[,;]\s*)webtoken=(?:"([^";]+)"|([^;,\s]+))', set_cookie, re.IGNORECASE)
             if match:
                 value = match.group(1) or match.group(2)
         if value:
