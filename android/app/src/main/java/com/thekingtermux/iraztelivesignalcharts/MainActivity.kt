@@ -920,7 +920,7 @@ class MainActivity : Activity() {
                 doOutput = true
                 ubusHeaders(ip, tag).forEach { (key, value) -> setRequestProperty(key, value) }
                 routerWebToken?.takeIf { it.isNotBlank() }?.let {
-                    setRequestProperty("Cookie", "webtoken=\\"$it\\"")
+                    setRequestProperty("Cookie", "webtoken=\"$it\"")
                 }
             }
             try {
