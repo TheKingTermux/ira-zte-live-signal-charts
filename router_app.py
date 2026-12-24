@@ -180,6 +180,17 @@ HTML_CONTENT = """
         @keyframes splashBar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
         @keyframes splashFill { from { width: 0; } to { width: 100%; } }
         @keyframes splashGrid { from { background-position: 0 0; } to { background-position: 38px 38px; } }
+        /* Dashboard tetap memakai layout awal saat panel tambahan tertutup. Saat panel dibuka,
+           area dashboard berubah menjadi scroll container agar kartu bawah tetap dapat dijangkau. */
+        #dashboard-main.dashboard-scrollable {
+            justify-content: flex-start;
+            min-height: 0;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+            padding-right: 4px;
+            scrollbar-gutter: stable;
+        }
+        #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
@@ -241,7 +252,7 @@ HTML_CONTENT = """
     </div>
 
     <!-- Main Dashboard Grid -->
-    <main class="space-y-2 flex-grow flex flex-col justify-center my-auto">
+    <main id="dashboard-main" class="space-y-2 flex-grow flex flex-col justify-center my-auto">
         
         <!-- 4 Compact Horizontal Cards -->
         <div class="grid grid-cols-1 gap-2">
@@ -389,7 +400,7 @@ HTML_CONTENT = """
             </div>
         </div>
 
-        <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+        <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'; document.getElementById('dashboard-main')?.classList.toggle('dashboard-scrollable', this.open)" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
                 <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
                 <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
