@@ -959,6 +959,16 @@ HTML_CONTENT = """
             } else window.__iraStartupEvents.push(item);
             try { console.error('[IRA startup]', item.kind, item.detail); } catch (_) {}
         };
+        window.__iraFlushStartupEvents = function() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api || typeof api.log_startup_event !== 'function') return;
+            const pending = window.__iraStartupEvents.splice(0);
+            pending.forEach(item => {
+                try { const result = api.log_startup_event(item.kind, item.detail); if (result && result.catch) result.catch(() => {}); }
+                catch (_) { window.__iraStartupEvents.push(item); }
+            });
+        };
+        window.addEventListener('pywebviewready', window.__iraFlushStartupEvents);
         window.addEventListener('error', function(event) {
             window.__iraReportStartup('javascript_error',
                 (event && event.message || 'Unknown error') + ' | ' +
@@ -980,7 +990,7 @@ HTML_CONTENT = """
                 const heading = document.createElement('strong'); heading.textContent = 'Dashboard belum berhasil diinisialisasi';
                 const message = document.createElement('p');
                 message.style.cssText = 'margin:6px 0 10px;color:#fde68a;';
-                message.textContent = 'Proses startup belum selesai. Kirim file startup.log agar penyebabnya bisa ditelusuri.';
+                message.textContent = 'Proses startup belum selesai. Kirim file %LOCALAPPDATA%/IRA_ZTE_Live_Signal_Charts/logs/startup.log agar penyebabnya bisa ditelusuri.';
                 const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Muat ulang aplikasi';
                 retry.style.cssText = 'padding:7px 12px;border-radius:8px;background:#b45309;color:white;font-weight:700;';
                 retry.addEventListener('click', function() { window.location.reload(); });
