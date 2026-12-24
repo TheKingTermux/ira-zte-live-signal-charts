@@ -1020,6 +1020,27 @@ class MainActivity : Activity() {
             .toString()
 
         @JavascriptInterface
+        fun saveRouterCredentials(password: String?, remember: Boolean, autoLogin: Boolean): String {
+            if (autoLogin && !remember) return JSONObject().put("success", false)
+                .put("error", "Auto Login memerlukan Remember Password.").toString()
+            if (remember) {
+                val secret = password.orEmpty()
+                val hasStored = !settings.getString("router_password_ciphertext", null).isNullOrEmpty()
+                if (secret.isNotEmpty() && !saveRouterPassword(secret)) {
+                    return JSONObject().put("success", false)
+                        .put("error", "Password gagal disimpan secara terenkripsi.").toString()
+                }
+                if (secret.isEmpty() && !hasStored) {
+                    return JSONObject().put("success", false)
+                        .put("error", "Masukkan password router terlebih dahulu.").toString()
+                }
+                settings.edit().putBoolean("router_remember_password", true)
+                    .putBoolean("router_auto_login", autoLogin).apply()
+            } else clearRouterCredentials()
+            return JSONObject().put("success", true).toString()
+        }
+
+        @JavascriptInterface
         fun setRouterCredentialOptions(remember: Boolean, autoLogin: Boolean): String {
             if (autoLogin && !remember) return JSONObject().put("success", false)
                 .put("error", "Auto Login memerlukan Remember Password.").toString()
@@ -1232,7 +1253,8 @@ class MainActivity : Activity() {
                     Triple(115, "uci", "get"),
                     Triple(116, "zwrt_router.api", "router_wireless_access_list"),
                     Triple(117, "zwrt_router.api", "router_get_modified_lan_hostname"),
-                    Triple(118, "zwrt_router.api", "router_offline_list")
+                    Triple(118, "zwrt_router.api", "router_offline_list"),
+                    Triple(119, "system", "info")
                 )
                 val params = mapOf(
                     103 to JSONObject().put("source_module", "web").put("cid", 1),
