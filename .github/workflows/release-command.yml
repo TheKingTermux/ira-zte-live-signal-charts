@@ -316,13 +316,10 @@ jobs:
                 const items = groups[key];
                 if (!items.length) continue;
                 text += '## ' + heading + '\n';
-                const visible = items.slice(0, 4);
-                for (const item of visible) {
+                // Tampilkan semua item agar release notes selengkap format rilis 1.1.
+                for (const item of items) {
                   const suffix = item.link ? ' ([detail](' + item.link + '))' : '';
                   text += '- ' + item.message + suffix + '\n';
-                }
-                if (items.length > visible.length) {
-                  text += '- Dan **' + (items.length - visible.length) + ' perubahan lainnya**.\n';
                 }
                 text += '\n';
               }
