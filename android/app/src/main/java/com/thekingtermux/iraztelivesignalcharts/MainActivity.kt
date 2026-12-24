@@ -1204,7 +1204,8 @@ class MainActivity : Activity() {
                 routerSessionToken = null
                 routerSessionExpiry = 0L
             }
-            // Key log WebUI endpoint: keep only conservative parsed metadata, never raw log text.
+            // Key log WebUI endpoint: only request it while an authenticated session exists.
+            if (token != null) {
             try {
                 val connection = (URL("http://$ip/log/keylog/keylog.type").openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -1226,6 +1227,7 @@ class MainActivity : Activity() {
                     .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
                 logError("router", "keylog_fetch", e, mapOf("router_ip" to ip))
             }
+            }
             if (responseMap.length() == 0) return null
             merged.put("_ubus_responses", responseMap)
             merged.put("_authenticated", token != null && routerSessionToken != null)
@@ -1240,7 +1242,7 @@ class MainActivity : Activity() {
             val lineRegex = Regex("^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\s*:\\s*(.*)$")
             val explicit = JSONArray()
             val service = JSONArray()
-            val lines = raw.lineSequence().takeLast(20000).toList()
+            val lines = raw.lineSequence().toList().takeLast(20000)
             for (line in lines) {
                 val match = lineRegex.find(line.trim()) ?: continue
                 val stamp = match.groupValues[1]
