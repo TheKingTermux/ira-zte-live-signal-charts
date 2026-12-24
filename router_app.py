@@ -851,6 +851,19 @@ HTML_CONTENT = """
         </div>
     </div>
 
+    <!-- Router Session Re-authentication Alert Modal -->
+    <div id="routerSessionModal" class="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
+        <div id="routerSessionBox" class="bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
+            <div id="router-session-icon" class="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold">🔐</div>
+            <h3 id="router-session-title" class="text-lg font-bold text-amber-400 text-center mb-2">MEMPERBARUI SESI ROUTER...</h3>
+            <p id="router-session-desc" class="text-xs text-slate-300 text-center mb-4">Aplikasi sedang memperbarui autentikasi router. Mohon tunggu sebentar.</p>
+            <div id="router-session-actions" class="space-y-2">
+                <button id="router-session-login-button" onclick="openRouterLoginPanel()" class="hidden w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95">🔑 Login Ulang</button>
+                <button onclick="closeRouterSessionModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 px-4 rounded-xl text-xs transition-all active:scale-95">Tutup</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Reconnected Alert Popup Modal (Animated) -->
     <div id="reconnectModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
         <div id="reconnectBox" class="bg-slate-900 border-2 border-emerald-500/80 p-6 rounded-2xl max-w-md w-full mx-4 shadow-2xl shadow-emerald-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
@@ -1182,6 +1195,49 @@ HTML_CONTENT = """
                 } else setRouterStatus('router-login-status', remember ? 'Opsi login tersimpan.' : 'Password tersimpan dihapus.', 'ok');
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
+        let routerSessionFailureNotified = false;
+        function showRouterSessionModal(state, detail = '') {
+            const title = document.getElementById('router-session-title');
+            const desc = document.getElementById('router-session-desc');
+            const icon = document.getElementById('router-session-icon');
+            const loginButton = document.getElementById('router-session-login-button');
+            const box = document.getElementById('routerSessionBox');
+            if (!title || !desc || !icon || !loginButton || !box) return;
+            if (state === 'refreshing') {
+                title.textContent = 'MEMPERBARUI SESI ROUTER...';
+                desc.textContent = 'Aplikasi sedang memperbarui autentikasi router secara otomatis. Mohon tunggu sebentar.';
+                icon.textContent = '🔐';
+                loginButton.classList.add('hidden');
+                box.classList.remove('border-red-500/80');
+                box.classList.add('border-amber-500/80');
+            } else {
+                title.textContent = 'SESI ROUTER KEDALUWARSA!';
+                desc.textContent = 'Autentikasi ulang otomatis gagal. ' + (detail || 'Silakan login kembali untuk memuat data router.');
+                icon.textContent = '⚠️';
+                loginButton.classList.remove('hidden');
+                box.classList.remove('border-amber-500/80');
+                box.classList.add('border-red-500/80');
+            }
+            openModal('routerSessionModal', 'routerSessionBox');
+        }
+        function closeRouterSessionModal() { closeModal('routerSessionModal', 'routerSessionBox'); }
+        function openRouterLoginPanel() {
+            closeRouterSessionModal();
+            const panel = document.getElementById('router-additional-data');
+            if (panel) panel.open = true;
+            setTimeout(() => {
+                panel?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                document.getElementById('router-login-password')?.focus();
+            }, 120);
+        }
+        function notifyRouterSessionExpired(detail) {
+            if (routerSessionFailureNotified) return;
+            routerSessionFailureNotified = true;
+            const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            addHistoryLog('Sesi Router Kedaluwarsa', time, detail || 'Autentikasi ulang otomatis gagal. Login kembali diperlukan.');
+            showRouterSessionModal('expired', detail);
+        }
+
         let routerSessionKeeperTimer = null, routerSessionExpiryAt = 0, routerSessionRefreshBusy = false, routerRefreshSeq = 0;
         const pendingRouterRefresh = new Map();
         window.onRouterSessionRefreshResult = (id, result) => { const resolve = pendingRouterRefresh.get(id); if (resolve) { pendingRouterRefresh.delete(id); resolve(result); } };
@@ -1202,12 +1258,26 @@ HTML_CONTENT = """
             stopRouterSessionKeeper();
             if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt) return;
             routerSessionRefreshBusy = true;
+            showRouterSessionModal('refreshing');
             try {
                 const result = await requestRouterSessionRefresh();
-                if (result?.success) { routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000; scheduleRouterSessionRefresh(); }
-                else { routerSessionExpiryAt = 0; console.warn('Sesi router perlu login ulang:', result?.error || 'refresh gagal'); }
-            } catch (error) { routerSessionExpiryAt = 0; console.warn('Gagal memperbarui sesi router:', error); }
-            finally { routerSessionRefreshBusy = false; }
+                if (result?.success) {
+                    routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000;
+                    routerSessionFailureNotified = false;
+                    closeRouterSessionModal();
+                    scheduleRouterSessionRefresh();
+                } else {
+                    routerSessionExpiryAt = 0;
+                    const detail = result?.error || 'Autentikasi ulang ditolak oleh router.';
+                    console.warn('Sesi router perlu login ulang:', detail);
+                    notifyRouterSessionExpired(detail);
+                }
+            } catch (error) {
+                routerSessionExpiryAt = 0;
+                const detail = 'Gagal menghubungi router saat memperbarui sesi: ' + (error?.message || error);
+                console.warn(detail);
+                notifyRouterSessionExpired(detail);
+            } finally { routerSessionRefreshBusy = false; }
         }
         document.addEventListener('visibilitychange', () => {
             if (routerAppIsActive()) { if (routerSessionExpiryAt && routerSessionExpiryAt <= Date.now()) refreshRouterSessionWhileActive(); else scheduleRouterSessionRefresh(); }
@@ -1250,6 +1320,8 @@ HTML_CONTENT = """
                 const result = await window.pywebview.api.login_router(password);
                 if (passwordInput) passwordInput.value = '';
                 if (result?.success) {
+                    routerSessionFailureNotified = false;
+                    closeRouterSessionModal();
                     startRouterSessionKeeper(result.timeout || 300);
                     const remember = !!document.getElementById('router-remember-password')?.checked;
                     const autoLogin = !!document.getElementById('router-auto-login')?.checked;
@@ -1365,7 +1437,7 @@ HTML_CONTENT = """
                     const options = await window.pywebview.api.get_router_credential_options();
                     if (options?.auto_login) {
                         const result = await window.pywebview.api.auto_login_router();
-                        if (result?.success) { startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
+                        if (result?.success) { routerSessionFailureNotified = false; closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
                         else if (result?.error) setRouterStatus('router-login-status', result.error, 'error');
                     }
                 } catch (error) { console.error('Auto Login router gagal:', error); }
@@ -2628,6 +2700,7 @@ HTML_CONTENT = """
             historyModal: () => toggleHistoryModal(),
             disconnectModal: () => closeDisconnectModal(),
             reconnectModal: () => closeReconnectModal(),
+            routerSessionModal: () => closeRouterSessionModal(),
             updateModal: () => closeUpdateModal()   // menolak sendiri bila unduhan sedang berjalan
         };
 
