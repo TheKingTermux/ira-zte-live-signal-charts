@@ -43,7 +43,7 @@ def main() -> None:
     source = load_source_icon()
 
     if args.platform in ("windows", "all"):
-        output = ROOT / "build-assets" / "icons" / "IRA_ZTE_Live_Signal_Charts.ico"
+        output = ROOT / "build-assets" / "icons" / "IRA ZTE Live Signal Charts.ico"
         output.parent.mkdir(parents=True, exist_ok=True)
         resize_icon(source, 256).save(
             output,
