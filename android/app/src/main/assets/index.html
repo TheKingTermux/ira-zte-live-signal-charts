@@ -3180,7 +3180,7 @@
         }
         function scheduleRouterSessionRefresh() {
             stopRouterSessionKeeper();
-            if (!routerAppIsActive() || !routerSessionExpiryAt || routerSessionRefreshBusy) return;
+            if (!routerAppIsActive() || !routerSessionExpiryAt) return;
             const generation = routerSessionScheduleGeneration;
             const delay = Math.max(1000, routerSessionExpiryAt - Date.now() - 30000);
             routerSessionKeeperTimer = setTimeout(() => {
