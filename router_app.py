@@ -20,6 +20,7 @@ import copy
 import http.client
 import ipaddress
 import json
+import hashlib
 import re
 import select
 import ssl
@@ -345,8 +346,8 @@ HTML_CONTENT = """
             <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
                 
                 <div class="sub-card bg-slate-950/60 p-2 rounded-lg border border-slate-800/60">
-                    <div class="text-[9px] uppercase font-semibold text-slate-400">Tower Status</div>
-                    <div id="tower-status-val" class="text-[11px] font-bold text-emerald-400 mt-0.5 truncate">Tersambung</div>
+                    <div class="text-[9px] uppercase font-semibold text-slate-400">Router WAN Status</div>
+                    <div id="tower-status-val" class="text-[11px] font-bold text-slate-400 mt-0.5 truncate" title="Diambil langsung dari current_wan_status">Menunggu data router…</div>
                 </div>
 
                 <div class="sub-card bg-slate-950/60 p-2 rounded-lg border border-slate-800/60">
@@ -387,6 +388,47 @@ HTML_CONTENT = """
 
             </div>
         </div>
+
+        <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
+                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
+            </summary>
+            <div class="px-3 pb-3">
+                <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
+                <div id="router-additional-login" class="hidden mb-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-2 text-[10px] text-amber-200">
+                    Data publik tetap berjalan. Untuk membuka nilai WAN, Wi-Fi, perangkat, dan pemakaian data yang terlindungi, <button onclick="toggleSettingsModal()" class="underline font-semibold text-amber-100">login ke router melalui Pengaturan</button>.
+                </div>
+                <div class="overflow-x-auto">
+                <div class="min-w-[600px] grid grid-cols-3 gap-2 items-start">
+                    <section id="extra-group-ip" class="min-w-0 space-y-2">
+                        <div class="h-10 rounded-lg border-t-2 border-cyan-500 bg-cyan-950/30 px-1 py-2 text-center text-[10px] font-bold text-cyan-200 flex items-center justify-center">IP &amp; Kecepatan</div>
+                        <div class="space-y-2">
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">IP WAN</div><div id="extra-wan-ip" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-ip-detail" class="text-[9px] text-slate-500 mt-1">Alamat koneksi ke jaringan operator</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">DNS</div><div id="extra-wan-dns" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-dns-detail" class="text-[9px] text-slate-500 mt-1">DNS utama dan cadangan</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="text-sm font-bold text-cyan-300 mt-1">—</div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload (Mbps)</div></div>
+                        </div>
+                    </section>
+                    <section id="extra-group-wifi" class="min-w-0 space-y-2">
+                        <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
+                        <div class="space-y-2">
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div></div>
+                        </div>
+                    </section>
+                    <section id="extra-group-usage" class="min-w-0 space-y-2">
+                        <div class="h-10 rounded-lg border-t-2 border-amber-500 bg-amber-950/30 px-1 py-2 text-center text-[10px] font-bold text-amber-200 flex items-center justify-center">Pemakaian Data</div>
+                        <div class="space-y-2">
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-indigo-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Total Data Terpakai</div><div id="extra-total-usage" class="text-sm font-bold text-indigo-300 mt-1">—</div><div id="extra-total-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-sky-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Pemakaian Hari Ini</div><div id="extra-day-usage" class="text-sm font-bold text-sky-300 mt-1">—</div><div id="extra-day-detail" class="text-[9px] text-slate-500 mt-1">↓ — · ↑ —</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-amber-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Pemakaian Bulan Ini</div><div id="extra-month-usage" class="text-sm font-bold text-amber-300 mt-1">—</div><div id="extra-month-detail" class="text-[9px] text-slate-500 mt-1">↓ — · ↑ —</div></div>
+                        </div>
+                    </section>
+                </div>
+                </div>
+            </div>
+        </details>
 
         <!-- Signal Rating Criteria Accordion (Dropdown Initially Hidden) -->
         <div class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
@@ -515,6 +557,21 @@ HTML_CONTENT = """
                             <button onclick="animateButton(this); resetRouterIpDefault()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs font-semibold transition-all active:scale-95">Default (192.168.0.1)</button>
                         </div>
                         <p id="router-ip-status" class="text-[10px] text-slate-500"></p>
+                    </div>
+
+                    <div id="router-auth-setting" class="rounded-xl border border-amber-900/70 bg-amber-950/15 p-3 space-y-2">
+                        <div>
+                            <div class="text-[11px] font-semibold text-amber-300">Login Router (untuk endpoint lanjutan)</div>
+                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password digunakan aplikasi secara lokal untuk autentikasi langsung ke router Anda. Pengembang tidak menerima, mengumpulkan, atau mengirim password ke server pengembang; password tidak disimpan oleh aplikasi dan kolom akan dikosongkan setelah proses login.</p>
+                        </div>
+                        <div class="text-[10px] text-slate-400">Username: <code class="text-cyan-300">admin</code> (otomatis, sesuai request login router)</div>
+                        <div>
+                            <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <div class="flex gap-2 items-center">
+                            <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
+                            <span id="router-login-status" class="text-[10px] text-slate-400"></span>
+                        </div>
                     </div>
 
                     <div id="startup-setting" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-3">
@@ -1085,6 +1142,35 @@ HTML_CONTENT = """
             } catch (error) {
                 setRouterStatus(statusId, 'Gagal menyimpan: ' + (error && error.message ? error.message : error), 'error');
                 return false;
+            }
+        }
+
+        async function loginRouterFromUi() {
+            const passwordInput = document.getElementById('router-login-password');
+            const password = passwordInput?.value || '';
+            const status = document.getElementById('router-login-status');
+            if (!password) {
+                if (status) { status.textContent = 'Isi password router.'; status.className = 'text-[10px] text-amber-400'; }
+                return;
+            }
+            const button = document.getElementById('router-login-button');
+            if (button) { button.disabled = true; button.textContent = 'Sedang login…'; }
+            if (status) { status.textContent = 'Meminta session router…'; status.className = 'text-[10px] text-slate-400'; }
+            try {
+                if (!window.pywebview?.api?.login_router) throw new Error('Bridge aplikasi belum siap. Coba lagi beberapa detik.');
+                const result = await window.pywebview.api.login_router(password);
+                if (passwordInput) passwordInput.value = '';
+                if (result?.success) {
+                    if (status) { status.textContent = `Login berhasil; session router aktif ${result.timeout || 300} detik. Data terlindungi sedang dimuat; password tidak disimpan aplikasi.`; status.className = 'text-[10px] text-emerald-400'; }
+                    if (typeof fetchTelemetry === 'function') await fetchTelemetry();
+                } else if (status) {
+                    status.textContent = (result?.error || 'Login gagal.') + (result?.lock_left ? ` (lock ${result.lock_left}s)` : '');
+                    status.className = 'text-[10px] text-red-400';
+                }
+            } catch (error) {
+                if (status) { status.textContent = `Gagal login: ${error?.message || error}`; status.className = 'text-[10px] text-red-400'; }
+            } finally {
+                if (button) { button.disabled = false; button.textContent = 'Login & Muat Data'; }
             }
         }
 
@@ -2889,6 +2975,196 @@ HTML_CONTENT = """
             if (freqEl) freqEl.innerText = info.freq;
         }
 
+        const routerFieldManifest = [{"label": "Response sample ID 23", "keys": ["current_wan_status", "opms_wan_mode", "opms_wan_auto_mode", "current_wan_interface", "ipv6_link_local_addr", "mwan_wanlan1_link_state", "mwan_wanlan1_link_mode", "mwan_wanlan1_status", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_ipv6_wan_ipaddr", "mwan_wanlan1_ipv6_wan_gateway", "mwan_wanlan1_ipv6_prefer_dns_auto", "mwan_wanlan1_ipv6_standby_dns_auto", "mwan_wanlan1_linkup_speed", "mwan_wanlan1_linkdown_speed", "mwan_wanlan1_cable_wan_connected_time", "tar_keylog_result", "tar_keylog_name", "tcpdump_running", "modem_log_running", "get_keylog_type_result"]}, {"label": "Response sample ID 24", "keys": ["cid", "enable", "type", "value", "ratio", "overflow"]}, {"label": "Response sample ID 25", "keys": ["cid", "real_time", "real_tx_bytes", "real_rx_bytes", "real_tx_packets", "real_rx_packets", "real_tx_drop_packets", "real_rx_drop_packets", "real_tx_error_packets", "real_rx_error_packets", "real_tx_speed", "real_rx_speed", "real_max_tx_speed", "real_max_rx_speed", "month_time", "month_tx_bytes", "month_rx_bytes", "month_tx_packets", "month_rx_packets", "month_tx_drop_packets", "month_rx_drop_packets", "month_tx_error_packets", "month_rx_error_packets", "total_time", "total_tx_bytes", "total_rx_bytes", "total_tx_packets", "total_rx_packets", "total_tx_drop_packets", "total_rx_drop_packets", "total_tx_error_packets", "total_rx_error_packets", "day_time", "day_tx_bytes", "day_rx_bytes", "day_tx_packets", "day_rx_packets", "day_tx_drop_packets", "day_rx_drop_packets", "day_tx_error_packets", "day_rx_error_packets"]}, {"label": "Response sample ID 26", "keys": ["pin_status", "pinnumber", "puknumber", "pin_puk_at_wait", "pin_manage_result", "pin_manage_at_wait", "pin_save_flag", "devui_get_sim_info", "sim_states", "sim_iccid", "sim_gid1", "sim_gid1_string", "sim_imsi", "msisdn", "mdm_mcc", "mdm_mnc", "spn_name_data", "spn_b1_flag", "spn_b2_flag", "Language", "modem_main_state", "wlan_mac_address", "Operator", "switch_card_status", "current_sim_slot", "seecom_card_carrier_type", "seecom_card_flag"]}, {"label": "Response sample ID 27", "keys": ["net_select", "net_select_mode", "network_type", "domain_stat", "signalbar", "simcard_roam", "wan_active_band", "rmcc", "rmnc", "network_provider", "network_provider_fullname", "nr5g_cell_id", "nr5g_pci", "nr5g_action_channel", "lac_code", "nr5g_action_band", "nr5g_bandwidth", "ltecasig", "lteca", "nrca", "lteca_state", "lte_neighbor_cell", "nr_neighbor_cell", "lock_lte_cell", "lock_nr_cell", "lte_band_lock", "gw_band_lock", "lte_band", "nr5g_nsa_band_lock", "nr5g_sa_band_lock", "nr5g_nrdc_band_lock", "nitz_sync_flag", "nitz_timezone", "nr5g_rsrp", "nr5g_rsrq", "nr5g_snr", "nr5g_rssi", "lte_rsrp", "lte_rsrq", "lte_rssi", "lte_snr", "rscp", "rssi", "ecio", "nitz_long_name", "nitz_short_name"]}, {"label": "Response sample ID 30", "keys": ["access_total_num", "lan_num", "wireless_num", "offline_num", "guest_num_24g", "guest_num_5g", "guest_num_6g", "total_num_5g", "total_num_24g"]}, {"label": "Response sample ID 31", "keys": ["switch", "starttime", "endtime", "is_nightmode"]}, {"label": "Response sample ID 32", "keys": ["new_version_state", "current_upgrade_state", "dm_pkg_total_size", "dm_download_pkg_size", "DM_REMIND_TIMES", "dm_new_version", "dm_description", "dm_update_successful_time", "dm_print_mode", "dm_last_remind_time"]}, {"label": "Response sample ID 33", "keys": ["dfs_status", "load_status", "mesh_deployed", "mesh_deploying_status", "mesh_set_status", "wifi_onoff", "lbd_enable", "mlo_enable", "main2g_ssid", "main2g_authmode", "main5g_ssid", "main5g_authmode", "wifi_start_mode", "radio2", "radio5", "radio2_disabled", "radio5_disabled"]}, {"label": "Response sample ID 34", "keys": ["privacy_read_flag"]}, {"label": "Response sample ID 35", "keys": ["cid", "connect_mode", "enable", "roam_enable", "roll_connect_status", "connect_status", "connect_fail_count", "ipv4_dev_name", "ipv4_address", "ipv4_gateway", "ipv4_netmask", "ipv4_dns_prefer", "ipv4_dns_standby", "ipv6_dev_name", "ipv6_address", "ipv6_gateway", "ipv6_dns_prefer", "ipv6_dns_standby"]}, {"label": "Response sample ID 36", "keys": ["values"]}, {"label": "Response sample ID 66", "keys": ["opms_wan_mode", "error_code", "pppoe_wan_mode_info", "static_wan_mode_info", "pppoe_move_info", "bridge_wan_mode_info"]}, {"label": "Response sample ID 67", "keys": ["current_wan_status", "opms_wan_mode", "opms_wan_auto_mode", "current_wan_interface", "ipv6_link_local_addr", "mwan_wanlan1_link_state", "mwan_wanlan1_link_mode", "mwan_wanlan1_status", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_ipv6_wan_ipaddr", "mwan_wanlan1_ipv6_wan_gateway", "mwan_wanlan1_ipv6_prefer_dns_auto", "mwan_wanlan1_ipv6_standby_dns_auto", "mwan_wanlan1_linkup_speed", "mwan_wanlan1_linkdown_speed", "mwan_wanlan1_cable_wan_connected_time", "tar_keylog_result", "tar_keylog_name", "tcpdump_running", "modem_log_running", "get_keylog_type_result"]}, {"label": "Response sample ID 69", "keys": ["net_select", "net_select_mode", "network_type", "domain_stat", "signalbar", "simcard_roam", "wan_active_band", "rmcc", "rmnc", "network_provider", "network_provider_fullname", "nr5g_cell_id", "nr5g_pci", "nr5g_action_channel", "lac_code", "nr5g_action_band", "nr5g_bandwidth", "ltecasig", "lteca", "nrca", "lteca_state", "lte_neighbor_cell", "nr_neighbor_cell", "lock_lte_cell", "lock_nr_cell", "lte_band_lock", "gw_band_lock", "lte_band", "nr5g_nsa_band_lock", "nr5g_sa_band_lock", "nr5g_nrdc_band_lock", "nitz_sync_flag", "nitz_timezone", "nr5g_rsrp", "nr5g_rsrq", "nr5g_snr", "nr5g_rssi", "lte_rsrp", "lte_rsrq", "lte_rssi", "lte_snr", "rscp", "rssi", "ecio", "nitz_long_name", "nitz_short_name"]}, {"label": "WAN mode response (sample ID 633)", "keys": ["opms_wan_mode", "error_code", "pppoe_wan_mode_info.username", "pppoe_wan_mode_info.password", "pppoe_wan_mode_info.pppoe_vlan_switch", "pppoe_wan_mode_info.pppoe_vlan_id", "pppoe_wan_mode_info.pppoe_vlan_mode", "pppoe_wan_mode_info.pppoe_multi_vlan_switch", "pppoe_wan_mode_info.pppoe_multi_tr069_vlan_id", "pppoe_wan_mode_info.pppoe_multi_internet_vlan_id", "pppoe_wan_mode_info.pppoe_multi_vlan_type", "pppoe_wan_mode_info.keepalive", "static_wan_mode_info.ipaddr", "static_wan_mode_info.netmask", "static_wan_mode_info.gateway", "static_wan_mode_info.predns", "static_wan_mode_info.stbdns", "pppoe_move_info.pppoe_move_status", "pppoe_move_info.pppoe_move_username", "pppoe_move_info.pppoe_move_password", "bridge_wan_mode_info.wan_ippass_device_type", "bridge_wan_mode_info.wan_ippass_device_mac"]}, {"label": "WAN status response (sample ID 634)", "keys": ["current_wan_status", "opms_wan_mode", "opms_wan_auto_mode", "current_wan_interface", "ipv6_link_local_addr", "mwan_wanlan1_link_state", "mwan_wanlan1_link_mode", "mwan_wanlan1_status", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_ipv6_wan_ipaddr", "mwan_wanlan1_ipv6_wan_gateway", "mwan_wanlan1_ipv6_prefer_dns_auto", "mwan_wanlan1_ipv6_standby_dns_auto", "mwan_wanlan1_linkup_speed", "mwan_wanlan1_linkdown_speed", "mwan_wanlan1_cable_wan_connected_time", "tar_keylog_result", "tar_keylog_name", "tcpdump_running", "modem_log_running", "get_keylog_type_result"]}];
+        const sensitiveRouterFields = new Set(['sim_iccid', 'sim_imsi', 'msisdn', 'wlan_mac_address', 'pppoe_wan_mode_info.password', 'pppoe_move_info.pppoe_move_password']);
+        let latestRouterData = {};
+        function redactRouterDebugValue(value) {
+            if (Array.isArray(value)) return value.map(redactRouterDebugValue);
+            if (!value || typeof value !== 'object') return value;
+            const result = {};
+            for (const [key, child] of Object.entries(value)) {
+                const privateKey = sensitiveRouterFields.has(key) || /(^|\\.)(password|sim_iccid|sim_imsi|msisdn|wlan_mac_address)$/i.test(key);
+                result[key] = privateKey ? '[REDACTED]' : redactRouterDebugValue(child);
+            }
+            return result;
+        }
+        function buildRouterManifestDebugSnapshot() {
+            const groups = [];
+            let availableCount = 0;
+            let missingCount = 0;
+            for (const group of routerFieldManifest) {
+                const fields = [];
+                for (const name of group.keys) {
+                    const available = hasNestedKey(latestRouterData, name);
+                    const rawValue = available ? getNestedValue(latestRouterData, name) : null;
+                    const isSensitive = sensitiveRouterFields.has(name) || /(^|\\.)(password|sim_iccid|sim_imsi|msisdn|wlan_mac_address)$/i.test(name);
+                    const redacted = Boolean(available && isSensitive);
+                    const empty = available && (rawValue === '' || rawValue === null);
+                    fields.push({
+                        name,
+                        available,
+                        status: !available ? 'not_in_current_response' : (empty ? 'present_but_empty' : 'present'),
+                        value: !available ? null : (redacted ? '[REDACTED]' : rawValue),
+                        redacted
+                    });
+                    if (available) availableCount++; else missingCount++;
+                }
+                groups.push({ label: group.label, fields });
+            }
+            return {
+                source_requests: ['zwrt_router.api / router_get_status_no_auth', 'zwrt_zte_mdm.api / get_sim_info_before', 'zte_nwinfo_api / nwinfo_get_netinfo', 'zwrt_wlan / report'],
+                explanation: 'Fields absent from all current responses are listed with value=null and status=not_in_current_response; this does not prove router firmware lacks the endpoint.',
+                summary: { available_fields: availableCount, not_in_current_response: missingCount },
+                groups,
+                endpoint_responses: redactRouterDebugValue(latestRouterData._ubus_responses || {})
+            };
+        }
+        function getNestedValue(obj, path) {
+            return path.split('.').reduce((value, key) => value && typeof value === 'object' ? value[key] : undefined, obj);
+        }
+        function hasNestedKey(obj, path) {
+            const parts = path.split('.');
+            let current = obj;
+            for (const key of parts) {
+                if (!current || typeof current !== 'object' || !Object.prototype.hasOwnProperty.call(current, key)) return false;
+                current = current[key];
+            }
+            return true;
+        }
+        const routerFieldsAlreadyShown = new Set([
+            'signalbar', 'nr5g_pci', 'nr5g_action_channel', 'nr5g_cell_id', 'network_type',
+            'wan_active_band', 'nr5g_rsrp', 'nr5g_rsrq', 'nr5g_snr', 'nr5g_rssi',
+            'lte_rsrp', 'lte_rsrq', 'lte_rssi', 'lte_snr', 'rssi', 'rscp', 'ecio'
+        ]);
+        const routerAdditionalLabels = {
+            current_wan_status: 'Status WAN', current_wan_interface: 'Interface WAN',
+            mwan_wanlan1_wan_ipaddr: 'IP WAN', ipv4_address: 'IP WAN IPv4',
+            ipv4_gateway: 'Gateway WAN', ipv4_netmask: 'Subnet WAN',
+            main2g_ssid: 'Nama Wi-Fi 2.4 GHz', main5g_ssid: 'Nama Wi-Fi 5 GHz',
+            access_total_num: 'Total perangkat terhubung', wireless_num: 'Perangkat Wi-Fi terhubung',
+            day_rx_bytes: 'Pemakaian harian — download (byte)', day_tx_bytes: 'Pemakaian harian — upload (byte)',
+            month_rx_bytes: 'Pemakaian bulanan — download (byte)', month_tx_bytes: 'Pemakaian bulanan — upload (byte)',
+            total_rx_bytes: 'Total download (byte)', total_tx_bytes: 'Total upload (byte)',
+            real_rx_speed: 'Kecepatan download saat ini (B/s)', real_tx_speed: 'Kecepatan upload saat ini (B/s)',
+            guest_num_24g: 'Tamu Wi-Fi 2.4 GHz', guest_num_5g: 'Tamu Wi-Fi 5 GHz'
+        };
+        const routerAdditionalAuthGroups = new Set([
+            'Response sample ID 24', 'Response sample ID 25', 'Response sample ID 30',
+            'Response sample ID 33', 'Response sample ID 35', 'Response sample ID 66',
+            'Response sample ID 67'
+        ]);
+        function classifyRouterAdditionalField(key, manifestLabel) {
+            if (/wan|ipv4|ipv6|gateway|netmask|dns|pppoe/i.test(key)) return 'WAN & Internet';
+            if (/wifi|wlan|ssid|radio|wireless|guest|total_num|access_total|lan_num/i.test(key)) return 'Wi-Fi & pengguna';
+            if (/day_|week_|month_|total_(rx|tx)|real_(rx|tx)|usage|limit|traffic/i.test(key)) return 'Pemakaian data';
+            if (/sim|imsi|iccid|msisdn|pin|puk|carrier|operator/i.test(key)) return 'SIM';
+            if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
+            return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
+        }
+        function renderRouterAdditionalData(data) {
+            const loginNotice = document.getElementById('router-additional-login');
+            const authenticated = data?._authenticated === true;
+            let loginNeeded = false;
+            const pick = (keys) => {
+                for (const key of keys) {
+                    if (!hasNestedKey(data || {}, key)) continue;
+                    const value = getNestedValue(data || {}, key);
+                    if (value !== null && value !== undefined && String(value).trim() !== '') return { value, key };
+                }
+                return null;
+            };
+            const setCard = (id, found, detailText, protectedData = true) => {
+                const valueEl = document.getElementById(id);
+                const detailEl = document.getElementById(id + '-detail');
+                if (!valueEl) return;
+                if (found) {
+                    valueEl.textContent = String(found.value);
+                    if (detailEl && detailText) detailEl.textContent = detailText;
+                    return;
+                }
+                valueEl.textContent = protectedData && !authenticated ? 'Login untuk melihat' : 'Belum tersedia';
+                if (detailEl) detailEl.textContent = protectedData && !authenticated
+                    ? 'Login router diperlukan untuk meminta data ini'
+                    : 'Router/firmware belum mengirimkan data ini';
+                if (protectedData && !authenticated) loginNeeded = true;
+            };
+            setCard('extra-wan-ip', pick(['mwan_wanlan1_wan_ipaddr', 'ipv4_address']), 'Alamat IP dari jaringan operator');
+            const gateway = pick(['mwan_wanlan1_wan_gateway']);
+            const wanIpDetail = document.getElementById('extra-wan-ip-detail');
+            if (gateway) {
+                if (wanIpDetail) wanIpDetail.textContent = `Gateway: ${gateway.value}`;
+            } else {
+                if (wanIpDetail) wanIpDetail.textContent = authenticated ? 'Gateway belum tersedia' : 'Login router diperlukan untuk melihat gateway';
+                if (!authenticated) loginNeeded = true;
+            }
+            const preferredDns = pick(['mwan_wanlan1_prefer_dns_auto']);
+            const standbyDns = pick(['mwan_wanlan1_standby_dns_auto']);
+            const selectedDns = preferredDns || standbyDns;
+            setCard('extra-wan-dns', selectedDns,
+                preferredDns
+                    ? `DNS cadangan: ${standbyDns ? standbyDns.value : 'Belum tersedia'}`
+                    : standbyDns
+                        ? 'DNS utama kosong; menggunakan DNS cadangan'
+                        : 'DNS utama dan cadangan router',
+                true);
+            setCard('extra-wifi-24', pick(['main2g_ssid']), 'Jaringan Wi-Fi 2.4 GHz');
+            setCard('extra-wifi-5', pick(['main5g_ssid']), 'Jaringan Wi-Fi 5 GHz');
+            const wifiCount = pick(['wireless_num']);
+            const allCount = pick(['access_total_num']);
+            setCard('extra-wifi-users', wifiCount || allCount,
+                wifiCount ? 'Perangkat yang tersambung melalui Wi-Fi' : 'Jumlah seluruh perangkat (Wi-Fi + LAN)');
+
+            const formatBytes = (raw) => {
+                const n = Number(raw);
+                if (!Number.isFinite(n)) return String(raw);
+                if (n < 1024) return `${Math.round(n)} B`;
+                const units = ['KB', 'MB', 'GB', 'TB'];
+                let amount = n, unit = -1;
+                while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
+                return `${amount.toFixed(2)} ${units[unit]}`;
+            };
+            const renderPeriod = (period, rxKey, txKey) => {
+                const rx = pick([rxKey]), tx = pick([txKey]);
+                const total = rx || tx ? Number(rx?.value || 0) + Number(tx?.value || 0) : null;
+                const valueEl = document.getElementById(`extra-${period}-usage`);
+                const detailEl = document.getElementById(`extra-${period}-detail`);
+                if (rx || tx) {
+                    if (valueEl) valueEl.textContent = formatBytes(total);
+                    if (detailEl) detailEl.textContent = `↓ ${rx ? formatBytes(rx.value) : '—'} download  ·  ↑ ${tx ? formatBytes(tx.value) : '—'} upload`;
+                } else {
+                    if (valueEl) valueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                    if (detailEl) detailEl.textContent = authenticated
+                        ? 'Data periode ini tidak dikirim router/firmware'
+                        : 'Login router diperlukan untuk meminta statistik';
+                    if (!authenticated) loginNeeded = true;
+                }
+            };
+            const realRxSpeed = pick(['real_rx_speed']);
+            const realTxSpeed = pick(['real_tx_speed']);
+            const speedValueEl = document.getElementById('extra-realtime-speed');
+            const speedDetailEl = document.getElementById('extra-realtime-speed-detail');
+            const toMbps = (bytesPerSecond) => {
+                const value = Number(bytesPerSecond);
+                return Number.isFinite(value) ? (value * 8 / 1000000).toFixed(2) : String(bytesPerSecond);
+            };
+            if (realRxSpeed || realTxSpeed) {
+                if (speedValueEl) speedValueEl.textContent = `${realRxSpeed ? toMbps(realRxSpeed.value) : '—'} / ${realTxSpeed ? toMbps(realTxSpeed.value) : '—'} Mbps`;
+                if (speedDetailEl) speedDetailEl.textContent = `↓ Download  ·  ↑ Upload${!realRxSpeed || !realTxSpeed ? ' (sebagian nilai belum tersedia)' : ''}`;
+            } else {
+                if (speedValueEl) speedValueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                if (speedDetailEl) speedDetailEl.textContent = authenticated ? 'Router belum mengirim kecepatan realtime' : 'Login router diperlukan untuk meminta data';
+                if (!authenticated) loginNeeded = true;
+            }
+            renderPeriod('total', 'total_rx_bytes', 'total_tx_bytes');
+            renderPeriod('day', 'day_rx_bytes', 'day_tx_bytes');
+            renderPeriod('month', 'month_rx_bytes', 'month_tx_bytes');
+            if (loginNotice) loginNotice.classList.toggle('hidden', !loginNeeded);
+        }
+        function renderRouterFieldInventory(data) {
+            latestRouterData = (data && typeof data === 'object') ? data : {};
+            renderRouterAdditionalData(latestRouterData);
+        }
+
         function updateUI(data) {
             const now = new Date();
             const hours = String(now.getHours()).padStart(2, '0');
@@ -3001,6 +3277,25 @@ HTML_CONTENT = """
                 }
             }
 
+            // This card reports the router's own WAN status, not a ping-derived status.
+            const routerWanRaw = String(data.current_wan_status || '').trim();
+            const routerWanCode = routerWanRaw.toLowerCase();
+            towerStatusEl.title = routerWanRaw ? `current_wan_status: ${routerWanRaw}` : 'Menunggu current_wan_status dari router';
+            if (!routerWanRaw) {
+                towerStatusEl.innerText = 'Belum tersedia dari router';
+                towerStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
+            } else if (routerWanCode.includes('connected') && !routerWanCode.includes('disconnected')) {
+                towerStatusEl.innerText = routerWanCode === 'ipv4_connected' ? 'Tersambung (IPv4)' :
+                    (routerWanCode === 'ipv6_connected' ? 'Tersambung (IPv6)' : 'Tersambung');
+                towerStatusEl.className = 'text-[11px] font-bold text-emerald-400 mt-0.5 truncate';
+            } else if (/disconnect|offline|no_connection|not_connected|wan_down/.test(routerWanCode)) {
+                towerStatusEl.innerText = 'Terputus';
+                towerStatusEl.className = 'text-[11px] font-bold text-orange-500 mt-0.5 truncate';
+            } else {
+                towerStatusEl.innerText = routerWanRaw;
+                towerStatusEl.className = 'text-[11px] font-bold text-amber-300 mt-0.5 truncate';
+            }
+
             let rsrp, rssi, rsrq, sinr;
             if (!isConnected) {
                 rsrp = -120;
@@ -3055,6 +3350,7 @@ HTML_CONTENT = """
             document.getElementById('info-nettype').innerText = data.network_type || '-';
             document.getElementById('info-signalbar').innerText = (data.signalbar || '0') + ' / 3';
             document.getElementById('info-band').innerText = data.wan_active_band || '-';
+            renderRouterFieldInventory(data);
 
             let connEl = document.getElementById('status-conn');
             refreshIssueElapsed();
@@ -3106,6 +3402,7 @@ HTML_CONTENT = """
                     tower: document.getElementById('tower-status-val')?.innerText || 'unknown',
                     internet: document.getElementById('internet-status-val')?.innerText || 'unknown'
                 },
+                router_field_manifest: buildRouterManifestDebugSnapshot(),
                 telemetry: {
                     signalbar: document.getElementById('info-signalbar')?.innerText || 'unknown',
                     network_type: document.getElementById('info-nettype')?.innerText || 'unknown',
@@ -3125,7 +3422,7 @@ HTML_CONTENT = """
                     ping_interval_ms: safeStorage.getItem('router_ping_freq') || 'auto',
                     theme: safeStorage.getItem('router_theme') || 'default'
                 },
-                note: 'Diagnostic export excludes passwords, cookies, tokens, and router credentials.'
+                note: 'Router field manifest includes every known field and its availability from the WAN, SIM, signal, and WLAN requests; sensitive identifiers/credentials are redacted. Values absent from all current responses are exported as null.'
             };
             const json = JSON.stringify(report, null, 2);
             try {
@@ -4129,6 +4426,10 @@ class Api:
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
+        # Router login state is memory-only: never persisted to config or diagnostic files.
+        self._router_session_token = None
+        self._router_session_expiry = 0.0
+        self._router_session_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
 
@@ -4317,6 +4618,15 @@ class Api:
                 ui = {str(k): str(v) for k, v in ui.items()} if isinstance(ui, dict) else {}
                 self._config = {"router_ip": ip or DEFAULT_ROUTER_IP, "router_ip_confirmed": bool(data.get("router_ip_confirmed", False)),
                                 "ui_settings": ui}
+                # Remove a password ciphertext left by an older optional auto-login version.
+                if data.pop("router_password_protected", None):
+                    try:
+                        config_path = Path(self._config_file)
+                        temp_path = config_path.with_suffix(".tmp")
+                        temp_path.write_text(json.dumps(self._config, indent=2), encoding="utf-8")
+                        os.replace(temp_path, config_path)
+                    except OSError:
+                        pass
             return dict(self._config)
 
     def _save_config(self, **changes):
@@ -4405,36 +4715,156 @@ class Api:
         return {"success": False, "ip": target, "reachable": True,
                 "error": f"{target} dapat dihubungi, tetapi balasannya bukan dari router ZTE yang didukung."}
 
-    def _router_request(self, ip, timeout=3):
-        """Panggil API zte_nwinfo_api di router. Mengembalikan dict data (kosong bila balasan tidak dikenali)."""
-        url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
-        headers = {
+    def _ubus_headers(self, ip, tag):
+        return {
             "Content-Type": "application/json",
             "Referer": f"http://{ip}/index.html",
             "Origin": f"http://{ip}",
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 YaBrowser/26.11.0.2030 Yowser/2.5 Safari/537.36",
-            "z-mode": "0",
-            "z-tag": "nwinfo_get_netinfo",
-            "X-Requested-With": "XMLHttpRequest",
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36",
+            "z-mode": "0", "z-tag": tag, "X-Requested-With": "XMLHttpRequest",
         }
-        payload = [{
-            "jsonrpc": "2.0", "method": "call",
-            "params": ["00000000000000000000000000000000", "zte_nwinfo_api", "nwinfo_get_netinfo", {}],
-            "id": 1,
-        }]
-        resp = requests.post(url, json=payload, headers=headers, timeout=timeout, verify=False)
-        data = {}
-        if resp.text.strip().startswith("[") or resp.text.strip().startswith("{"):
-            json_array = resp.json()
-            if isinstance(json_array, list) and len(json_array) > 0:
-                res = json_array[0].get("result")
-                if isinstance(res, list) and len(res) > 1 and isinstance(res[1], dict):
-                    data = res[1]
-        if not data:
-            self._errors.add("router", "unrecognized_response", "Balasan router tidak dikenali (bukan data zte_nwinfo_api)",
-                             dedupe_key=("router", "unrecognized", ip), router_ip=ip, http_status=getattr(resp, "status_code", None),
-                             body_snippet=str(getattr(resp, "text", ""))[:300])
-        return data
+
+    @staticmethod
+    def _ubus_result_object(item):
+        result = item.get("result") if isinstance(item, dict) else None
+        if isinstance(result, list) and len(result) > 1 and isinstance(result[1], dict):
+            return result[1]
+        return None
+
+    @_record_failures("router_login", skip_params=("password",))
+    def login_router(self, password):
+        """Authenticate as admin; the password is used for this local router request only."""
+        username = "admin"
+        password = str(password or "")
+        if not password:
+            return {"success": False, "error": "Password wajib diisi."}
+        ip = self._router_ip()
+        url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
+        zero_session = "00000000000000000000000000000000"
+        try:
+            salt_payload = [{"jsonrpc": "2.0", "id": 1, "method": "call",
+                "params": [zero_session, "zwrt_web", "web_login_info", {}]}]
+            salt_resp = requests.post(url, json=salt_payload,
+                headers=self._ubus_headers(ip, "web_login_info"), timeout=8, verify=False)
+            salt_resp.raise_for_status()
+            salt_items = salt_resp.json()
+            salt_obj = self._ubus_result_object(salt_items[0] if isinstance(salt_items, list) and salt_items else salt_items)
+            salt = (salt_obj or {}).get("zte_web_sault")
+            if not salt:
+                return {"success": False, "error": "Router tidak mengembalikan salt login (zte_web_sault)."}
+            first_hash = hashlib.sha256(password.encode("utf-8")).hexdigest().upper()
+            password_hash = hashlib.sha256((first_hash + str(salt)).encode("utf-8")).hexdigest().upper()
+            login_payload = [{"jsonrpc": "2.0", "id": 2, "method": "call",
+                "params": [zero_session, "zwrt_web", "web_login", {"username": username, "password": password_hash}]}]
+            login_resp = requests.post(url, json=login_payload,
+                headers=self._ubus_headers(ip, "web_login"), timeout=8, verify=False)
+            login_resp.raise_for_status()
+            login_items = login_resp.json()
+            login_obj = self._ubus_result_object(login_items[0] if isinstance(login_items, list) and login_items else login_items)
+            if not login_obj or int(login_obj.get("result", -1)) != 0 or not login_obj.get("ubus_rpc_session"):
+                return {"success": False, "error": "Login ditolak router. Cek username/password atau status akun.",
+                        "lock_left": (salt_obj or {}).get("login_fail_lock_lefttime", 0)}
+            session_token = str(login_obj["ubus_rpc_session"])
+            timeout_s = max(60, int(login_obj.get("timeout", 300)))
+            with self._router_session_lock:
+                self._router_session_token = session_token
+                self._router_session_expiry = time.monotonic() + timeout_s
+            return {"success": True, "timeout": timeout_s}
+        except Exception as e:
+            self._errors.add("router", "login_router", f"{type(e).__name__}: {e}",
+                dedupe_key=("router", "login_router", type(e).__name__, str(e)[:100]), router_ip=ip)
+            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def _router_request(self, ip, timeout=3):
+        """Read public telemetry and, when logged in, the protected router/WAN/data endpoints."""
+        url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
+        zero_session = "00000000000000000000000000000000"
+        responses, merged, field_sources = {}, {}, {}
+        def absorb(reply_items, id_to_method):
+            if isinstance(reply_items, dict): reply_items = [reply_items]
+            if not isinstance(reply_items, list): return
+            for item in reply_items:
+                if not isinstance(item, dict): continue
+                call_id = item.get("id")
+                service, method = id_to_method.get(call_id, ("unknown", f"id_{call_id}"))
+                label = f"{service}.{method}"
+                obj = self._ubus_result_object(item)
+                if obj is not None:
+                    responses[label] = obj
+                    for key, value in obj.items():
+                        merged[key] = value
+                        field_sources[key] = label
+                elif "error" in item:
+                    error = item.get("error")
+                    responses[label] = {"_error": error}
+                    if isinstance(error, dict) and error.get("code") in (-32002, -32003):
+                        with self._router_session_lock:
+                            self._router_session_token = None
+                            self._router_session_expiry = 0.0
+                    self._errors.add("router", "ubus_method_error", f"{label}: {error}",
+                        dedupe_key=("router", "ubus_method_error", label, str(error)[:100]), router_ip=ip)
+
+        public_calls = {
+            1: ("zwrt_router.api", "router_get_status_no_auth"),
+            2: ("zwrt_zte_mdm.api", "get_sim_info_before"),
+            3: ("zte_nwinfo_api", "nwinfo_get_netinfo"),
+        }
+        try:
+            public_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                "params": [zero_session, service, method, {}]}
+                for call_id, (service, method) in public_calls.items()]
+            resp = requests.post(url, json=public_payload,
+                headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
+            resp.raise_for_status(); absorb(resp.json(), public_calls)
+        except Exception as e:
+            self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
+                dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
+
+        with self._router_session_lock:
+            token = self._router_session_token if time.monotonic() < self._router_session_expiry else None
+            if not token:
+                self._router_session_token = None
+                self._router_session_expiry = 0.0
+        if token:
+            authenticated_calls = {
+                101: ("zwrt_router.api", "router_get_wan_mode_para", {}),
+                102: ("zwrt_router.api", "router_get_status", {}),
+                103: ("zwrt_data", "get_wwandst_monthlimit", {"source_module": "web", "cid": 1}),
+                104: ("zwrt_data", "get_wwandst", {"source_module": "web", "cid": 1, "type": 4}),
+                105: ("zwrt_zte_mdm.api", "get_sim_info", {}),
+                106: ("zte_nwinfo_api", "nwinfo_get_netinfo", {}),
+                107: ("zwrt_wms", "zwrt_get_wms_nvitems", {}),
+                108: ("zwrt_wms", "zwrt_wms_get_wms_capacity", {}),
+                109: ("zwrt_router.api", "router_get_user_list_num", {}),
+                110: ("zwrt_led", "get_nightmode_state", {}),
+                111: ("zwrt_zte_dm", "get_update_info", {}),
+                112: ("zwrt_wlan", "report", {}),
+                113: ("zwrt_web", "web_privacy_read_flag_get", {}),
+                114: ("zwrt_data", "get_wwaniface", {"source_module": "web", "cid": 1, "connect_status": ""}),
+                115: ("uci", "get", {"config": "zte_nwinfo", "section": "ant_ext_inter_state"}),
+            }
+            try:
+                auth_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                    "params": [token, service, method, params]}
+                    for call_id, (service, method, params) in authenticated_calls.items()]
+                resp = requests.post(url, json=auth_payload,
+                    headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
+                resp.raise_for_status()
+                absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()})
+            except Exception as e:
+                self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
+                    dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
+                    router_ip=ip, timeout_s=max(timeout, 8))
+
+        if not any(key in responses for key in (
+            "zte_nwinfo_api.nwinfo_get_netinfo", "zwrt_router.api.router_get_status_no_auth",
+            "zwrt_zte_mdm.api.get_sim_info_before", "zwrt_wlan.report")):
+            self._errors.add("router", "unrecognized_response", "Tidak ada response ubus yang dikenali",
+                dedupe_key=("router", "unrecognized", ip), router_ip=ip)
+        merged["_ubus_responses"] = responses
+        merged["_field_sources"] = field_sources
+        merged["_authenticated"] = bool(token)
+        return merged
 
     def get_router_data(self):
         data = {}
