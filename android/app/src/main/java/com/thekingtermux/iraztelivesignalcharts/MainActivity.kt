@@ -1001,7 +1001,9 @@ class MainActivity : Activity() {
                         .put("error", "Login ditolak router. Cek username/password atau status akun.")
                         .put("lock_left", saltObject?.optInt("login_fail_lock_lefttime", 0) ?: 0)
                 }
-                val timeout = loginObject.optInt("timeout", 300).coerceAtLeast(60)
+                val reportedTimeout = loginObject.optLong("timeout", 300L)
+                // Session timeout is a duration in seconds, not a Unix timestamp.
+                val timeout = if (reportedTimeout in 60L..86400L) reportedTimeout.toInt() else 300
                 routerSessionToken = token
                 routerSessionExpiry = System.currentTimeMillis() + timeout * 1000L
                 routerRefreshPassword = password
@@ -1253,8 +1255,7 @@ class MainActivity : Activity() {
                     Triple(115, "uci", "get"),
                     Triple(116, "zwrt_router.api", "router_wireless_access_list"),
                     Triple(117, "zwrt_router.api", "router_get_modified_lan_hostname"),
-                    Triple(118, "zwrt_router.api", "router_offline_list"),
-                    Triple(119, "system", "info")
+                    Triple(118, "zwrt_router.api", "router_offline_list")
                 )
                 val params = mapOf(
                     103 to JSONObject().put("source_module", "web").put("cid", 1),
