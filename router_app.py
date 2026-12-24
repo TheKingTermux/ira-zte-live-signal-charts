@@ -5420,10 +5420,19 @@ class Api:
         normalized, error = self._normalize_router_ip(ip)
         if error:
             return {"success": False, "error": error}
+        previous_ip = self._router_ip()
         with self._config_write_lock:
             error = self._save_config(router_ip=normalized, router_ip_confirmed=True)
         if error:
             return {"success": False, "error": error}
+        if normalized != previous_ip:
+            with self._router_session_lock:
+                self._router_session_token = None
+                self._router_session_expiry = 0.0
+                self._router_refresh_password = None
+            with self._router_method_lock:
+                self._unsupported_router_methods.clear()
+            self._keylog_endpoint_disabled = False
         return {"success": True, "ip": normalized, "configured": True}
 
     @_record_failures("router_config")
@@ -5510,17 +5519,16 @@ class Api:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def refresh_router_session(self):
-        """Re-authenticate once at a time with the RAM-only password."""
-        if not self._router_refresh_lock.acquire(blocking=False):
-            return {"success": False, "error": "Pembaruan sesi router sedang berlangsung."}
-        try:
+        """Coalesce overlapping refresh requests into one successful renewal."""
+        with self._router_refresh_lock:
             with self._router_session_lock:
                 password = self._router_refresh_password
+                remaining = int(self._router_session_expiry - time.monotonic())
+                if self._router_session_token and remaining > 60:
+                    return {"success": True, "timeout": remaining}
             if not password:
                 return {"success": False, "error": "Password sesi sementara tidak tersedia. Login ulang diperlukan."}
             return self.login_router(password)
-        finally:
-            self._router_refresh_lock.release()
 
     def clear_router_refresh_password(self):
         with self._router_session_lock:
