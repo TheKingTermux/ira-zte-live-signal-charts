@@ -2802,7 +2802,7 @@
                 history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname:(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device',ip_address:v.ip_address||old.ip_address||'',interface_type:v.interface_type||old.interface_type||'',address_source:v.address_source||old.address_source||'',first_seen:old.first_seen||(validTime?access:now),last_seen:validTime?access:(old.last_seen||''),last_offline:v.offline_time||old.last_offline||'',status:v._status,last_observed:now,source:'ZTE Wi-Fi'};
             }
             persistedDeviceHistory=history;
-            persistedLanDevices=lan.slice(0,128);
+            if(lan.length)persistedLanDevices=lan.slice(0,128);
             try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
             saveMonitoringFile('device',{version:1,devices:history,lan_devices:persistedLanDevices});
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
