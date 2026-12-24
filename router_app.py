@@ -969,6 +969,33 @@ HTML_CONTENT = """
             });
         };
         window.addEventListener('pywebviewready', window.__iraFlushStartupEvents);
+
+        // Tailwind Play CDN builds its stylesheet at runtime. Verify the generated utility
+        // rules after DOM parsing instead of assuming that executing the bundle means CSS is ready.
+        window.addEventListener('load', function() {
+            setTimeout(function() {
+                try {
+                    const probe = document.querySelector('.flex');
+                    const flexReady = !!probe && window.getComputedStyle(probe).display === 'flex';
+                    const status = window.__iraFrontendRuntimeStatus || {};
+                    status.tailwindStylesReady = flexReady;
+                    window.__iraFrontendRuntimeStatus = status;
+                    if (!flexReady && window.__iraReportStartup) {
+                        window.__iraReportStartup('tailwind_runtime_missing',
+                            'Bundle Tailwind dieksekusi=' + !!status.tailwindBundleExecuted +
+                            '; utility .flex belum menghasilkan display:flex.');
+                    }
+                    if (!status.chartGlobalAvailable && window.__iraReportStartup) {
+                        window.__iraReportStartup('chart_global_missing',
+                            'Bundle Chart.js dieksekusi=' + !!status.chartBundleExecuted +
+                            '; window.Chart tidak tersedia.');
+                    }
+                } catch (error) {
+                    if (window.__iraReportStartup) window.__iraReportStartup('frontend_runtime_check_error', error?.stack || error?.message || error);
+                }
+            }, 1200);
+        });
+
         window.addEventListener('error', function(event) {
             window.__iraReportStartup('javascript_error',
                 (event && event.message || 'Unknown error') + ' | ' +
@@ -1128,12 +1155,14 @@ HTML_CONTENT = """
 
         startSplash();
 
-        if (typeof Chart !== 'undefined') {
-            Chart.defaults.color = '#64748b';
-            Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+        if (window.Chart && typeof window.Chart === 'function') {
+            window.Chart.defaults.color = '#64748b';
+            window.Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
         } else {
             console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
-            if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing', 'Global Chart tidak tersedia setelah aset lokal dimuat.');
+            if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing',
+                'Bundle Chart.js tidak menghasilkan window.Chart. Runtime status: ' +
+                JSON.stringify(window.__iraFrontendRuntimeStatus || {}));
         }
 
         const CHART_ANIMATE = true;
@@ -1262,6 +1291,13 @@ HTML_CONTENT = """
         let unreadCount = 0;
         let currentIntervalTime = 1000;
         let pollTimer = null;
+
+        // Declare Ping Monitor state before the desktop bridge can access it.
+        // initializeDesktopBridge() may run before execution reaches the chart section.
+        let pingMonitorTimer = null;
+        let pingMonitorBusy = false;
+        let pingMonitorInterval = Number.parseInt(safeStorage.getItem('router_ping_freq') || '2000', 10);
+        if (!Number.isFinite(pingMonitorInterval) || pingMonitorInterval < 1000 || pingMonitorInterval > 3600000) pingMonitorInterval = 2000;
 
         window.addEventListener('DOMContentLoaded', () => {
             loadSettings();
@@ -3286,7 +3322,16 @@ HTML_CONTENT = """
         }
 
         function createChart(ctx, color) {
-            return new Chart(ctx, {
+            // Keep the dashboard usable when a WebView fails to execute the optional chart bundle.
+            if (!window.Chart || typeof window.Chart !== 'function') {
+                return {
+                    data: { labels: [], datasets: [{ data: [] }] },
+                    options: { scales: { y: { min: undefined, max: undefined, ticks: { stepSize: 1 } } } },
+                    update() {},
+                    destroy() {}
+                };
+            }
+            return new window.Chart(ctx, {
                 type: 'line',
                 data: {
                     labels: [],
@@ -3326,11 +3371,6 @@ HTML_CONTENT = """
         const chartRsrq = createChart(document.getElementById('chartRsrq').getContext('2d'), '#f97316');
         const chartSinr = createChart(document.getElementById('chartSinr').getContext('2d'), '#10b981');
         const chartPing = createChart(document.getElementById('chartPing').getContext('2d'), '#e879f9');
-        let pingMonitorTimer = null;
-        let pingMonitorBusy = false;
-        let pingMonitorInterval = Number.parseInt(safeStorage.getItem('router_ping_freq') || '2000', 10);
-        if (!Number.isFinite(pingMonitorInterval) || pingMonitorInterval < 1000 || pingMonitorInterval > 3600000) pingMonitorInterval = 2000;
-
         function getStatusInfo(type, val, isConnected) {
             if (!isConnected) {
                 return { text: 'Koneksi Terputus', color: 'bg-orange-600', textCol: 'text-orange-400' };
@@ -4100,9 +4140,17 @@ def _load_frontend_runtime_asset(filename):
 
 
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed local JavaScript into HTML so the desktop WebView never requests a CDN."""
+    """Embed local JavaScript and expose execution status for WebView diagnostics."""
     source = _load_frontend_runtime_asset(filename)
-    replacement = "<script>\n" + source + "\n</script>"
+    runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
+    status_key = "tailwindBundleExecuted" if runtime_name == "tailwind" else "chartBundleExecuted"
+    status_check = (
+        "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {};"
+        f"window.__iraFrontendRuntimeStatus.{status_key} = true;"
+        + ("" if runtime_name == "tailwind" else "window.__iraFrontendRuntimeStatus.chartGlobalAvailable = !!window.Chart;")
+        + "</script>"
+    )
+    replacement = status_check + "<script>\n" + source + "\n</script>"
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     return html.replace(marker, replacement, 1)
