@@ -1142,7 +1142,7 @@ class MainActivity : Activity() {
                         while (keys.hasNext()) { val key = keys.next(); merged.put(key, obj.opt(key)) }
                     } else if (response.has("error")) {
                         val error = response.optJSONObject("error")
-                        if (error?.optInt("code") in listOf(-32002, -32003)) {
+                        if (error != null && (error.optInt("code") == -32002 || error.optInt("code") == -32003)) {
                             routerSessionToken = null
                             routerSessionExpiry = 0L
                         }
