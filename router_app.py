@@ -1756,6 +1756,7 @@ HTML_CONTENT = """
                 catch (error) { console.error('Gagal memuat opsi autentikasi router:', error); }
                 try { loadStartupSetting(); } catch (error) { console.warn('Gagal memuat status startup Windows:', error); }
                 pywebviewInitialized = true;
+                await loadPersistentHistoryFile();
                 if (window.__iraReportStartup) window.__iraReportStartup('bridge_initialized', 'Inisialisasi bridge selesai.');
                 const queued = Array.isArray(window.__iraStartupEvents) ? window.__iraStartupEvents.splice(0) : [];
                 queued.forEach(item => {
@@ -2839,11 +2840,16 @@ HTML_CONTENT = """
 
         // PR A monitoring: persistent signal samples, configurable alerts and daily uptime accounting.
         const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=15000;
+        let historyFileLoaded=false,historyFileSaveTimer=null;
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
-        function saveSignalHistory(v){try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(v.slice(-SIGNAL_HISTORY_LIMIT)));}catch(e){console.warn('Signal history storage:',e);}}
+        function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
+        function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
+        function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());try{if(window.pywebview?.api?.save_history_json)window.pywebview.api.save_history_json(payload).catch(error=>console.warn('Gagal menyimpan history.json:',error));else if(window.AndroidBridge?.saveHistoryJson&&!window.AndroidBridge.saveHistoryJson(payload))console.warn('Android gagal menyimpan history.json.');}catch(error){console.warn('Gagal menyimpan history.json:',error);}},250);}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(result?.success)stored=result.data||{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}if(stored&&typeof stored==='object'){const merged=new Map();[...(Array.isArray(stored.signal_history)?stored.signal_history:[]),...readSignalHistory()].forEach(item=>{const stamp=Number(item?.timestamp);if(Number.isFinite(stamp)&&stamp>0)merged.set(stamp,item);});persistedSignalHistory=Array.from(merged.values()).sort((x,y)=>Number(x.timestamp)-Number(y.timestamp)).slice(-SIGNAL_HISTORY_LIMIT);localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));}historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();persistHistoryFile();}catch(error){historyFileLoaded=true;console.warn('Gagal memuat history.json:',error);}}
+        function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
-        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}}
-        function loadSmartSignalSettings(){let v={};try{v=JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){};for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
+        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
+        function loadSmartSignalSettings(){const v=readSmartSignalSettings();for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
         let signalHistoryAnimationPaused = false;
@@ -5200,6 +5206,8 @@ class Api:
         self._ping_warm = False
         # Konfigurasi pengguna (alamat router) disimpan di berkas JSON.
         self._config_file = _user_config_dir() / "config.json"
+        self._history_file = self._config_file.with_name("history.json")
+        self._history_lock = threading.Lock()
         self._config = None
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
@@ -5246,6 +5254,59 @@ class Api:
     def clear_error_log(self):
         self._errors.clear()
         return {"success": True}
+
+    def get_history_json(self):
+        """Read non-sensitive signal history and alert preferences from beside config.json."""
+        with self._history_lock:
+            try:
+                data = json.loads(self._history_file.read_text(encoding="utf-8")) if self._history_file.is_file() else {}
+                if not isinstance(data, dict):
+                    data = {}
+            except (OSError, ValueError):
+                data = {}
+        return {"success": True, "data": data}
+
+    def save_history_json(self, payload):
+        """Atomically persist bounded signal/uptime history; credentials are never accepted."""
+        try:
+            data = json.loads(payload) if isinstance(payload, str) else payload
+            if not isinstance(data, dict):
+                raise ValueError("Format history harus berupa objek JSON.")
+            samples = data.get("signal_history", [])
+            daily = data.get("daily_uptime_history", [])
+            settings = data.get("smart_signal_settings", {})
+            if not isinstance(samples, list) or not isinstance(daily, list) or not isinstance(settings, dict):
+                raise ValueError("Struktur history.json tidak valid.")
+            clean_samples = []
+            for item in samples[-15000:]:
+                if not isinstance(item, dict):
+                    continue
+                stamp = item.get("timestamp")
+                if isinstance(stamp, (int, float)) and stamp > 0:
+                    clean_samples.append({"timestamp": stamp, "rsrp": item.get("rsrp"),
+                        "rsrq": item.get("rsrq"), "sinr": item.get("sinr"), "pci": str(item.get("pci") or "")[:40]})
+            clean_daily = []
+            for item in daily[:14]:
+                if isinstance(item, dict) and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", str(item.get("day", ""))):
+                    clean_daily.append({"day": str(item["day"]), "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
+                        "down_ms": max(0, int(item.get("down_ms", 0) or 0)), "samples": max(0, int(item.get("samples", 0) or 0))})
+            clean_settings = {"enabled": bool(settings.get("enabled", True)),
+                "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
+                "rsrq": max(-40, min(0, float(settings.get("rsrq", -18)))),
+                "snr": max(-20, min(50, float(settings.get("snr", 3))))}
+            clean = {"version": 1, "signal_history": clean_samples,
+                "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
+            encoded = json.dumps(clean, ensure_ascii=False, indent=2)
+            if len(encoded) > 8 * 1024 * 1024:
+                raise ValueError("Ukuran history.json melebihi batas 8 MB.")
+            with self._history_lock:
+                self._history_file.parent.mkdir(parents=True, exist_ok=True)
+                temp = self._history_file.with_suffix(".tmp")
+                temp.write_text(encoded, encoding="utf-8")
+                os.replace(temp, self._history_file)
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def _diagnostic_environment(self):
         return {
