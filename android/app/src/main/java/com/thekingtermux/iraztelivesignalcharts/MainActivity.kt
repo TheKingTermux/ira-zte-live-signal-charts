@@ -1031,7 +1031,7 @@ class MainActivity : Activity() {
             Thread {
                 val result = synchronized(routerRefreshLock) {
                     val remaining = ((routerSessionExpiry - System.currentTimeMillis()) / 1000L).toInt()
-                    if (!routerSessionToken.isNullOrEmpty() && remaining > 60) {
+                    if (!routerSessionToken.isNullOrEmpty() && remaining > 30) {
                         // Another queued refresh already renewed the same session; reuse its expiry.
                         JSONObject().put("success", true).put("timeout", remaining)
                     } else {
