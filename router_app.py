@@ -196,23 +196,14 @@ HTML_CONTENT = """
         @keyframes splashBar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
         @keyframes splashFill { from { width: 0; } to { width: 100%; } }
         @keyframes splashGrid { from { background-position: 0 0; } to { background-position: 38px 38px; } }
-        /* Dashboard tetap memakai layout awal saat panel tambahan tertutup. Saat panel dibuka,
-           area dashboard berubah menjadi scroll container agar kartu bawah tetap dapat dijangkau. */
-        #dashboard-main.dashboard-scrollable {
-            justify-content: flex-start;
-            min-height: 0;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            padding-right: 4px;
-            scrollbar-gutter: stable;
-        }
+        :root { --app-scroll-track: #0f172a; --app-scroll-thumb: #475569; }
+        body.theme-light { --app-scroll-track: #f1f5f9; --app-scroll-thumb: #94a3b8; }
+        * { scrollbar-width: thin; scrollbar-color: var(--app-scroll-thumb) var(--app-scroll-track); }
+        *::-webkit-scrollbar { width: 8px; height: 8px; }
+        *::-webkit-scrollbar-track { background: var(--app-scroll-track); border-radius: 999px; }
+        *::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); border: 2px solid var(--app-scroll-track); border-radius: 999px; }
+        #dashboard-main.dashboard-scrollable { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
-        #dashboard-main.dashboard-scrollable { scrollbar-width: thin; scrollbar-color: #475569 transparent; }
-        body.theme-light #dashboard-main.dashboard-scrollable { scrollbar-color: #94a3b8 transparent; }
-        #dashboard-main.dashboard-scrollable::-webkit-scrollbar { width: 8px; }
-        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-track { background: transparent; }
-        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
-        body.theme-light #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #94a3b8; }
         #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
@@ -220,10 +211,6 @@ HTML_CONTENT = """
         .chart-container canvas { display: block; width: 100% !important; max-width: 100% !important; }
             .signal-history-chart-wrap { position: relative; height: 118px; min-width: 0; overflow: hidden; }
         .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
-        .signal-history-scanline { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 2px; pointer-events: none; opacity: .75; background: linear-gradient(180deg, transparent, #67e8f9, transparent); box-shadow: 0 0 10px #22d3ee; animation: signalHistorySweep 3s ease-in-out infinite; }
-        .signal-history-animation-paused .signal-history-scanline { animation-play-state: paused; opacity: .2; }
-        @keyframes signalHistorySweep { 0% { left: 0; opacity: 0; } 12% { opacity: .8; } 88% { opacity: .8; } 100% { left: 100%; opacity: 0; } }
-        @media (prefers-reduced-motion: reduce) { .signal-history-scanline { animation: none !important; display: none; } }
 </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-between select-none relative">
@@ -281,7 +268,7 @@ HTML_CONTENT = """
     </div>
 
     <!-- Main Dashboard Grid -->
-    <main id="dashboard-main" class="space-y-2 flex-grow flex flex-col justify-center my-auto">
+    <main id="dashboard-main" class="dashboard-scrollable space-y-2 flex-grow flex flex-col min-h-0">
         
         <!-- 4 Compact Horizontal Cards -->
         <div class="grid grid-cols-1 gap-2">
@@ -655,9 +642,9 @@ HTML_CONTENT = """
                 <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-3 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
                     <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
                     <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas><span class="signal-history-scanline"></span></div></div>
-                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-orange-300">RSRQ · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrq" aria-label="Grafik historis RSRQ"></canvas><span class="signal-history-scanline"></span></div></div>
-                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-emerald-300">SNR · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-snr" aria-label="Grafik historis SNR"></canvas><span class="signal-history-scanline"></span></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-orange-300">RSRQ · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrq" aria-label="Grafik historis RSRQ"></canvas></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-emerald-300">SNR · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-snr" aria-label="Grafik historis SNR"></canvas></div></div>
                     </div>
                 </div>
                 <div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
@@ -2845,7 +2832,9 @@ HTML_CONTENT = """
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
         function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
-        function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());try{if(window.pywebview?.api?.save_history_json)window.pywebview.api.save_history_json(payload).catch(error=>console.warn('Gagal menyimpan history.json:',error));else if(window.AndroidBridge?.saveHistoryJson&&!window.AndroidBridge.saveHistoryJson(payload))console.warn('Android gagal menyimpan history.json.');}catch(error){console.warn('Gagal menyimpan history.json:',error);}},250);}
+        const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
+        function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
+        function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
         async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(result?.success)stored=result.data||{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}if(stored&&typeof stored==='object'){const merged=new Map();[...(Array.isArray(stored.signal_history)?stored.signal_history:[]),...readSignalHistory()].forEach(item=>{const stamp=Number(item?.timestamp);if(Number.isFinite(stamp)&&stamp>0)merged.set(stamp,item);});persistedSignalHistory=Array.from(merged.values()).sort((x,y)=>Number(x.timestamp)-Number(y.timestamp)).slice(-SIGNAL_HISTORY_LIMIT);localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));}historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();persistHistoryFile();}catch(error){historyFileLoaded=true;console.warn('Gagal memuat history.json:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
@@ -2854,12 +2843,28 @@ HTML_CONTENT = """
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
         let signalHistoryAnimationPaused = false;
+        const signalHistoryTracePlugin={
+            id:'signalHistoryTrace',
+            afterDatasetsDraw(chart){
+                const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
+                if(!points.length)return;
+                const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+                const progress=signalHistoryAnimationPaused||reducedMotion?1:((performance.now()%7000)/7000);
+                const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
+                const p0=points[index].getProps(['x','y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y'],true);
+                const x=p0.x+(p1.x-p0.x)*fraction,y=p0.y+(p1.y-p0.y)*fraction;
+                const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
+                ctx.save();ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();
+                if(!signalHistoryAnimationPaused&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;if(chart.canvas?.isConnected&&!signalHistoryAnimationPaused)chart.draw();});}
+            }
+        };
         function createSignalHistoryChart(canvasId, color, metric, unit) {
             const canvas = document.getElementById(canvasId);
             if (!canvas || typeof Chart === 'undefined') return null;
             return new Chart(canvas.getContext('2d'), {
                 type: 'line',
                 data: { labels: [], datasets: [{ label: metric, data: [], borderColor: color, backgroundColor: color + '22', borderWidth: 2, fill: true, tension: 0.35, cubicInterpolationMode: 'monotone', pointRadius: 0, pointHitRadius: 8 }] },
+                plugins: [signalHistoryTracePlugin],
                 options: {
                     responsive: true, maintainAspectRatio: false,
                     animation: { duration: 850, easing: 'easeOutQuart' },
@@ -2892,10 +2897,9 @@ HTML_CONTENT = """
         }
         function toggleSignalHistoryAnimation() {
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
-            const visuals = document.getElementById('signal-history-visuals');
             const button = document.getElementById('signal-history-animation-toggle');
-            if (visuals) visuals.classList.toggle('signal-history-animation-paused', signalHistoryAnimationPaused);
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
+            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
@@ -2917,7 +2921,22 @@ HTML_CONTENT = """
         function localDayKey(date){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0');}
         function renderDailyUptimeHistory(){const hist=readLocalHistory(UPTIME_KEY),today=localDayKey(new Date()),entry=hist.find(x=>x.day===today)||{up_ms:0,down_ms:0};const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\\n');}
         function addDailyUptimeDuration(hist,start,end,state){let cursor=start;while(cursor<end){const date=new Date(cursor),midnight=new Date(date);midnight.setHours(24,0,0,0);const segmentEnd=Math.min(end,midnight.getTime()),day=localDayKey(date);let entry=hist.find(x=>x.day===day);if(!entry){entry={day,up_ms:0,down_ms:0,samples:0};hist.push(entry);}if(state)entry.up_ms+=segmentEnd-cursor;else entry.down_ms+=segmentEnd-cursor;cursor=segmentEnd;}hist.sort((x,y)=>y.day.localeCompare(x.day));}
-        function recordDailyUptime(data){const now=Date.now(),hist=readLocalHistory(UPTIME_KEY),state=typeof data?.internet_ok==='boolean'?data.internet_ok:null;if(lastUptimeSampleAt&&lastUptimeState!==null){const elapsed=Math.max(0,now-lastUptimeSampleAt),maxGap=Math.max(5000,Math.min(60000,Number(currentIntervalTime||2000)*3)),dt=Math.min(elapsed,maxGap);if(dt>0)addDailyUptimeDuration(hist,now-dt,now,lastUptimeState);}lastUptimeSampleAt=now;if(state!==null)lastUptimeState=state;const day=localDayKey(new Date(now));let entry=hist.find(x=>x.day===day);if(!entry){entry={day,up_ms:0,down_ms:0,samples:0};hist.push(entry);}entry.samples=(Number(entry.samples)||0)+1;hist.sort((x,y)=>y.day.localeCompare(x.day));writeLocalHistory(UPTIME_KEY,hist.slice(0,14));renderDailyUptimeHistory();persistHistoryFile();}
+        const networkUptimeDebug={calls:0,valid_samples:0,invalid_samples:0,last_sample_at:null,last_raw_state:null,last_raw_state_type:null,last_state:null,last_elapsed_ms:null,last_credited_ms:0,last_credit_state:null,last_gap_truncated_ms:0,last_history_days:0,last_today_up_ms:0,last_today_down_ms:0,last_local_storage_ok:null,last_error:null};
+        function recordDailyUptime(data){
+            const now=Date.now(),hist=readLocalHistory(UPTIME_KEY),rawState=data?.internet_ok,state=typeof rawState==='boolean'?rawState:null;
+            const previousAt=lastUptimeSampleAt,previousState=lastUptimeState,elapsed=previousAt?Math.max(0,now-previousAt):0;
+            const maxGap=60000,credited=previousAt&&previousState!==null?Math.min(elapsed,maxGap):0;
+            networkUptimeDebug.calls++;networkUptimeDebug.last_sample_at=new Date(now).toISOString();networkUptimeDebug.last_raw_state=rawState===undefined?'missing':rawState;networkUptimeDebug.last_raw_state_type=typeof rawState;networkUptimeDebug.last_elapsed_ms=previousAt?elapsed:null;networkUptimeDebug.last_credited_ms=credited;networkUptimeDebug.last_credit_state=previousState;networkUptimeDebug.last_gap_truncated_ms=Math.max(0,elapsed-credited);
+            if(state===null){networkUptimeDebug.invalid_samples++;networkUptimeDebug.last_error='data.internet_ok bukan boolean atau tidak tersedia';}else{networkUptimeDebug.valid_samples++;networkUptimeDebug.last_state=state;networkUptimeDebug.last_error=null;}
+            if(credited>0)addDailyUptimeDuration(hist,now-credited,now,previousState);
+            lastUptimeSampleAt=now;if(state!==null)lastUptimeState=state;
+            const day=localDayKey(new Date(now));let entry=hist.find(x=>x.day===day);if(!entry){entry={day,up_ms:0,down_ms:0,samples:0};hist.push(entry);}
+            if(state!==null)entry.samples=(Number(entry.samples)||0)+1;
+            hist.sort((x,y)=>y.day.localeCompare(x.day));
+            try{writeLocalHistory(UPTIME_KEY,hist.slice(0,14));networkUptimeDebug.last_local_storage_ok=true;}catch(error){networkUptimeDebug.last_local_storage_ok=false;networkUptimeDebug.last_error='localStorage: '+String(error);}
+            renderDailyUptimeHistory();persistHistoryFile();
+            networkUptimeDebug.last_history_days=hist.length;networkUptimeDebug.last_today_up_ms=entry.up_ms||0;networkUptimeDebug.last_today_down_ms=entry.down_ms||0;
+        }
         try { loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) {
             console.error('Gagal menyiapkan Signal History saat startup:', error);
@@ -4080,6 +4099,7 @@ HTML_CONTENT = """
                     internet: document.getElementById('internet-status-val')?.innerText || 'unknown'
                 },
                 router_field_manifest: buildRouterManifestDebugSnapshot(),
+                network_uptime_monitor: { ...networkUptimeDebug, history_file: { ...historyPersistenceDebug } },
                 telemetry: {
                     signalbar: document.getElementById('info-signalbar')?.innerText || 'unknown',
                     network_type: document.getElementById('info-nettype')?.innerText || 'unknown',
