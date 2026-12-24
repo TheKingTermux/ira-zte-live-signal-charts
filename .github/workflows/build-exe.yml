@@ -81,7 +81,7 @@ jobs:
           python -m PyInstaller --clean --noconfirm --onefile --windowed
           --collect-all webview
           --add-data "build-assets/frontend;frontend"
-          --icon build-assets/icons/IRA ZTE Live Signal Charts.ico
+          --icon "build-assets/icons/IRA ZTE Live Signal Charts.ico"
           --version-file build-assets/version_info.txt
           --name "IRA ZTE Live Signal Charts"
           router_app.py
