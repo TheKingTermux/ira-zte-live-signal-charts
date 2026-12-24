@@ -208,6 +208,10 @@
         }
             .signal-history-chart-wrap { position: relative; height: 118px; min-width: 0; overflow: hidden; }
         .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
+        #router-additional-data { interpolate-size: allow-keywords; }
+        #router-additional-data::details-content { block-size:0; overflow:hidden; opacity:0; transition:block-size .45s cubic-bezier(.22,1,.36,1),opacity .3s ease,content-visibility .45s allow-discrete; }
+        #router-additional-data[open]::details-content { block-size:auto; opacity:1; }
+        #tab-monitoring { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
 </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen min-h-0 overflow-hidden p-3 flex flex-col select-none relative transition-colors duration-300">
@@ -532,7 +536,10 @@
                         <div>
                             <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
                         </div>
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password & Auto Login saat aplikasi dibuka</label>
+                        <div class="space-y-1.5">
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-remember-password" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password (terenkripsi)</label>
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" disabled onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Auto Login saat aplikasi dibuka</label>
+                        </div>
                         <div class="flex gap-2 items-center">
                             <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
                             <span id="router-login-status" class="text-[10px] text-slate-400"></span>
@@ -1906,13 +1913,12 @@
             afterDatasetsDraw(chart){
                 const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
                 if(!points.length)return;
-                const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-                const progress=signalHistoryAnimationPaused||reducedMotion?1:((performance.now()%7000)/7000);
-                const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
-                const p0=points[index].getProps(['x','y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y'],true);
-                const x=p0.x+(p1.x-p0.x)*fraction,y=p0.y+(p1.y-p0.y)*fraction;
-                const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
-                ctx.save();ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();
+                const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=performance.now();
+                if(!chart.$signalHistoryStartedAt)chart.$signalHistoryStartedAt=now;
+                const phase=signalHistoryAnimationPaused||reducedMotion?11000:(now-chart.$signalHistoryStartedAt)%11000;
+                let progress=1,alpha=1,visible=true;
+                if(!signalHistoryAnimationPaused&&!reducedMotion){if(phase<900){progress=0;alpha=phase/900;}else if(phase<7500){progress=(phase-900)/6600;}else if(phase<8500){progress=1;}else if(phase<9500){progress=1;alpha=1-(phase-8500)/1000;}else visible=false;}
+                if(visible&&alpha>0){const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index,p0=points[index].getProps(['x','y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y'],true),x=p0.x+(p1.x-p0.x)*fraction,y=p0.y+(p1.y-p0.y)*fraction,color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();}
                 if(!signalHistoryAnimationPaused&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;if(chart.canvas?.isConnected&&!signalHistoryAnimationPaused)chart.draw();});}
             }
         };
@@ -1995,7 +2001,7 @@
             renderDailyUptimeHistory();persistHistoryFile();
             networkUptimeDebug.last_history_days=hist.length;networkUptimeDebug.last_today_up_ms=entry.up_ms||0;networkUptimeDebug.last_today_down_ms=entry.down_ms||0;
         }
-        try { loadSmartSignalSettings(); renderSignalHistory(); }
+        try { renderDailyUptimeHistory(); loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) { console.error('Gagal menyiapkan Signal History saat startup:', error); }
 
         let lastPingOkAt = 0;
@@ -2730,11 +2736,11 @@
             renderRouterInsights(data);
         }
         function renderRouterInsights(data){
-            recordDailyUptime(data);
             const el=id=>document.getElementById(id),n=Number(data?.real_time);
             if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=formatDurationMs(n*1000);}else el('insight-wan-uptime').textContent='—';}
+            const r=data?._ubus_responses||{},systemInfo=r['system.info']||{},systemUptime=Number(systemInfo.uptime);
+            if(el('insight-system-uptime')){el('insight-system-uptime').textContent=Number.isFinite(systemUptime)&&systemUptime>=0?formatDurationMs(systemUptime*1000):'Tidak tersedia';el('insight-system-uptime').title=Number.isFinite(systemUptime)&&systemUptime>=0?'Sumber: ubus system.info · uptime '+systemUptime+' detik':'Firmware tidak mengirim nilai uptime melalui ubus system.info.';}
             const log=data?._router_log_insights||{};
-            if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'Belum terverifikasi';
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
             const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
@@ -2778,6 +2784,7 @@
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
             const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
             const rawInternetOk = data.internet_ok === true;
+            recordDailyUptime(data);
             if (rawTowerConnected) recordSignalSample(data);
 
             const towerStatusEl = document.getElementById('tower-status-val');
@@ -3318,10 +3325,20 @@
         let routerLoginSeq=0;const pendingRouterLogins={};
         window.onRouterLoginResult=(id,result)=>{const p=pendingRouterLogins[id];if(!p)return;delete pendingRouterLogins[id];clearTimeout(p.timer);p.resolve(result);};
         function nativeRouterLogin(password,remember,auto){return new Promise((resolve,reject)=>{const id=++routerLoginSeq,t=setTimeout(()=>{delete pendingRouterLogins[id];reject(new Error('Login timeout'));},15000);pendingRouterLogins[id]={resolve,timer:t};try{AndroidBridge.loginRouterAsync(id,password,remember,auto);}catch(e){clearTimeout(t);delete pendingRouterLogins[id];reject(e);}});}
-        function saveRouterCredentialOptions(){const enabled=!!document.getElementById('router-auto-login').checked;const result=JSON.parse(AndroidBridge.setRouterCredentialOptions(enabled,enabled));if(!result.success){document.getElementById('router-auto-login').checked=false;playAlertSound('auth_credentials_error');setRouterStatus('router-login-status',result.error||'Gagal menyimpan opsi login.','error');}else {playAlertSound('auth_credentials_saved');setRouterStatus('router-login-status',enabled?'Password tersimpan terenkripsi; Auto Login aktif.':'Password tersimpan dihapus; Auto Login nonaktif.','ok');}}
-        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';const saveAndAutoLogin=!!document.getElementById('router-auto-login').checked;try{const r=await nativeRouterLogin(pw,saveAndAutoLogin,saveAndAutoLogin);input.value='';if(r.success){playAlertSound('auth_manual_success');routerSessionFailureNotified=false;logRouterSessionDebugEvent('login_success',r.timeout||300,'manual');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else {playAlertSound('auth_manual_failed');setRouterStatus('router-login-status',r.error||'Login gagal.','error');}}catch(e){playAlertSound('auth_manual_failed');setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
+        let routerCredentialStored = false;
+        function updateRouterCredentialControls(){const remember=document.getElementById('router-remember-password'),auto=document.getElementById('router-auto-login');auto.disabled=!remember.checked;if(!remember.checked)auto.checked=false;}
+        function saveRouterCredentialOptions(){
+            const remember=!!document.getElementById('router-remember-password').checked,auto=remember&&!!document.getElementById('router-auto-login').checked,password=document.getElementById('router-login-password').value||'';
+            updateRouterCredentialControls();
+            if(remember&&!password&&!routerCredentialStored){setRouterStatus('router-login-status','Masukkan password router terlebih dahulu; password dapat disimpan meskipun login sebelumnya gagal.','info');return;}
+            let result;try{result=JSON.parse(remember&&password?AndroidBridge.saveRouterCredentials(password,true,auto):AndroidBridge.setRouterCredentialOptions(remember,auto));}
+            catch(e){setRouterStatus('router-login-status','Gagal menyimpan opsi login: '+e.message,'error');return;}
+            if(!result.success){playAlertSound('auth_credentials_error');setRouterStatus('router-login-status',result.error||'Gagal menyimpan opsi login.','error');}
+            else{routerCredentialStored=remember;playAlertSound('auth_credentials_saved');setRouterStatus('router-login-status',remember?(auto?'Password tersimpan terenkripsi; Auto Login aktif.':'Password tersimpan terenkripsi; Auto Login nonaktif.'):'Password tersimpan dihapus; Remember Password dan Auto Login nonaktif.','ok');}
+        }
+        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';const remember=!!document.getElementById('router-remember-password').checked,auto=remember&&!!document.getElementById('router-auto-login').checked;try{const r=await nativeRouterLogin(pw,remember,auto);if(r.success){input.value='';routerCredentialStored=remember;playAlertSound('auth_manual_success');routerSessionFailureNotified=false;logRouterSessionDebugEvent('login_success',r.timeout||300,'manual');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status',r.warning||'Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else{playAlertSound('auth_manual_failed');setRouterStatus('router-login-status',r.error||'Login gagal.','error');}}catch(e){playAlertSound('auth_manual_failed');setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
         let autoLoginSeq=0;window.onRouterAutoLoginResult=(id,r)=>{if(id!==autoLoginSeq||!r)return;if(r.success){playAlertSound('auth_auto_success');routerSessionFailureNotified=false;logRouterSessionDebugEvent('auto_login_success',r.timeout||300,'auto');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Auto Login berhasil.','ok');fetchTelemetry();}else if(!r.skipped){playAlertSound('auth_auto_failed');setRouterStatus('router-login-status',r.error||'Auto Login gagal.','error');}};
-        function loadRouterCredentialOptions(){try{const o=JSON.parse(AndroidBridge.getRouterCredentialOptions());document.getElementById('router-auto-login').checked=!!o.remember_password&&!!o.auto_login;}catch(e){}}
+        function loadRouterCredentialOptions(){try{const o=JSON.parse(AndroidBridge.getRouterCredentialOptions());routerCredentialStored=!!o.remember_password;document.getElementById('router-remember-password').checked=routerCredentialStored;document.getElementById('router-auto-login').checked=routerCredentialStored&&!!o.auto_login;updateRouterCredentialControls();}catch(e){}}
         function attemptSavedRouterLogin(){loadRouterCredentialOptions();if(document.getElementById('router-auto-login').checked){autoLoginSeq++;AndroidBridge.autoLoginRouterAsync(autoLoginSeq);}}
 
         async function saveRouterIpSetting() {
