@@ -4178,7 +4178,7 @@ def _embed_frontend_css(html, marker, filename):
     source = _load_frontend_runtime_asset(filename)
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
-    replacement = "<style>\\n" + source + "\\n</style>"
+    replacement = "<style>" + source + "</style>" + "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {}; window.__iraFrontendRuntimeStatus.tailwindCssEmbedded = true;</script>"
     return html.replace(marker, replacement, 1)
 
 
