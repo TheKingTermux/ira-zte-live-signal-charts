@@ -65,12 +65,22 @@ jobs:
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: python scripts/make_version_info.py --version "$env:BUILD_VERSION" --out build-assets/version_info.txt
+      - name: Verify bundled frontend runtime assets
+        shell: pwsh
+        run: |
+          $tailwind = "build-assets/frontend/tailwindcss-3.4.17.js"
+          $chart = "build-assets/frontend/chart.umd.min.js"
+          foreach ($asset in @($tailwind, $chart)) {
+            if (!(Test-Path -LiteralPath $asset)) { throw "Missing local frontend runtime asset: $asset" }
+            if ((Get-Item -LiteralPath $asset).Length -lt 50000) { throw "Frontend runtime asset looks incomplete: $asset" }
+          }
       - name: Check Python syntax
         run: python -m py_compile router_app.py scripts/generate_app_icons.py scripts/make_version_info.py
       - name: Build EXE
         run: >-
           python -m PyInstaller --clean --noconfirm --onefile --windowed
           --collect-all webview
+          --add-data "build-assets/frontend;frontend"
           --icon build-assets/icons/IRA_ZTE_Live_Signal_Charts.ico
           --version-file build-assets/version_info.txt
           --name IRA_ZTE_Live_Signal_Charts
