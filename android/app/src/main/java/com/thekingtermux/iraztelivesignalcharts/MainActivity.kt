@@ -919,6 +919,9 @@ class MainActivity : Activity() {
                 readTimeout = timeoutMs
                 doOutput = true
                 ubusHeaders(ip, tag).forEach { (key, value) -> setRequestProperty(key, value) }
+                routerWebToken?.takeIf { it.isNotBlank() }?.let {
+                    setRequestProperty("Cookie", "webtoken=\\"$it\\"")
+                }
             }
             try {
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
