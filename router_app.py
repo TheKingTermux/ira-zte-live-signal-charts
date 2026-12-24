@@ -15,7 +15,7 @@ import struct
 import functools
 import inspect
 import traceback
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import copy
 import http.client
 import ipaddress
@@ -3551,13 +3551,22 @@ HTML_CONTENT = """
             connEl.className = "text-[11px] font-medium bg-emerald-950/40 border border-emerald-500/30 text-emerald-400 px-3 py-1 rounded-xl shadow-inner";
         }
 
+        function formatWibDateTime(value = new Date()) {
+            const date = value instanceof Date ? value : new Date(value);
+            if (Number.isNaN(date.getTime())) return '';
+            return new Intl.DateTimeFormat('id-ID', {
+                timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+            }).format(date).replace(',', '') + ' WIB';
+        }
+
         const diagnosticErrors = [];
         window.addEventListener('error', event => {
-            diagnosticErrors.push({ time: new Date().toISOString(), type: 'error', message: event.message || 'Unknown JS error', source: event.filename || '', line: event.lineno || 0 });
+            diagnosticErrors.push({ time: formatWibDateTime(), type: 'error', message: event.message || 'Unknown JS error', source: event.filename || '', line: event.lineno || 0 });
             if (diagnosticErrors.length > 200) diagnosticErrors.shift();
         });
         window.addEventListener('unhandledrejection', event => {
-            diagnosticErrors.push({ time: new Date().toISOString(), type: 'unhandledrejection', message: String(event.reason || 'Unknown rejection') });
+            diagnosticErrors.push({ time: formatWibDateTime(), type: 'unhandledrejection', message: String(event.reason || 'Unknown rejection') });
             if (diagnosticErrors.length > 200) diagnosticErrors.shift();
         });
         // console.error juga ikut tercatat: banyak kegagalan API/jaringan hanya dilaporkan lewat console.error.
@@ -3569,7 +3578,7 @@ HTML_CONTENT = """
                     if (item !== null && typeof item === 'object') { try { return JSON.stringify(item); } catch (error) { return String(item); } }
                     return String(item);
                 }).join(' ');
-                diagnosticErrors.push({ time: new Date().toISOString(), type: 'console.error', message: text.slice(0, 800) });
+                diagnosticErrors.push({ time: formatWibDateTime(), type: 'console.error', message: text.slice(0, 800) });
                 if (diagnosticErrors.length > 200) diagnosticErrors.shift();
             } catch (error) { /* pencatatan tidak boleh mengganggu aplikasi */ }
             nativeConsoleError(...args);
@@ -3587,7 +3596,7 @@ HTML_CONTENT = """
             const report = {
                 app: 'IRA ZTE MC8501 5G Live Signal Charts',
                 version: typeof APP_VERSION_JS !== 'undefined' ? APP_VERSION_JS : 'unknown',
-                exported_at: new Date().toISOString(),
+                exported_at: formatWibDateTime(),
                 platform: navigator.userAgent,
                 page_url: location.href,
                 status: {
@@ -3646,7 +3655,7 @@ HTML_CONTENT = """
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = 'ira-zte-diagnostic-' + new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+                link.download = 'ira-zte-diagnostic-' + formatWibDateTime().replace(/[:.]/g, '-') + '.json';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             } catch (error) {
@@ -3704,6 +3713,17 @@ def _user_config_dir():
     return Path(base) / "IRA_ZTE_Live_Signal_Charts"
 
 
+def _format_wib_datetime(value=None):
+    """Format timestamps with Indonesian calendar conventions in WIB (UTC+7)."""
+    value = value or datetime.now(timezone.utc)
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+    local = value.astimezone(timezone(timedelta(hours=7)))
+    months = ("Januari", "Februari", "Maret", "April", "Mei", "Juni",
+              "Juli", "Agustus", "September", "Oktober", "November", "Desember")
+    return f"{local.day:02d} {months[local.month - 1]} {local.year} {local:%H:%M:%S} WIB"
+
+
 class ErrorLog:
     """Catatan error aplikasi (ring buffer) yang ikut diekspor ke debug JSON.
 
@@ -3743,7 +3763,7 @@ class ErrorLog:
         return str(value)[:600]
 
     def add(self, source, operation, message, dedupe_key=None, level="error", **details):
-        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        now = _format_wib_datetime()
         with self._lock:
             if dedupe_key is not None:
                 existing = self._index.get(dedupe_key)
@@ -4681,7 +4701,7 @@ class Api:
         except Exception as e:
             return {"success": False, "error": f"Data log tidak valid: {type(e).__name__}: {e}"}
 
-        filename = f"ira-zte-diagnostic-{time.strftime('%Y%m%d-%H%M%S')}.json"
+        filename = f"ira-zte-diagnostic-{datetime.now(timezone(timedelta(hours=7))).strftime('%Y%m%d-%H%M%S')}.json"
         chosen = None
         try:
             windows = getattr(webview, "windows", None) or []
@@ -4993,9 +5013,9 @@ class Api:
                 timeout = 0
             if timeout:
                 details["timeout_seconds"] = timeout
-                details["expires_at"] = datetime.fromtimestamp(
-                    time.time() + timeout, timezone.utc
-                ).isoformat(timespec="seconds")
+                details["expires_at"] = _format_wib_datetime(
+                    datetime.fromtimestamp(time.time() + timeout, timezone.utc)
+                )
         if trigger in ("manual", "auto", "active"):
             details["trigger"] = trigger
         level = "warning" if event in ("refresh_failed", "session_expired") else "info"
