@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Chart.js CDN -->
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="vendor/tailwindcss-3.4.17.js"></script>
+    <!-- Chart.js local asset -->
+    <script src="vendor/chart.umd.min.js"></script>
     <style>
         /* Subtle dropdown interaction; native option menus remain OS-rendered. */
         select { transform-origin: top center; transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease, background-color 180ms ease; }
@@ -1001,8 +1001,12 @@
 
         startSplash();
 
-        Chart.defaults.color = '#64748b';
-        Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+        if (typeof Chart !== 'undefined') {
+            Chart.defaults.color = '#64748b';
+            Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+        } else {
+            console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
+        }
 
         const CHART_ANIMATE = false;   // Android: tanpa animasi agar ringan di HP
         // ===== Grafik: jumlah titik adaptif (30 / 15), sumbu ping mulai dari 0, pembaruan halus =====
@@ -1949,7 +1953,8 @@
         }
         const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
         function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\n');}
-        loadSmartSignalSettings();renderSignalHistory();
+        try { loadSmartSignalSettings(); renderSignalHistory(); }
+        catch (error) { console.error('Gagal menyiapkan Signal History saat startup:', error); }
 
         let lastPingOkAt = 0;
         const issueStartedAt = { tower: null, internet: null };
