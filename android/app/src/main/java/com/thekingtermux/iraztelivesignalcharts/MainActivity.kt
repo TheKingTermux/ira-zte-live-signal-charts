@@ -77,9 +77,9 @@ class ErrorLog(private val maxEntries: Int = 200) {
         source: String, operation: String, message: String, details: Map<String, Any?> = emptyMap(),
         dedupeKey: String? = null, level: String = "error",
     ) {
-        val formatter = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
-        formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
-        val now = formatter.format(java.util.Date())
+        val formatter = SimpleDateFormat("dd MMMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
+        formatter.timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+        val now = formatter.format(Date())
         if (dedupeKey != null) {
             val existing = index[dedupeKey]
             if (existing != null) {
@@ -656,7 +656,9 @@ class MainActivity : Activity() {
             Thread {
                 try {
                     val report = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale("id", "ID")).apply {
+                        timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+                    }.format(Date())
                     val fileName = "ira-zte-diagnostic-$stamp.json"
                     val file = File(cacheDir, fileName)
                     file.writeText(report, Charsets.UTF_8)
@@ -1045,8 +1047,8 @@ class MainActivity : Activity() {
                 val timeout = timeoutSeconds.coerceIn(0, 86400)
                 if (timeout > 0) {
                     details["timeout_seconds"] = timeout
-                    val formatter = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US)
-                    formatter.timeZone = java.util.TimeZone.getTimeZone("UTC")
+                    val formatter = SimpleDateFormat("dd MMMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
+                    formatter.timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
                     details["expires_at"] = formatter.format(Date(System.currentTimeMillis() + timeout * 1000L))
                 }
             }
