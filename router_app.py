@@ -573,12 +573,14 @@ HTML_CONTENT = """
                     <div id="router-auth-setting" class="rounded-xl border border-amber-900/70 bg-amber-950/15 p-3 space-y-2">
                         <div>
                             <div class="text-[11px] font-semibold text-amber-300">Login Router (untuk endpoint lanjutan)</div>
-                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password digunakan aplikasi secara lokal untuk autentikasi langsung ke router Anda. Pengembang tidak menerima, mengumpulkan, atau mengirim password ke server pengembang; password tidak disimpan oleh aplikasi dan kolom akan dikosongkan setelah proses login.</p>
+                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password hanya digunakan untuk autentikasi langsung ke router. Jika Remember Password aktif, password disimpan terenkripsi menggunakan Windows DPAPI dan terikat ke akun Windows ini. Password tidak dikirim ke server pengembang.</p>
                         </div>
                         <div class="text-[10px] text-slate-400">Username: <code class="text-cyan-300">admin</code> (otomatis, sesuai request login router)</div>
                         <div>
                             <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
                         </div>
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300"><input id="router-remember-password" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Remember Password</label>
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Auto Login saat aplikasi dibuka</label>
                         <div class="flex gap-2 items-center">
                             <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
                             <span id="router-login-status" class="text-[10px] text-slate-400"></span>
@@ -1156,6 +1158,22 @@ HTML_CONTENT = """
             }
         }
 
+        function saveRouterCredentialOptions() {
+            const remember = !!document.getElementById('router-remember-password')?.checked;
+            const autoLogin = !!document.getElementById('router-auto-login')?.checked;
+            if (autoLogin && !remember) {
+                document.getElementById('router-remember-password').checked = true;
+                setRouterStatus('router-login-status', 'Auto Login memerlukan Remember Password.', 'error');
+                return;
+            }
+        }
+        async function loadRouterCredentialOptions() {
+            try {
+                const options = await window.pywebview.api.get_router_credential_options();
+                document.getElementById('router-remember-password').checked = !!options.remember_password;
+                document.getElementById('router-auto-login').checked = !!options.auto_login;
+            } catch (error) { console.warn('Gagal memuat opsi login router:', error); }
+        }
         async function loginRouterFromUi() {
             const passwordInput = document.getElementById('router-login-password');
             const password = passwordInput?.value || '';
@@ -1172,7 +1190,10 @@ HTML_CONTENT = """
                 const result = await window.pywebview.api.login_router(password);
                 if (passwordInput) passwordInput.value = '';
                 if (result?.success) {
-                    if (status) { status.textContent = `Login berhasil; session router aktif ${result.timeout || 300} detik. Data terlindungi sedang dimuat; password tidak disimpan aplikasi.`; status.className = 'text-[10px] text-emerald-400'; }
+                    const remember = !!document.getElementById('router-remember-password')?.checked;
+                    const autoLogin = !!document.getElementById('router-auto-login')?.checked;
+                    const saved = await window.pywebview.api.set_router_credentials(password, remember, autoLogin);
+                    if (status) { status.textContent = `Login berhasil; session aktif ${result.timeout || 300} detik.` + (saved?.success ? (remember ? ' Password tersimpan terenkripsi.' : ' Password tidak disimpan.') : ' ' + (saved?.error || 'Password gagal disimpan.')); status.className = 'text-[10px] ' + (saved?.success ? 'text-emerald-400' : 'text-amber-400'); }
                     if (typeof fetchTelemetry === 'function') await fetchTelemetry();
                 } else if (status) {
                     status.textContent = (result?.error || 'Login gagal.') + (result?.lock_left ? ` (lock ${result.lock_left}s)` : '');
@@ -1275,9 +1296,18 @@ HTML_CONTENT = """
                 console.error('Gagal memuat pengaturan ping:', error);
             }
             loadStartupSetting();
+            await loadRouterCredentialOptions();
             // Telemetri dimuat setelah splash selesai (judul -> logo -> jeda -> dashboard).
             whenSplashDone(async () => {
                 await ensureRouterConfigured();   // pertama kali: tanya alamat router dulu
+                try {
+                    const options = await window.pywebview.api.get_router_credential_options();
+                    if (options?.auto_login) {
+                        const result = await window.pywebview.api.auto_login_router();
+                        if (result?.success) setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok');
+                        else if (result?.error) setRouterStatus('router-login-status', result.error, 'error');
+                    }
+                } catch (error) { console.error('Auto Login router gagal:', error); }
                 startPolling();
                 startPingMonitor();
             });
@@ -4627,17 +4657,12 @@ class Api:
                 ip, _ = self._normalize_router_ip(data.get("router_ip") or DEFAULT_ROUTER_IP)
                 ui = data.get("ui_settings")
                 ui = {str(k): str(v) for k, v in ui.items()} if isinstance(ui, dict) else {}
+                protected = data.get("router_password_protected")
                 self._config = {"router_ip": ip or DEFAULT_ROUTER_IP, "router_ip_confirmed": bool(data.get("router_ip_confirmed", False)),
-                                "ui_settings": ui}
-                # Remove a password ciphertext left by an older optional auto-login version.
-                if data.pop("router_password_protected", None):
-                    try:
-                        config_path = Path(self._config_file)
-                        temp_path = config_path.with_suffix(".tmp")
-                        temp_path.write_text(json.dumps(self._config, indent=2), encoding="utf-8")
-                        os.replace(temp_path, config_path)
-                    except OSError:
-                        pass
+                                "ui_settings": ui,
+                                "router_password_protected": protected if isinstance(protected, str) else None,
+                                "router_remember_password": bool(data.get("router_remember_password", False)) and isinstance(protected, str),
+                                "router_auto_login": bool(data.get("router_auto_login", False)) and bool(data.get("router_remember_password", False)) and isinstance(protected, str)}
             return dict(self._config)
 
     def _save_config(self, **changes):
@@ -4785,6 +4810,90 @@ class Api:
             self._errors.add("router", "login_router", f"{type(e).__name__}: {e}",
                 dedupe_key=("router", "login_router", type(e).__name__, str(e)[:100]), router_ip=ip)
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    # Password storage uses Windows DPAPI: ciphertext is bound to the current Windows user profile.
+    # No plaintext password or ubus session token is written to the configuration file.
+    def _protect_router_password(self, password):
+        if os.name != "nt":
+            return None, "Penyimpanan password terenkripsi hanya tersedia pada Windows."
+        import base64
+        import ctypes
+        from ctypes import wintypes
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+        raw = password.encode("utf-8")
+        buffer = ctypes.create_string_buffer(raw)
+        source = DATA_BLOB(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)))
+        output = DATA_BLOB()
+        if not ctypes.windll.crypt32.CryptProtectData(ctypes.byref(source), "IRA ZTE router credential", None, None, None, 0, ctypes.byref(output)):
+            return None, f"Windows DPAPI gagal melindungi password (kode {ctypes.GetLastError()})."
+        try:
+            encrypted = ctypes.string_at(output.pbData, output.cbData)
+            return base64.b64encode(encrypted).decode("ascii"), None
+        finally:
+            ctypes.windll.kernel32.LocalFree(output.pbData)
+
+    def _unprotect_router_password(self, protected):
+        if os.name != "nt" or not protected:
+            return None
+        import base64
+        import ctypes
+        from ctypes import wintypes
+        class DATA_BLOB(ctypes.Structure):
+            _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_byte))]
+        raw = base64.b64decode(protected, validate=True)
+        buffer = ctypes.create_string_buffer(raw)
+        source = DATA_BLOB(len(raw), ctypes.cast(buffer, ctypes.POINTER(ctypes.c_byte)))
+        output = DATA_BLOB()
+        if not ctypes.windll.crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None, 0, ctypes.byref(output)):
+            return None
+        try:
+            return ctypes.string_at(output.pbData, output.cbData).decode("utf-8")
+        finally:
+            ctypes.windll.kernel32.LocalFree(output.pbData)
+
+    def get_router_credential_options(self):
+        config = self._load_config()
+        return {"remember_password": bool(config.get("router_remember_password")),
+                "auto_login": bool(config.get("router_auto_login"))}
+
+    @_record_failures("router_credentials", skip_params=("password",))
+    def set_router_credentials(self, password, remember=False, auto_login=False):
+        remember, auto_login = bool(remember), bool(auto_login)
+        if auto_login and not remember:
+            return {"success": False, "error": "Auto Login memerlukan Remember Password."}
+        protected = None
+        if remember:
+            protected, error = self._protect_router_password(str(password or ""))
+            if error:
+                return {"success": False, "error": error}
+        with self._config_write_lock:
+            error = self._save_config(router_password_protected=protected,
+                router_remember_password=remember, router_auto_login=auto_login)
+        return {"success": not error, "error": error}
+
+    @_record_failures("router_login")
+    def auto_login_router(self):
+        config = self._load_config()
+        if not config.get("router_auto_login") or not config.get("router_password_protected"):
+            return {"success": False, "skipped": True}
+        try:
+            password = self._unprotect_router_password(config["router_password_protected"])
+        except Exception as e:
+            password = None
+            self._errors.add("router", "decrypt_saved_password", f"{type(e).__name__}: {e}")
+        if not password:
+            return {"success": False, "error": "Password tersimpan tidak dapat dibuka. Login ulang diperlukan."}
+        return self.login_router(password)
+
+    def clear_router_credentials(self):
+        with self._config_write_lock:
+            error = self._save_config(router_password_protected=None,
+                router_remember_password=False, router_auto_login=False)
+        with self._router_session_lock:
+            self._router_session_token = None
+            self._router_session_expiry = 0.0
+        return {"success": not error, "error": error}
 
     def _router_request(self, ip, timeout=3):
         """Read public telemetry and, when logged in, the protected router/WAN/data endpoints."""
