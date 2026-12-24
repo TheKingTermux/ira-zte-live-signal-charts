@@ -5508,6 +5508,7 @@ class Api:
             salt_resp = requests.post(url, json=salt_payload,
                 headers=self._ubus_headers(ip, "web_login_info"), timeout=8, verify=False)
             salt_resp.raise_for_status()
+            self._capture_router_webtoken(salt_resp)
             salt_items = salt_resp.json()
             salt_obj = self._ubus_result_object(salt_items[0] if isinstance(salt_items, list) and salt_items else salt_items)
             salt = (salt_obj or {}).get("zte_web_sault")
@@ -5520,6 +5521,7 @@ class Api:
             login_resp = requests.post(url, json=login_payload,
                 headers=self._ubus_headers(ip, "web_login"), timeout=8, verify=False)
             login_resp.raise_for_status()
+            self._capture_router_webtoken(login_resp)
             login_items = login_resp.json()
             login_obj = self._ubus_result_object(login_items[0] if isinstance(login_items, list) and login_items else login_items)
             if not login_obj or int(login_obj.get("result", -1)) != 0 or not login_obj.get("ubus_rpc_session"):
