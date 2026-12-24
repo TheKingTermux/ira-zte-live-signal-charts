@@ -5477,13 +5477,17 @@ class Api:
             return self._router_webtoken
 
     def _ubus_headers(self, ip, tag):
-        return {
+        headers = {
             "Content-Type": "application/json",
             "Referer": f"http://{ip}/index.html",
             "Origin": f"http://{ip}",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36",
             "z-mode": "0", "z-tag": tag, "X-Requested-With": "XMLHttpRequest",
         }
+        webtoken = self._current_router_webtoken()
+        if webtoken:
+            headers["Cookie"] = f'webtoken="{webtoken}"'
+        return headers
 
     @staticmethod
     def _ubus_result_object(item):
