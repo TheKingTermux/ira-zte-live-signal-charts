@@ -191,6 +191,13 @@ HTML_CONTENT = """
             scrollbar-gutter: stable;
         }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
+        #dashboard-main.dashboard-scrollable { scrollbar-width: thin; scrollbar-color: #475569 transparent; }
+        body.theme-light #dashboard-main.dashboard-scrollable { scrollbar-color: #94a3b8 transparent; }
+        #dashboard-main.dashboard-scrollable::-webkit-scrollbar { width: 8px; }
+        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-track { background: transparent; }
+        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+        body.theme-light #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #94a3b8; }
+        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
@@ -1175,6 +1182,51 @@ HTML_CONTENT = """
                 } else setRouterStatus('router-login-status', remember ? 'Opsi login tersimpan.' : 'Password tersimpan dihapus.', 'ok');
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
+        let routerSessionKeeperTimer = null, routerSessionExpiryAt = 0, routerSessionRefreshBusy = false, routerRefreshSeq = 0;
+        const pendingRouterRefresh = new Map();
+        window.onRouterSessionRefreshResult = (id, result) => { const resolve = pendingRouterRefresh.get(id); if (resolve) { pendingRouterRefresh.delete(id); resolve(result); } };
+        function routerAppIsActive() { return document.visibilityState === 'visible' && document.hasFocus(); }
+        function stopRouterSessionKeeper() { if (routerSessionKeeperTimer) clearTimeout(routerSessionKeeperTimer); routerSessionKeeperTimer = null; }
+        function scheduleRouterSessionRefresh() {
+            stopRouterSessionKeeper();
+            if (!routerAppIsActive() || !routerSessionExpiryAt) return;
+            routerSessionKeeperTimer = setTimeout(refreshRouterSessionWhileActive, Math.max(1000, routerSessionExpiryAt - Date.now() - 30000));
+        }
+        function startRouterSessionKeeper(timeoutSeconds) { routerSessionExpiryAt = Date.now() + Math.max(60, Number(timeoutSeconds) || 300) * 1000; scheduleRouterSessionRefresh(); }
+        function requestRouterSessionRefresh() {
+            if (window.pywebview?.api?.refresh_router_session) return window.pywebview.api.refresh_router_session();
+            if (window.AndroidBridge?.refreshRouterSessionAsync) return new Promise(resolve => { const id = ++routerRefreshSeq; pendingRouterRefresh.set(id, resolve); window.AndroidBridge.refreshRouterSessionAsync(id); });
+            return Promise.resolve({ success: false, error: 'Bridge sesi router tidak tersedia.' });
+        }
+        async function refreshRouterSessionWhileActive() {
+            stopRouterSessionKeeper();
+            if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt) return;
+            routerSessionRefreshBusy = true;
+            try {
+                const result = await requestRouterSessionRefresh();
+                if (result?.success) { routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000; scheduleRouterSessionRefresh(); }
+                else { routerSessionExpiryAt = 0; console.warn('Sesi router perlu login ulang:', result?.error || 'refresh gagal'); }
+            } catch (error) { routerSessionExpiryAt = 0; console.warn('Gagal memperbarui sesi router:', error); }
+            finally { routerSessionRefreshBusy = false; }
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (routerAppIsActive()) { if (routerSessionExpiryAt && routerSessionExpiryAt <= Date.now()) refreshRouterSessionWhileActive(); else scheduleRouterSessionRefresh(); }
+            else stopRouterSessionKeeper();
+        });
+        window.addEventListener('focus', () => { if (routerSessionExpiryAt && routerSessionExpiryAt <= Date.now()) refreshRouterSessionWhileActive(); else scheduleRouterSessionRefresh(); });
+        window.addEventListener('blur', stopRouterSessionKeeper);
+        window.addEventListener('beforeunload', () => {
+            stopRouterSessionKeeper();
+            try { window.pywebview?.api?.clear_router_refresh_password(); } catch (_) {}
+            try { window.AndroidBridge?.clearRouterRefreshPassword?.(); } catch (_) {}
+        });
+        document.addEventListener('wheel', event => {
+            const scroller = event.target?.closest?.('#router-additional-data .overflow-x-auto');
+            const dashboard = document.getElementById('dashboard-main');
+            if (!scroller || !dashboard?.classList.contains('dashboard-scrollable') || Math.abs(event.deltaY) < Math.abs(event.deltaX) || dashboard.scrollHeight <= dashboard.clientHeight) return;
+            event.preventDefault(); dashboard.scrollTop += event.deltaY;
+        }, { passive: false });
+
         async function loadRouterCredentialOptions() {
             try {
                 const options = await window.pywebview.api.get_router_credential_options();
@@ -1198,6 +1250,7 @@ HTML_CONTENT = """
                 const result = await window.pywebview.api.login_router(password);
                 if (passwordInput) passwordInput.value = '';
                 if (result?.success) {
+                    startRouterSessionKeeper(result.timeout || 300);
                     const remember = !!document.getElementById('router-remember-password')?.checked;
                     const autoLogin = !!document.getElementById('router-auto-login')?.checked;
                     const saved = await window.pywebview.api.set_router_credentials(password, remember, autoLogin);
@@ -1312,7 +1365,7 @@ HTML_CONTENT = """
                     const options = await window.pywebview.api.get_router_credential_options();
                     if (options?.auto_login) {
                         const result = await window.pywebview.api.auto_login_router();
-                        if (result?.success) setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok');
+                        if (result?.success) { startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
                         else if (result?.error) setRouterStatus('router-login-status', result.error, 'error');
                     }
                 } catch (error) { console.error('Auto Login router gagal:', error); }
@@ -4478,6 +4531,7 @@ class Api:
         # Router login state is memory-only: never persisted to config or diagnostic files.
         self._router_session_token = None
         self._router_session_expiry = 0.0
+        self._router_refresh_password = None  # RAM-only; never persisted or exported.
         self._router_session_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
@@ -4813,11 +4867,25 @@ class Api:
             with self._router_session_lock:
                 self._router_session_token = session_token
                 self._router_session_expiry = time.monotonic() + timeout_s
+                self._router_refresh_password = password
             return {"success": True, "timeout": timeout_s}
         except Exception as e:
             self._errors.add("router", "login_router", f"{type(e).__name__}: {e}",
                 dedupe_key=("router", "login_router", type(e).__name__, str(e)[:100]), router_ip=ip)
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def refresh_router_session(self):
+        """Re-authenticate with the RAM-only password while the application is active."""
+        with self._router_session_lock:
+            password = self._router_refresh_password
+        if not password:
+            return {"success": False, "error": "Password sesi sementara tidak tersedia. Login ulang diperlukan."}
+        return self.login_router(password)
+
+    def clear_router_refresh_password(self):
+        with self._router_session_lock:
+            self._router_refresh_password = None
+        return {"success": True}
 
     # Password storage uses Windows DPAPI: ciphertext is bound to the current Windows user profile.
     # No plaintext password or ubus session token is written to the configuration file.
