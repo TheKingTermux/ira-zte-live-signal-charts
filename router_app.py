@@ -4069,7 +4069,7 @@ HTML_CONTENT = """
 </html>
 """
  
-def _load_frontend_runtime_asset(filename):
+# Runtime bundles are pinned and embedded before the WebView is created; no CDN request is needed.\ndef _load_frontend_runtime_asset(filename):
     """Load a pinned frontend runtime from source checkout or PyInstaller's one-file bundle."""
     roots = []
     frozen_root = getattr(sys, "_MEIPASS", None)
