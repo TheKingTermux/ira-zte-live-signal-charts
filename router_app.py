@@ -3850,6 +3850,48 @@ HTML_CONTENT = """
             if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
+        // Animate daily usage rollover from the last value of the previous day.
+        let dailyUsageRolloverAnimation = null;
+        function localUsageDateKey() {
+            const now = new Date();
+            return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+        }
+        function renderDailyUsageValue(valueEl, totalBytes, formatBytes) {
+            if (!valueEl || !Number.isFinite(Number(totalBytes))) return;
+            const target = Math.max(0, Number(totalBytes));
+            const today = localUsageDateKey();
+            let previous = null;
+            try { previous = JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1') || 'null'); } catch (_) {}
+            if (dailyUsageRolloverAnimation) {
+                dailyUsageRolloverAnimation.target = target;
+                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target })); } catch (_) {}
+                return;
+            }
+            if (previous && previous.date && previous.date !== today && Number.isFinite(Number(previous.total))) {
+                const start = Math.max(0, Number(previous.total));
+                const duration = 2400;
+                const state = { start, target, startedAt: 0, frame: 0 };
+                dailyUsageRolloverAnimation = state;
+                const tick = (timestamp) => {
+                    if (!state.startedAt) state.startedAt = timestamp;
+                    const progress = Math.min(1, (timestamp - state.startedAt) / duration);
+                    // Cosine ease-in-out: slow start, faster middle, slow finish.
+                    const eased = 0.5 - Math.cos(Math.PI * progress) / 2;
+                    const current = state.start + (state.target - state.start) * eased;
+                    valueEl.textContent = formatBytes(current);
+                    if (progress < 1) state.frame = requestAnimationFrame(tick);
+                    else {
+                        valueEl.textContent = formatBytes(state.target);
+                        dailyUsageRolloverAnimation = null;
+                    }
+                };
+                valueEl.textContent = formatBytes(start);
+                state.frame = requestAnimationFrame(tick);
+            } else {
+                valueEl.textContent = formatBytes(target);
+            }
+            try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target })); } catch (_) {}
+        }
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
             const authenticated = data?._authenticated === true;
@@ -3930,7 +3972,7 @@ HTML_CONTENT = """
                 const valueEl = document.getElementById(`extra-${period}-usage`);
                 const detailEl = document.getElementById(`extra-${period}-detail`);
                 if (rx || tx) {
-                    if (valueEl) valueEl.textContent = formatBytes(total);
+                    if (valueEl) { if (period === 'day') renderDailyUsageValue(valueEl, total, formatBytes); else valueEl.textContent = formatBytes(total); }
                     setDirectionalDetail(detailEl, rx ? formatBytes(rx.value) : '—', tx ? formatBytes(tx.value) : '—');
                 } else {
                     if (valueEl) valueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
