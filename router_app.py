@@ -1259,6 +1259,8 @@ HTML_CONTENT = """
             if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt) return;
             routerSessionRefreshBusy = true;
             showRouterSessionModal('refreshing');
+            const refreshTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            addHistoryLog('Memperbarui Sesi Router', refreshTime, 'Aplikasi sedang melakukan autentikasi ulang otomatis ke router.');
             try {
                 const result = await requestRouterSessionRefresh();
                 if (result?.success) {
