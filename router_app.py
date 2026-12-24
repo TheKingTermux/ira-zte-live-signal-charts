@@ -1158,7 +1158,7 @@ HTML_CONTENT = """
             }
         }
 
-        function saveRouterCredentialOptions() {
+        async function saveRouterCredentialOptions() {
             const remember = !!document.getElementById('router-remember-password')?.checked;
             const autoLogin = !!document.getElementById('router-auto-login')?.checked;
             if (autoLogin && !remember) {
@@ -1166,6 +1166,14 @@ HTML_CONTENT = """
                 setRouterStatus('router-login-status', 'Auto Login memerlukan Remember Password.', 'error');
                 return;
             }
+            try {
+                const result = await window.pywebview.api.set_router_credential_options(remember, autoLogin);
+                if (!result?.success) {
+                    if (result?.remember_password === false) document.getElementById('router-remember-password').checked = false;
+                    if (result?.auto_login === false) document.getElementById('router-auto-login').checked = false;
+                    setRouterStatus('router-login-status', result?.error || 'Gagal menyimpan opsi login.', 'error');
+                } else setRouterStatus('router-login-status', remember ? 'Opsi login tersimpan.' : 'Password tersimpan dihapus.', 'ok');
+            } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
         async function loadRouterCredentialOptions() {
             try {
@@ -4871,6 +4879,21 @@ class Api:
             error = self._save_config(router_password_protected=protected,
                 router_remember_password=remember, router_auto_login=auto_login)
         return {"success": not error, "error": error}
+
+    def set_router_credential_options(self, remember=False, auto_login=False):
+        remember, auto_login = bool(remember), bool(auto_login)
+        config = self._load_config()
+        if auto_login and not remember:
+            return {"success": False, "remember_password": False, "auto_login": False,
+                    "error": "Auto Login memerlukan Remember Password."}
+        if remember and not config.get("router_password_protected"):
+            return {"success": False, "remember_password": False, "auto_login": False,
+                    "error": "Login ulang dan aktifkan Remember Password untuk menyimpan password."}
+        if not remember:
+            return self.clear_router_credentials()
+        with self._config_write_lock:
+            error = self._save_config(router_remember_password=True, router_auto_login=auto_login)
+        return {"success": not error, "remember_password": True, "auto_login": auto_login, "error": error}
 
     @_record_failures("router_login")
     def auto_login_router(self):
