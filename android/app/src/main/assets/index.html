@@ -2515,10 +2515,40 @@
             renderRouterInsights(data);
         }
         function renderRouterInsights(data){
-            const el=id=>document.getElementById(id),n=Number(data?.real_time);if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=(d?d+'h ':'')+h+'j '+m+'m '+s+'d';}else el('insight-wan-uptime').textContent='—';}
-            const log=data?._router_log_insights||{};if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'System uptime belum terverifikasi';if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'';const ev=Array.isArray(log.events)?log.events.slice(-5).reverse():[];if(el('insight-log-events'))el('insight-log-events').textContent=ev.map(x=>(x.timestamp||'')+' · '+(x.type||'event')+' · '+(x.description||'')).join('\\n')||'Tidak ada event terklasifikasi.';
-            const r=data?._ubus_responses||{},items=[];const walk=(v,d=0)=>{if(d>5||v==null)return;if(Array.isArray(v)){v.forEach(x=>walk(x,d+1));return;}if(typeof v!=='object')return;const k=Object.keys(v).join(' ').toLowerCase();if(/mac|ipaddr|hostname|device_name/.test(k)){items.push(v);return;}Object.values(v).forEach(x=>walk(x,d+1));};['zwrt_router.api.router_wireless_access_list','zwrt_router.api.router_get_modified_lan_hostname'].forEach(k=>walk(r[k]));if(el('insight-device-count'))el('insight-device-count').textContent=items.length+' entri terdeteksi';if(el('insight-device-list'))el('insight-device-list').textContent=items.slice(0,64).map(x=>[x.hostname||x.host_name||x.name||'Device',x.ip||x.ipaddr||'',x.mac||x.macaddr||''].filter(Boolean).join(' · ')).join('\\n')||'Belum ada detail perangkat yang dapat dikenali.';
-            const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · estimasi';
+            const el=id=>document.getElementById(id),n=Number(data?.real_time);
+            if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=(d?d+'h ':'')+h+'j '+m+'m '+s+'d';}else el('insight-wan-uptime').textContent='—';}
+            const log=data?._router_log_insights||{};
+            if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'Belum terverifikasi';
+            if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
+            if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
+            const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
+            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+' · '+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+' · '+(e.description||'')).join('\n')||'Tidak ada event yang dapat diklasifikasikan.';
+            const r=data?._ubus_responses||{};
+            const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
+            const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
+            const lan=Array.isArray(r['zwrt_router.api.router_get_modified_lan_hostname']?.devices)?r['zwrt_router.api.router_get_modified_lan_hostname'].devices:[];
+            const validMac=v=>{const m=String(v||'').toUpperCase();return /^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$/.test(m)&&m!=='00:00:00:00:00:00'&&m!=='FF:FF:FF:FF:FF:FF';};
+            const key=v=>validMac(v.mac_address||v.mac)?String(v.mac_address||v.mac).toUpperCase():'unknown:'+String(v.ip_address||'')+':'+String(v.hostname||'');
+            const storageKey='ira_router_connected_device_history_v1';let history={};
+            try{history=JSON.parse(localStorage.getItem(storageKey)||'{}');if(!history||Array.isArray(history)||typeof history!=='object')history={};}catch(_){history={};}
+            const current=new Map();
+            offline.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'offline'});});
+            online.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'online'});});
+            const now=new Date().toISOString();
+            for(const [id,v] of current){if(id==='unknown::')continue;const old=history[id]||{},access=String(v.access_time||''),validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
+                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname:(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device',ip_address:v.ip_address||old.ip_address||'',interface_type:v.interface_type||old.interface_type||'',address_source:v.address_source||old.address_source||'',first_seen:old.first_seen||(validTime?access:now),last_seen:validTime?access:(old.last_seen||''),last_offline:v.offline_time||old.last_offline||'',status:v._status,last_observed:now,source:'ZTE Wi-Fi'};
+            }
+            try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
+            const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
+            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+' · '+(v.ip_address||'IP tidak tersedia')+' · '+(v.mac_address||'MAC tidak valid')+' · '+(v.interface_type||'Wi-Fi')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?' · Offline: '+v.last_offline:''));
+            const noLive=!online.length&&!offline.length;
+            if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\n')||'Belum ada histori perangkat Wi-Fi.')+(lan.length?'\n\nHostname LAN terdaftar (bukan daftar client aktif):\n'+lan.map(v=>(v.hostname||'Unknown')+' · '+(v.mac||'MAC tidak tersedia')).join('\n'):'');
+            const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
+            add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
+            const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
+            if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
+            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · estimasi';
         }
 
             const now = new Date();
