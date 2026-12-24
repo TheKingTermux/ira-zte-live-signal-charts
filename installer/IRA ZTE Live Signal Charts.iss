@@ -43,7 +43,7 @@ Name: "desktopicon"; Description: "Create a &desktop shortcut"; GroupDescription
 Name: "startup"; Description: "Jalankan {#MyAppName} saat &Windows dimulai"; GroupDescription: "Opsi tambahan:"; Flags: unchecked dontinheritcheck
 
 [Files]
-Source: "..\dist\IRA_ZTE_Live_Signal_Charts-Portable-{#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 
 ; Entri startup (Task Manager > Aplikasi startup) ditulis lewat [Code] di bawah (RegisterStartupEntry), bukan [Registry],
 ; agar status Aktif/Nonaktif yang sudah dipilih pengguna tidak tertimpa saat upgrade.
