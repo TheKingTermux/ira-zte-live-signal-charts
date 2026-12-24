@@ -222,7 +222,7 @@ HTML_CONTENT = """
         .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
         .signal-history-scanline { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 2px; pointer-events: none; opacity: .75; background: linear-gradient(180deg, transparent, #67e8f9, transparent); box-shadow: 0 0 10px #22d3ee; animation: signalHistorySweep 3s ease-in-out infinite; }
         .signal-history-animation-paused .signal-history-scanline { animation-play-state: paused; opacity: .2; }
-        @keyframes signalHistorySweep { 0% { transform: translateX(0); opacity: 0; } 12% { opacity: .8; } 88% { opacity: .8; } 100% { transform: translateX(100%); opacity: 0; } }
+        @keyframes signalHistorySweep { 0% { left: 0; opacity: 0; } 12% { opacity: .8; } 88% { opacity: .8; } 100% { left: 100%; opacity: 0; } }
         @media (prefers-reduced-motion: reduce) { .signal-history-scanline { animation: none !important; display: none; } }
 </style>
 </head>
@@ -2698,7 +2698,7 @@ HTML_CONTENT = """
         }
         function updateSignalHistoryChart(chart, items, key) {
             if (!chart) return;
-            const visible = items.filter(sample => Number.isFinite(Number(sample[key]))).slice(-180);
+            const source = items.filter(sample => sample[key] !== null && sample[key] !== undefined && sample[key] !== '' && Number.isFinite(Number(sample[key])));\n            const stride = Math.max(1, Math.ceil(source.length / 500));\n            const visible = source.filter((sample, index) => index % stride === 0);\n            if (source.length && visible[visible.length - 1] !== source[source.length - 1]) visible.push(source[source.length - 1]);
             chart.data.labels = visible.map(sample => new Date(sample.timestamp).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'}));
             chart.data.datasets[0].data = visible.map(sample => Number(sample[key]));
             chart.update();
