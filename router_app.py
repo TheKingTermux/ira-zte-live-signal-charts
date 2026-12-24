@@ -63,6 +63,22 @@ HTML_CONTENT = """
         .modal-transition {
             transition: opacity 0.25s ease-in-out, transform 0.25s ease-in-out;
         }
+        .router-session-countdown-track {
+            height: 4px; width: 100%; overflow: hidden; border-radius: 999px;
+            background: rgb(148 163 184 / 0.2);
+        }
+        .router-session-countdown-bar {
+            width: 100%; height: 100%; border-radius: inherit;
+            background: linear-gradient(90deg, #f59e0b, #ef4444);
+            transform-origin: left center;
+        }
+        .router-session-countdown-bar.is-counting {
+            animation: routerSessionCountdown 10s linear forwards;
+        }
+        @keyframes routerSessionCountdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+        @media (prefers-reduced-motion: reduce) {
+            .router-session-countdown-bar.is-counting { animation-duration: 10s; }
+        }
         .accordion-content {
             transition: max-height 0.3s ease-in-out, opacity 0.3s ease-in-out;
             max-height: 0;
@@ -856,6 +872,13 @@ HTML_CONTENT = """
             <div id="router-session-icon" class="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold">🔐</div>
             <h3 id="router-session-title" class="text-lg font-bold text-amber-400 text-center mb-2">MEMPERBARUI SESI ROUTER...</h3>
             <p id="router-session-desc" class="text-xs text-slate-300 text-center mb-4">Aplikasi sedang memperbarui autentikasi router. Mohon tunggu sebentar.</p>
+            <div id="router-session-countdown" class="hidden mb-4">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                    <span class="text-[10px] text-slate-400">Modal akan tertutup otomatis dalam 10 detik</span>
+                    <span class="text-[10px] font-semibold text-amber-300">10s</span>
+                </div>
+                <div class="router-session-countdown-track"><div id="router-session-countdown-bar" class="router-session-countdown-bar"></div></div>
+            </div>
             <div id="router-session-actions" class="space-y-2">
                 <button id="router-session-login-button" onclick="openRouterLoginPanel()" class="hidden w-full bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95">🔑 Login Ulang</button>
                 <button onclick="closeRouterSessionModal()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2 px-4 rounded-xl text-xs transition-all active:scale-95">Tutup</button>
@@ -1202,6 +1225,30 @@ HTML_CONTENT = """
         }
 
         let routerSessionFailureNotified = false;
+        let routerSessionModalAutoCloseTimer = null;
+        function stopRouterSessionModalAutoClose() {
+            if (routerSessionModalAutoCloseTimer) clearTimeout(routerSessionModalAutoCloseTimer);
+            routerSessionModalAutoCloseTimer = null;
+            const countdown = document.getElementById('router-session-countdown');
+            const bar = document.getElementById('router-session-countdown-bar');
+            if (countdown) countdown.classList.add('hidden');
+            if (bar) bar.classList.remove('is-counting');
+        }
+        function startRouterSessionModalAutoClose() {
+            stopRouterSessionModalAutoClose();
+            const countdown = document.getElementById('router-session-countdown');
+            const bar = document.getElementById('router-session-countdown-bar');
+            if (countdown) countdown.classList.remove('hidden');
+            if (bar) {
+                bar.classList.remove('is-counting');
+                void bar.offsetWidth;
+                bar.classList.add('is-counting');
+            }
+            routerSessionModalAutoCloseTimer = setTimeout(() => {
+                routerSessionModalAutoCloseTimer = null;
+                closeModal('routerSessionModal', 'routerSessionBox');
+            }, 10000);
+        }
         function showRouterSessionModal(state, detail = '') {
             const title = document.getElementById('router-session-title');
             const desc = document.getElementById('router-session-desc');
@@ -1210,6 +1257,7 @@ HTML_CONTENT = """
             const box = document.getElementById('routerSessionBox');
             if (!title || !desc || !icon || !loginButton || !box) return;
             if (state === 'refreshing') {
+                stopRouterSessionModalAutoClose();
                 title.textContent = 'MEMPERBARUI SESI ROUTER...';
                 desc.textContent = 'Aplikasi sedang memperbarui autentikasi router secara otomatis. Mohon tunggu sebentar.';
                 icon.textContent = '🔐';
@@ -1225,8 +1273,12 @@ HTML_CONTENT = """
                 box.classList.add('border-red-500/80');
             }
             openModal('routerSessionModal', 'routerSessionBox');
+            if (state !== 'refreshing') startRouterSessionModalAutoClose();
         }
-        function closeRouterSessionModal() { closeModal('routerSessionModal', 'routerSessionBox'); }
+        function closeRouterSessionModal() {
+            stopRouterSessionModalAutoClose();
+            closeModal('routerSessionModal', 'routerSessionBox');
+        }
         function openRouterLoginPanel() {
             closeRouterSessionModal();
             const panel = document.getElementById('router-additional-data');
