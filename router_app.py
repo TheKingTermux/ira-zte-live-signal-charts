@@ -1195,6 +1195,16 @@ HTML_CONTENT = """
                 } else setRouterStatus('router-login-status', remember ? 'Opsi login tersimpan.' : 'Password tersimpan dihapus.', 'ok');
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
+        function logRouterSessionDebugEvent(event, timeoutSeconds = 0, trigger = '') {
+            try {
+                if (window.pywebview?.api?.log_router_session_event) {
+                    window.pywebview.api.log_router_session_event(event, timeoutSeconds, trigger);
+                } else if (window.AndroidBridge?.logRouterSessionEvent) {
+                    window.AndroidBridge.logRouterSessionEvent(event, timeoutSeconds, trigger);
+                }
+            } catch (error) { console.warn('Gagal mencatat siklus sesi router ke debug log:', error); }
+        }
+
         let routerSessionFailureNotified = false;
         function showRouterSessionModal(state, detail = '') {
             const title = document.getElementById('router-session-title');
@@ -1234,6 +1244,7 @@ HTML_CONTENT = """
             if (routerSessionFailureNotified) return;
             routerSessionFailureNotified = true;
             const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            logRouterSessionDebugEvent('session_expired');
             addHistoryLog('Sesi Router Kedaluwarsa', time, detail || 'Autentikasi ulang otomatis gagal. Login kembali diperlukan.');
             showRouterSessionModal('expired', detail);
         }
@@ -1259,6 +1270,7 @@ HTML_CONTENT = """
             if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt) return;
             routerSessionRefreshBusy = true;
             showRouterSessionModal('refreshing');
+            logRouterSessionDebugEvent('refresh_started', 0, 'active');
             const refreshTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             addHistoryLog('Memperbarui Sesi Router', refreshTime, 'Aplikasi sedang melakukan autentikasi ulang otomatis ke router.');
             try {
@@ -1266,17 +1278,20 @@ HTML_CONTENT = """
                 if (result?.success) {
                     routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000;
                     routerSessionFailureNotified = false;
+                    logRouterSessionDebugEvent('refresh_success', result.timeout || 300, 'active');
                     closeRouterSessionModal();
                     scheduleRouterSessionRefresh();
                 } else {
                     routerSessionExpiryAt = 0;
                     const detail = result?.error || 'Autentikasi ulang ditolak oleh router.';
+                    logRouterSessionDebugEvent('refresh_failed');
                     console.warn('Sesi router perlu login ulang:', detail);
                     notifyRouterSessionExpired(detail);
                 }
             } catch (error) {
                 routerSessionExpiryAt = 0;
                 const detail = 'Gagal menghubungi router saat memperbarui sesi: ' + (error?.message || error);
+                logRouterSessionDebugEvent('refresh_failed');
                 console.warn(detail);
                 notifyRouterSessionExpired(detail);
             } finally { routerSessionRefreshBusy = false; }
@@ -1323,6 +1338,7 @@ HTML_CONTENT = """
                 if (passwordInput) passwordInput.value = '';
                 if (result?.success) {
                     routerSessionFailureNotified = false;
+                    logRouterSessionDebugEvent('login_success', result.timeout || 300, 'manual');
                     closeRouterSessionModal();
                     startRouterSessionKeeper(result.timeout || 300);
                     const remember = !!document.getElementById('router-remember-password')?.checked;
@@ -1439,7 +1455,7 @@ HTML_CONTENT = """
                     const options = await window.pywebview.api.get_router_credential_options();
                     if (options?.auto_login) {
                         const result = await window.pywebview.api.auto_login_router();
-                        if (result?.success) { routerSessionFailureNotified = false; closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
+                        if (result?.success) { routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', result.timeout || 300, 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
                         else if (result?.error) setRouterStatus('router-login-status', result.error, 'error');
                     }
                 } catch (error) { console.error('Auto Login router gagal:', error); }
@@ -4960,6 +4976,31 @@ class Api:
     def clear_router_refresh_password(self):
         with self._router_session_lock:
             self._router_refresh_password = None
+        return {"success": True}
+
+    def log_router_session_event(self, event, timeout_seconds=0, trigger=""):
+        """Record allowlisted router-session lifecycle metadata; never accept credentials or tokens."""
+        allowed = {"login_success", "auto_login_success", "refresh_started",
+                   "refresh_success", "refresh_failed", "session_expired"}
+        event = str(event or "")
+        if event not in allowed:
+            return {"success": False, "error": "Jenis peristiwa sesi tidak valid."}
+        details = {}
+        if event in ("login_success", "auto_login_success", "refresh_success"):
+            try:
+                timeout = max(0, min(86400, int(timeout_seconds or 0)))
+            except (TypeError, ValueError):
+                timeout = 0
+            if timeout:
+                details["timeout_seconds"] = timeout
+                details["expires_at"] = datetime.fromtimestamp(
+                    time.time() + timeout, timezone.utc
+                ).isoformat(timespec="seconds")
+        if trigger in ("manual", "auto", "active"):
+            details["trigger"] = trigger
+        level = "warning" if event in ("refresh_failed", "session_expired") else "info"
+        self._errors.add("router_session", event, "Router session lifecycle event.",
+                         level=level, **details)
         return {"success": True}
 
     # Password storage uses Windows DPAPI: ciphertext is bound to the current Windows user profile.
