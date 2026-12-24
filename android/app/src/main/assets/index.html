@@ -212,7 +212,7 @@
     </div>
 
     <!-- Main Dashboard Grid (Compact & Non-Scrollable) -->
-    <main class="space-y-2.5 flex-grow flex flex-col justify-center my-auto">
+    <main id="dashboard-main" class="space-y-2.5 flex-grow flex flex-col justify-center my-auto">
         
         <!-- 4 Compact Horizontal Cards -->
         <div class="grid grid-cols-1 gap-2">
@@ -426,6 +426,23 @@
                 </div>
                 <p id="router-ip-status" class="text-[10px] text-slate-500"></p>
             </div>
+
+                    <div id="router-auth-setting" class="rounded-xl border border-amber-900/70 bg-amber-950/15 p-3 space-y-2">
+                        <div>
+                            <div class="text-[11px] font-semibold text-amber-300">Login Router (untuk endpoint lanjutan)</div>
+                            <p class="text-[10px] text-slate-500">Data publik tetap dipantau tanpa login. Login hanya diperlukan bila Anda memilih membuka data terlindungi seperti penggunaan harian/bulanan, rincian WAN, Wi-Fi, atau perangkat terhubung. Password hanya digunakan untuk autentikasi langsung ke router. Jika Remember Password aktif, password disimpan terenkripsi dengan Android Keystore pada perangkat ini.</p>
+                        </div>
+                        <div class="text-[10px] text-slate-400">Username: <code class="text-cyan-300">admin</code> (otomatis, sesuai request login router)</div>
+                        <div>
+                            <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
+                        </div>
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300"><input id="router-remember-password" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Remember Password</label>
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Auto Login saat aplikasi dibuka</label>
+                        <div class="flex gap-2 items-center">
+                            <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
+                            <span id="router-login-status" class="text-[10px] text-slate-400"></span>
+                        </div>
+                    </div>
 
             <div class="grid grid-cols-3 gap-2">
                 <button onclick="togglePingModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-2 py-2 rounded-xl transition-all">🛠️ Ping Tools</button>
@@ -2378,6 +2395,24 @@
         }
 
         function updateUI(data) {
+            renderRouterAdditionalData(data);
+        function renderRouterAdditionalData(data) {
+            const auth=data&&data._authenticated===true; let needed=false;
+            const pick=keys=>{for(const k of keys){const v=data?data[k]:null;if(v!==null&&v!==undefined&&String(v).trim()!=='')return {value:v};}return null;};
+            const card=(id,item,detail)=>{const v=document.getElementById(id),d=document.getElementById(id+'-detail');if(!v)return;v.textContent=item?String(item.value):(auth?'Belum tersedia':'Login untuk melihat');if(d)d.textContent=item?detail:(auth?'Data tidak dikirim router/firmware':'Login router diperlukan');if(!item&&!auth)needed=true;};
+            card('extra-wan-ip',pick(['mwan_wanlan1_wan_ipaddr','ipv4_address']),'Alamat IP dari jaringan operator');
+            const gw=pick(['mwan_wanlan1_wan_gateway']),ipd=document.getElementById('extra-wan-ip-detail');if(ipd&&gw)ipd.textContent='Gateway: '+gw.value;if(!gw&&!auth)needed=true;
+            card('extra-wan-dns',pick(['mwan_wanlan1_prefer_dns_auto','mwan_wanlan1_standby_dns_auto']),'DNS utama/cadangan');
+            card('extra-wifi-24',pick(['main2g_ssid']),'Jaringan Wi-Fi 2.4 GHz');card('extra-wifi-5',pick(['main5g_ssid']),'Jaringan Wi-Fi 5 GHz');
+            const wc=pick(['wireless_num']),ac=pick(['access_total_num']);card('extra-wifi-users',wc||ac,wc?'Perangkat Wi-Fi':'Perangkat Wi-Fi + LAN');
+            const fmt=x=>{let n=Number(x);if(!Number.isFinite(n))return String(x);if(n<1024)return Math.round(n)+' B';const u=['KB','MB','GB','TB'];let i=-1;while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(2)+' '+u[i];};
+            const period=(p,r,t)=>{const a=pick([r]),b=pick([t]),v=document.getElementById('extra-'+p+'-usage'),d=document.getElementById('extra-'+p+'-detail');if(a||b){if(v)v.textContent=fmt(Number(a?.value||0)+Number(b?.value||0));if(d)d.textContent='↓ '+(a?fmt(a.value):'—')+' download · ↑ '+(b?fmt(b.value):'—')+' upload';}else{if(v)v.textContent=auth?'Belum tersedia':'Login untuk melihat';if(d)d.textContent=auth?'Data periode tidak tersedia':'Login router diperlukan';if(!auth)needed=true;}};
+            const down=pick(['real_rx_speed']),up=pick(['real_tx_speed']),sv=document.getElementById('extra-realtime-speed'),sd=document.getElementById('extra-realtime-speed-detail');
+            if(down||up){const m=x=>(Number(x)*8/1000000).toFixed(2);if(sv)sv.textContent=(down?m(down.value):'—')+' / '+(up?m(up.value):'—')+' Mbps';if(sd)sd.textContent='↓ Download · ↑ Upload';}else{if(sv)sv.textContent=auth?'Belum tersedia':'Login untuk melihat';if(!auth)needed=true;}
+            period('total','total_rx_bytes','total_tx_bytes');period('day','day_rx_bytes','day_tx_bytes');period('month','month_rx_bytes','month_tx_bytes');
+            const notice=document.getElementById('router-additional-login');if(notice)notice.classList.toggle('hidden',!needed);
+        }
+
             const now = new Date();
             const hours = String(now.getHours()).padStart(2, '0');
             const minutes = String(now.getMinutes()).padStart(2, '0');
@@ -2629,6 +2664,7 @@
         }
 
         function loadSettings() {
+            try { loadRouterCredentialOptions(); } catch (error) {}
             const storedTheme = safeStorage.getItem('router_theme');
             const savedTheme = ['dark', 'light', 'system'].includes(storedTheme) ? storedTheme : 'dark';
             const storedFreq = safeStorage.getItem('router_freq') || '1000';
@@ -2722,6 +2758,15 @@
                 return false;
             }
         }
+
+        let routerLoginSeq=0;const pendingRouterLogins={};
+        window.onRouterLoginResult=(id,result)=>{const p=pendingRouterLogins[id];if(!p)return;delete pendingRouterLogins[id];clearTimeout(p.timer);p.resolve(result);};
+        function nativeRouterLogin(password,remember,auto){return new Promise((resolve,reject)=>{const id=++routerLoginSeq,t=setTimeout(()=>{delete pendingRouterLogins[id];reject(new Error('Login timeout'));},15000);pendingRouterLogins[id]={resolve,timer:t};try{AndroidBridge.loginRouterAsync(id,password,remember,auto);}catch(e){clearTimeout(t);delete pendingRouterLogins[id];reject(e);}});}
+        function saveRouterCredentialOptions(){const r=!!document.getElementById('router-remember-password').checked,a=!!document.getElementById('router-auto-login').checked;if(a&&!r){document.getElementById('router-remember-password').checked=true;setRouterStatus('router-login-status','Auto Login memerlukan Remember Password.','error');return;}const result=JSON.parse(AndroidBridge.setRouterCredentialOptions(r,a));if(!result.success)setRouterStatus('router-login-status',result.error,'error');}
+        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';try{const r=await nativeRouterLogin(pw,document.getElementById('router-remember-password').checked,document.getElementById('router-auto-login').checked);input.value='';if(r.success){setRouterStatus('router-login-status','Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else setRouterStatus('router-login-status',r.error||'Login gagal.','error');}catch(e){setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
+        let autoLoginSeq=0;window.onRouterAutoLoginResult=(id,r)=>{if(id!==autoLoginSeq||!r)return;if(r.success){setRouterStatus('router-login-status','Auto Login berhasil.','ok');fetchTelemetry();}else if(!r.skipped)setRouterStatus('router-login-status',r.error||'Auto Login gagal.','error');};
+        function loadRouterCredentialOptions(){try{const o=JSON.parse(AndroidBridge.getRouterCredentialOptions());document.getElementById('router-remember-password').checked=!!o.remember_password;document.getElementById('router-auto-login').checked=!!o.auto_login;}catch(e){}}
+        function attemptSavedRouterLogin(){loadRouterCredentialOptions();if(document.getElementById('router-auto-login').checked){autoLoginSeq++;AndroidBridge.autoLoginRouterAsync(autoLoginSeq);}}
 
         async function saveRouterIpSetting() {
             if (await saveRouterIpFrom('router-ip-input', 'router-ip-status')) {
@@ -2977,6 +3022,7 @@
             // Telemetri & ping dimulai setelah splash selesai; pertama kali dibuka, tanya alamat router dulu.
             whenSplashDone(async () => {
                 await ensureRouterConfigured();
+                attemptSavedRouterLogin();
                 fetchTelemetry();
                 pollTimer = setInterval(fetchTelemetry, currentIntervalTime);
                 startLivePing();
