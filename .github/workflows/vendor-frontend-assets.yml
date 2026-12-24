@@ -6,6 +6,8 @@ on:
       - "**"
     paths:
       - "router_app.py"
+      - "tailwind.config.cjs"
+      - "build-assets/frontend/tailwind.input.css"
       - "android/app/src/main/assets/index.html"
       - ".github/workflows/vendor-frontend-assets.yml"
   workflow_dispatch:
@@ -61,6 +63,13 @@ jobs:
           cp build-assets/frontend/LICENSE.tailwindcss android/app/src/main/assets/vendor/
           cp build-assets/frontend/LICENSE.chartjs android/app/src/main/assets/vendor/
           sha256sum build-assets/frontend/*.js
+      - name: Compile static Tailwind CSS for desktop WebView
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes tailwindcss@3.4.17 -c tailwind.config.cjs -i build-assets/frontend/tailwind.input.css -o build-assets/frontend/tailwind.min.css --minify
+          test "$(wc -c < build-assets/frontend/tailwind.min.css)" -gt 10000
+          grep -Fq '.flex{display:flex}' build-assets/frontend/tailwind.min.css
       - name: Validate Python and JavaScript syntax
         shell: bash
         run: |
