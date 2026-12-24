@@ -1505,7 +1505,7 @@ HTML_CONTENT = """
         }
         function scheduleRouterSessionRefresh() {
             stopRouterSessionKeeper();
-            if (!routerAppIsActive() || !routerSessionExpiryAt || routerSessionRefreshBusy) return;
+            if (!routerAppIsActive() || !routerSessionExpiryAt) return;
             const generation = routerSessionScheduleGeneration;
             const delay = Math.max(1000, routerSessionExpiryAt - Date.now() - 30000);
             routerSessionKeeperTimer = setTimeout(() => {
@@ -5524,7 +5524,7 @@ class Api:
             with self._router_session_lock:
                 password = self._router_refresh_password
                 remaining = int(self._router_session_expiry - time.monotonic())
-                if self._router_session_token and remaining > 60:
+                if self._router_session_token and remaining > 30:
                     return {"success": True, "timeout": remaining}
             if not password:
                 return {"success": False, "error": "Password sesi sementara tidak tersedia. Login ulang diperlukan."}
