@@ -41,7 +41,7 @@ HTML_CONTENT = """
 <head>
     <meta charset="UTF-8">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <script>/* LOCAL_TAILWIND_RUNTIME */</script>
+    <style>/* LOCAL_TAILWIND_CSS */</style>
     <!-- Chart.js is embedded from the bundled local runtime asset. -->
     <script>/* LOCAL_CHART_RUNTIME */</script>
     <style>
@@ -970,8 +970,15 @@ HTML_CONTENT = """
         };
         window.addEventListener('pywebviewready', window.__iraFlushStartupEvents);
 
-        // Tailwind Play CDN builds its stylesheet at runtime. Verify the generated utility
-        // rules after DOM parsing instead of assuming that executing the bundle means CSS is ready.
+        // Tailwind is compiled to static CSS during the build and embedded before WebView starts.
+        // Register diagnostics before third-party scripts so initialization errors are not missed.
+        window.__iraFrontendRuntimeErrors = [];
+        window.addEventListener('error', function(event) {
+            const detail = (event && event.message || 'Unknown error') + ' | ' +
+                (event && event.filename || '') + ':' + (event && event.lineno || 0) + ':' + (event && event.colno || 0);
+            window.__iraFrontendRuntimeErrors.push(detail);
+            if (window.__iraFrontendRuntimeErrors.length > 30) window.__iraFrontendRuntimeErrors.shift();
+        });
         window.addEventListener('load', function() {
             setTimeout(function() {
                 try {
@@ -982,13 +989,14 @@ HTML_CONTENT = """
                     window.__iraFrontendRuntimeStatus = status;
                     if (!flexReady && window.__iraReportStartup) {
                         window.__iraReportStartup('tailwind_runtime_missing',
-                            'Bundle Tailwind dieksekusi=' + !!status.tailwindBundleExecuted +
+                            'CSS Tailwind tertanam=' + !!status.tailwindCssEmbedded +
                             '; utility .flex belum menghasilkan display:flex.');
                     }
+                    status.chartGlobalAvailable = typeof window.Chart === 'function';
                     if (!status.chartGlobalAvailable && window.__iraReportStartup) {
                         window.__iraReportStartup('chart_global_missing',
-                            'Bundle Chart.js dieksekusi=' + !!status.chartBundleExecuted +
-                            '; window.Chart tidak tersedia.');
+                            'Chart.js lokal tidak menghasilkan global window.Chart. Error awal: ' +
+                            (window.__iraFrontendRuntimeErrors || []).join(' || ').slice(0, 1200));
                     }
                 } catch (error) {
                     if (window.__iraReportStartup) window.__iraReportStartup('frontend_runtime_check_error', error?.stack || error?.message || error);
@@ -4165,15 +4173,24 @@ def _load_frontend_runtime_asset(filename):
     raise FileNotFoundError(f"Frontend runtime asset '{filename}' tidak ditemukan. Lokasi diperiksa: {searched}")
 
 
+def _embed_frontend_css(html, marker, filename):
+    """Embed precompiled, offline Tailwind CSS; no browser-side compiler/runtime is required."""
+    source = _load_frontend_runtime_asset(filename)
+    if html.count(marker) != 1:
+        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
+    replacement = "<style>\\n" + source + "\\n</style>"
+    return html.replace(marker, replacement, 1)
+
+
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed local JavaScript and expose execution status for WebView diagnostics."""
+    """Embed local JavaScript and expose verified global availability for WebView diagnostics."""
     source = _load_frontend_runtime_asset(filename)
     runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
     status_key = "tailwindBundleExecuted" if runtime_name == "tailwind" else "chartBundleExecuted"
     status_check = (
         "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {};"
         f"window.__iraFrontendRuntimeStatus.{status_key} = true;"
-        + ("" if runtime_name == "tailwind" else "window.__iraFrontendRuntimeStatus.chartGlobalAvailable = !!window.Chart;")
+        + ("window.__iraFrontendRuntimeStatus.chartGlobalAvailable = typeof window.Chart === 'function';" if runtime_name == "chart" else "")
         + "</script>"
     )
     # Report success only after the bundle has actually executed. The previous order
@@ -4215,7 +4232,7 @@ def _write_startup_log(event, detail=""):
         pass
 
 
-HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_TAILWIND_RUNTIME */", "tailwindcss-3.4.17.js")
+HTML_CONTENT = _embed_frontend_css(HTML_CONTENT, "/* LOCAL_TAILWIND_CSS */", "tailwind.min.css")
 HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_CHART_RUNTIME */", "chart.umd.min.js")
 
 HTML_CONTENT = HTML_CONTENT.replace("__APP_VERSION__", APP_VERSION)
