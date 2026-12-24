@@ -3864,24 +3864,27 @@ HTML_CONTENT = """
             try { previous = JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1') || 'null'); } catch (_) {}
             if (dailyUsageRolloverAnimation) {
                 dailyUsageRolloverAnimation.target = target;
-                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target })); } catch (_) {}
+                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target, from: dailyUsageRolloverAnimation.start, pending: true })); } catch (_) {}
                 return;
             }
-            if (previous && previous.date && previous.date !== today && Number.isFinite(Number(previous.total))) {
-                const start = Math.max(0, Number(previous.total));
+            const resumePending = previous && previous.date === today && previous.pending === true && Number.isFinite(Number(previous.from));
+            const newDay = previous && previous.date && previous.date !== today && Number.isFinite(Number(previous.total));
+            if (resumePending || newDay) {
+                const start = Math.max(0, Number(resumePending ? previous.from : previous.total));
                 const duration = 2400;
                 const state = { start, target, startedAt: 0, frame: 0 };
                 dailyUsageRolloverAnimation = state;
+                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target, from: start, pending: true })); } catch (_) {}
                 const tick = (timestamp) => {
                     if (!state.startedAt) state.startedAt = timestamp;
                     const progress = Math.min(1, (timestamp - state.startedAt) / duration);
                     // Cosine ease-in-out: slow start, faster middle, slow finish.
                     const eased = 0.5 - Math.cos(Math.PI * progress) / 2;
-                    const current = state.start + (state.target - state.start) * eased;
-                    valueEl.textContent = formatBytes(current);
+                    valueEl.textContent = formatBytes(state.start + (state.target - state.start) * eased);
                     if (progress < 1) state.frame = requestAnimationFrame(tick);
                     else {
                         valueEl.textContent = formatBytes(state.target);
+                        try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: state.target, pending: false })); } catch (_) {}
                         dailyUsageRolloverAnimation = null;
                     }
                 };
@@ -3889,8 +3892,8 @@ HTML_CONTENT = """
                 state.frame = requestAnimationFrame(tick);
             } else {
                 valueEl.textContent = formatBytes(target);
+                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target, pending: false })); } catch (_) {}
             }
-            try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target })); } catch (_) {}
         }
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
