@@ -653,6 +653,35 @@ class MainActivity : Activity() {
 
         private val historyFileLock = Any()
 
+        private fun readPrivateJson(name: String): String = synchronized(historyFileLock) {
+            runCatching { File(filesDir, name).takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}" }.getOrDefault("{}")
+        }
+
+        private fun savePrivateJson(name: String, json: String?, maxBytes: Int = 4 * 1024 * 1024): Boolean = synchronized(historyFileLock) {
+            try {
+                val raw = json?.takeIf { it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= maxBytes }
+                    ?: return@synchronized false
+                val parsed = JSONObject(raw)
+                val file = File(filesDir, name)
+                val temp = File(filesDir, "$name.tmp")
+                FileOutputStream(temp).use { stream ->
+                    stream.write(parsed.toString(2).toByteArray(Charsets.UTF_8))
+                    stream.fd.sync()
+                }
+                if (file.exists() && !file.delete()) return@synchronized false
+                if (!temp.renameTo(file)) { temp.delete(); return@synchronized false }
+                true
+            } catch (e: Exception) {
+                logError("storage", "save_$name", e)
+                false
+            }
+        }
+
+        @JavascriptInterface fun getDeviceJson(): String = readPrivateJson("device.json")
+        @JavascriptInterface fun saveDeviceJson(json: String?): Boolean = savePrivateJson("device.json", json)
+        @JavascriptInterface fun getKeylogJson(): String = readPrivateJson("keylog.json")
+        @JavascriptInterface fun saveKeylogJson(json: String?): Boolean = savePrivateJson("keylog.json", json)
+
         @JavascriptInterface
         fun getHistoryJson(): String = synchronized(historyFileLock) {
             runCatching {
