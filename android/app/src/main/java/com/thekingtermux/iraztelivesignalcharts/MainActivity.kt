@@ -1167,7 +1167,8 @@ class MainActivity : Activity() {
                     Triple(114, "zwrt_data", "get_wwaniface"),
                     Triple(115, "uci", "get"),
                     Triple(116, "zwrt_router.api", "router_wireless_access_list"),
-                    Triple(117, "zwrt_router.api", "router_get_modified_lan_hostname")
+                    Triple(117, "zwrt_router.api", "router_get_modified_lan_hostname"),
+                    Triple(118, "zwrt_router.api", "router_offline_list")
                 )
                 val params = mapOf(
                     103 to JSONObject().put("source_module", "web").put("cid", 1),
@@ -1175,7 +1176,8 @@ class MainActivity : Activity() {
                     114 to JSONObject().put("source_module", "web").put("cid", 1).put("connect_status", ""),
                     115 to JSONObject().put("config", "zte_nwinfo").put("section", "ant_ext_inter_state"),
                     116 to JSONObject().put("start_id", 1).put("end_id", 64),
-                    117 to JSONObject()
+                    117 to JSONObject(),
+                    118 to JSONObject().put("start_id", 1).put("end_id", 64)
                 )
                 val authPayload = JSONArray()
                 calls.forEach { (id, service, method) ->
