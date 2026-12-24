@@ -990,7 +990,7 @@ HTML_CONTENT = """
                 const heading = document.createElement('strong'); heading.textContent = 'Dashboard belum berhasil diinisialisasi';
                 const message = document.createElement('p');
                 message.style.cssText = 'margin:6px 0 10px;color:#fde68a;';
-                message.textContent = 'Proses startup belum selesai. Kirim file %LOCALAPPDATA%/IRA_ZTE_Live_Signal_Charts/logs/startup.log agar penyebabnya bisa ditelusuri.';
+                message.textContent = 'Proses startup belum selesai. Kirim file %LOCALAPPDATA%/IRA ZTE Live Signal Charts/logs/startup.log agar penyebabnya bisa ditelusuri.';
                 const retry = document.createElement('button'); retry.type = 'button'; retry.textContent = 'Muat ulang aplikasi';
                 retry.style.cssText = 'padding:7px 12px;border-radius:8px;background:#b45309;color:white;font-weight:700;';
                 retry.addEventListener('click', function() { window.location.reload(); });
@@ -4108,11 +4108,29 @@ def _embed_frontend_runtime(html, marker, filename):
     return html.replace(marker, replacement, 1)
 
 
+APP_DATA_DIR_NAME = "IRA ZTE Live Signal Charts"
+_LEGACY_APP_DATA_DIR_NAME = "IRA_ZTE_Live_Signal_Charts"
+
+
+def _app_data_dir(base):
+    """Use the readable app-data folder and migrate existing underscore-named data once."""
+    root = Path(base)
+    current = root / APP_DATA_DIR_NAME
+    legacy = root / _LEGACY_APP_DATA_DIR_NAME
+    if not current.exists() and legacy.is_dir():
+        try:
+            legacy.rename(current)
+        except OSError:
+            # Keep existing settings/logs usable if migration is blocked by another process.
+            return legacy
+    return current
+
+
 def _write_startup_log(event, detail=""):
     """Write startup diagnostics to the per-user folder (windowed EXE has no console)."""
     try:
         base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())
-        log_path = Path(base) / "IRA_ZTE_Live_Signal_Charts" / "logs" / "startup.log"
+        log_path = _app_data_dir(base) / "logs" / "startup.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
         safe_detail = str(detail or "").replace("\r", " ").replace("\n", " | ")[:1800]
         with log_path.open("a", encoding="utf-8") as stream:
@@ -4127,12 +4145,12 @@ HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_CHART_RUNTIME */"
 HTML_CONTENT = HTML_CONTENT.replace("__APP_VERSION__", APP_VERSION)
 
 def _user_config_dir():
-    """Folder konfigurasi per-pengguna (mis. %APPDATA%\\IRA_ZTE_Live_Signal_Charts di Windows)."""
+    """Folder konfigurasi per-pengguna (mis. %APPDATA%\\IRA ZTE Live Signal Charts di Windows)."""
     if os.name == "nt":
         base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
     else:
         base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "IRA_ZTE_Live_Signal_Charts"
+    return _app_data_dir(base)
 
 
 def _format_wib_datetime(value=None):
