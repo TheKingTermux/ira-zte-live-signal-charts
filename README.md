@@ -65,7 +65,7 @@ Panel **Data Router Tambahan** menyediakan informasi yang tidak selalu tersedia 
 - **Pemakaian data:** statistik pemakaian total, harian, dan bulanan, jika disediakan firmware.
 - **Login router:** masukkan password akun admin router melalui kontrol login pada panel untuk meminta data yang memerlukan autentikasi.
 
-Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data tambahan yang dilindungi hanya diminta setelah autentikasi berhasil; jika belum login atau sesi berakhir, panel akan meminta pengguna untuk login kembali.
+Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data tambahan yang dilindungi hanya diminta setelah autentikasi berhasil; jika belum login atau sesi berakhir, panel akan meminta pengguna untuk login kembali. Fitur panel dan autentikasi tersedia pada aplikasi Windows maupun Android.
 
 ### 2. Diagnostik koneksi dan riwayat
 
@@ -303,7 +303,7 @@ Pengaturan **Frekuensi Update Data** mengubah interval pengambilan data menjadi 
 
 Beberapa endpoint internal ZTE hanya mengembalikan informasi lengkap setelah login. Aplikasi menyediakan autentikasi lokal menggunakan akun `admin` router. Password diproses untuk mekanisme login router dan dikirim hanya ke alamat router lokal yang sedang dikonfigurasi; aplikasi tidak mengirimkannya ke server pengembang.
 
-Token sesi router disimpan **sementara di memori aplikasi** dan memiliki masa berlaku sesuai respons router. Password maupun token sesi tidak disimpan ke konfigurasi aplikasi. Setelah sesi kedaluwarsa atau router menolak sesi, pengguna perlu melakukan login kembali.
+Token sesi router disimpan **sementara di memori aplikasi** dan memiliki masa berlaku sesuai respons router. Secara default password tidak disimpan. Jika **Remember Password** diaktifkan, password disimpan sebagai ciphertext yang dilindungi oleh **Windows DPAPI** pada desktop atau **Android Keystore (AES-GCM)** pada Android. Opsi **Auto Login** akan membaca kredensial terenkripsi tersebut dan melakukan autentikasi ulang saat aplikasi dibuka. Session token tetap tidak pernah disimpan permanen. Menonaktifkan Remember Password akan menghapus kredensial tersimpan.
 
 Jangan gunakan fitur login pada perangkat yang bukan milik Anda atau yang tidak Anda berwenang kelola. Pastikan koneksi ke halaman pengelolaan router berlangsung di jaringan lokal tepercaya.
 
@@ -352,7 +352,7 @@ Ambang batas tersebut merupakan acuan bawaan untuk membantu membaca kondisi siny
 - Implementasi saat ini menonaktifkan peringatan keamanan permintaan urllib3 dan menggunakan verifikasi TLS yang dinonaktifkan pada permintaan router. Hal ini perlu ditinjau kembali jika kode diadaptasi untuk HTTPS.
 - Jalankan aplikasi hanya di jaringan lokal yang tepercaya. **Jangan paparkan antarmuka pengelolaan router ke internet publik.**
 - Riwayat koneksi disimpan selama sesi aplikasi berjalan dan dapat hilang saat aplikasi dimulai ulang atau ketika riwayat dibersihkan.
-- Password login router hanya digunakan untuk proses autentikasi ke router lokal. Password tidak disimpan ke konfigurasi aplikasi maupun dikirim ke server pengembang.
+- Password login router hanya digunakan untuk proses autentikasi ke router lokal dan tidak dikirim ke server pengembang. Penyimpanan opsional menggunakan enkripsi platform (Windows DPAPI / Android Keystore); jangan menyalin ciphertext konfigurasi atau data aplikasi ke perangkat lain dan menganggapnya dapat dipulihkan.
 - Token sesi autentikasi disimpan sementara di memori dan tidak dimasukkan ke laporan diagnostik. Ekspor diagnostik menyertakan inventaris field router dan sumber datanya untuk membantu pemeriksaan, dengan penyamaran informasi sensitif.
 - Ekspor diagnostik tidak dirancang untuk menyertakan password, cookie, token, atau kredensial router, tetapi tetap periksa laporan sebelum membagikannya.
 - Jangan membagikan tangkapan layar, log, atau berkas konfigurasi yang dapat mengungkap alamat jaringan, identitas perangkat, atau informasi pribadi tanpa memeriksanya terlebih dahulu.
@@ -375,7 +375,7 @@ Workflow akan membuat versi rilis, menjalankan build desktop dan Android, lalu m
 
 ## Status Proyek
 
-Proyek ini terutama ditujukan untuk pemantauan pribadi router IRA (Internet Rakyat) merek ZTE dengan model MC8501. Perubahan firmware dapat memengaruhi endpoint internal maupun kolom telemetri yang dikembalikan perangkat. Tidak semua fitur memiliki perilaku identik di desktop dan Android karena sebagian fungsi menggunakan integrasi native masing-masing platform.
+Proyek ini terutama ditujukan untuk pemantauan pribadi router IRA (Internet Rakyat) merek ZTE dengan model MC8501. Perubahan firmware dapat memengaruhi endpoint internal maupun kolom telemetri yang dikembalikan perangkat. Fitur Data Router Tambahan, autentikasi admin, Remember Password, dan Auto Login tersedia pada desktop dan Android. Penyimpanan kredensial menggunakan mekanisme keamanan native yang berbeda pada masing-masing platform.
 
 Proyek ini dikelola secara independen dan bukan perangkat lunak resmi dari produsen router atau penyedia layanan internet.
 
