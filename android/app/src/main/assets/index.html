@@ -2811,6 +2811,48 @@
 
         function updateUI(data) {
             renderRouterAdditionalData(data);
+        // Animate daily usage rollover from the last value of the previous day.
+        let dailyUsageRolloverAnimation = null;
+        function localUsageDateKey() {
+            const now = new Date();
+            return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+        }
+        function renderDailyUsageValue(valueEl, totalBytes, formatBytes) {
+            if (!valueEl || !Number.isFinite(Number(totalBytes))) return;
+            const target = Math.max(0, Number(totalBytes));
+            const today = localUsageDateKey();
+            let previous = null;
+            try { previous = JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1') || 'null'); } catch (_) {}
+            if (dailyUsageRolloverAnimation) {
+                dailyUsageRolloverAnimation.target = target;
+                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target })); } catch (_) {}
+                return;
+            }
+            if (previous && previous.date && previous.date !== today && Number.isFinite(Number(previous.total))) {
+                const start = Math.max(0, Number(previous.total));
+                const duration = 2400;
+                const state = { start, target, startedAt: 0, frame: 0 };
+                dailyUsageRolloverAnimation = state;
+                const tick = (timestamp) => {
+                    if (!state.startedAt) state.startedAt = timestamp;
+                    const progress = Math.min(1, (timestamp - state.startedAt) / duration);
+                    // Cosine ease-in-out: slow start, faster middle, slow finish.
+                    const eased = 0.5 - Math.cos(Math.PI * progress) / 2;
+                    const current = state.start + (state.target - state.start) * eased;
+                    valueEl.textContent = formatBytes(current);
+                    if (progress < 1) state.frame = requestAnimationFrame(tick);
+                    else {
+                        valueEl.textContent = formatBytes(state.target);
+                        dailyUsageRolloverAnimation = null;
+                    }
+                };
+                valueEl.textContent = formatBytes(start);
+                state.frame = requestAnimationFrame(tick);
+            } else {
+                valueEl.textContent = formatBytes(target);
+            }
+            try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target })); } catch (_) {}
+        }
         function renderRouterAdditionalData(data) {
             const auth=data&&data._authenticated===true; let needed=false;
             const pick=keys=>{for(const k of keys){const v=data?data[k]:null;if(v!==null&&v!==undefined&&String(v).trim()!=='')return {value:v};}return null;};
@@ -2822,7 +2864,7 @@
             const wc=pick(['wireless_num']),ac=pick(['access_total_num']);card('extra-wifi-users',wc||ac,wc?'Perangkat Wi-Fi':'Perangkat Wi-Fi + LAN');
             const fmt=x=>{let n=Number(x);if(!Number.isFinite(n))return String(x);if(n<1024)return Math.round(n)+' B';const u=['KB','MB','GB','TB'];let i=-1;while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(2)+' '+u[i];};
             const setDirectionDetail=(el,downText,upText)=>{if(!el)return;el.replaceChildren();const downEl=document.createElement('span');downEl.className='text-sky-300';downEl.textContent='↓ '+downText+' download';const sep=document.createTextNode(' · ');const upEl=document.createElement('span');upEl.className='text-violet-300';upEl.textContent='↑ '+upText+' upload';el.append(downEl,sep,upEl);};
-            const period=(p,r,t)=>{const a=pick([r]),b=pick([t]),v=document.getElementById('extra-'+p+'-usage'),d=document.getElementById('extra-'+p+'-detail');if(a||b){if(v)v.textContent=fmt(Number(a?.value||0)+Number(b?.value||0));setDirectionDetail(d,a?fmt(a.value):'—',b?fmt(b.value):'—');}else{if(v)v.textContent=auth?'Belum tersedia':'Login untuk melihat';if(d)d.textContent=auth?'Data periode tidak tersedia':'Login router diperlukan';if(!auth)needed=true;}};
+            const period=(p,r,t)=>{const a=pick([r]),b=pick([t]),v=document.getElementById('extra-'+p+'-usage'),d=document.getElementById('extra-'+p+'-detail');if(a||b){if(v){const total=Number(a?.value||0)+Number(b?.value||0);if(p==='day')renderDailyUsageValue(v,total,fmt);else v.textContent=fmt(total);}setDirectionDetail(d,a?fmt(a.value):'—',b?fmt(b.value):'—');}else{if(v)v.textContent=auth?'Belum tersedia':'Login untuk melihat';if(d)d.textContent=auth?'Data periode tidak tersedia':'Login router diperlukan';if(!auth)needed=true;}};
             const down=pick(['real_rx_speed']),up=pick(['real_tx_speed']),dl=document.getElementById('extra-realtime-download'),ul=document.getElementById('extra-realtime-upload');
             if(down||up){const m=x=>(Number(x)*8/1000000).toFixed(2);if(dl)dl.textContent=down?m(down.value):'—';if(ul)ul.textContent=up?m(up.value):'—';}else{const unavailable=auth?'Belum tersedia':'Login untuk melihat';if(dl)dl.textContent=unavailable;if(ul)ul.textContent=unavailable;if(!auth)needed=true;}
             period('total','total_rx_bytes','total_tx_bytes');period('day','day_rx_bytes','day_tx_bytes');period('month','month_rx_bytes','month_tx_bytes');
