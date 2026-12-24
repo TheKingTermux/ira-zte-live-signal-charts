@@ -4226,14 +4226,14 @@ def _embed_frontend_runtime(html, marker, filename):
             "});</script>"
         )
         bundle_script = (
-            "<script>(function(exports, module, define){\\n" + source +
-            "\\n}).call(window, undefined, undefined, undefined);"
+            "<script>(function(exports, module, define){\n" + source +
+            "\n}).call(window, undefined, undefined, undefined);"
             "if (typeof window.Chart !== 'function' && typeof globalThis.Chart === 'function') window.Chart = globalThis.Chart;"
             "</script>"
         )
         replacement = error_capture + bundle_script + status_check
     else:
-        replacement = "<script>\\n" + source + "\\n</script>" + status_check
+        replacement = "<script>\n" + source + "\n</script>" + status_check
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     return html.replace(marker, replacement, 1)
