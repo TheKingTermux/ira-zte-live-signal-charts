@@ -867,7 +867,16 @@
                 tower_issue:     { notes:[392,330,262], wave:'sawtooth', duration:0.30, gap:0.15, volume:0.12 },
                 tower_normal:    { notes:[523,659,784], wave:'sine', duration:0.16, gap:0.07, volume:0.20 },
                 internet_issue:  { notes:[740,440,740,440], wave:'square', duration:0.17, gap:0.17, volume:0.075 },
-                internet_normal: { notes:[392,494,659,784], wave:'triangle', duration:0.13, gap:0.045, volume:0.17 }
+                internet_normal: { notes:[392,494,659,784], wave:'triangle', duration:0.13, gap:0.045, volume:0.17 },
+                auth_refreshing: { notes:[659,784], wave:'sine', duration:0.11, gap:0.08, volume:0.09 },
+                auth_refresh_success: { notes:[523,659,880], wave:'triangle', duration:0.13, gap:0.055, volume:0.15 },
+                auth_session_expired: { notes:[587,392,262], wave:'square', duration:0.22, gap:0.12, volume:0.09 },
+                auth_manual_success: { notes:[440,554,659,880], wave:'sine', duration:0.12, gap:0.045, volume:0.14 },
+                auth_manual_failed: { notes:[330,247], wave:'sawtooth', duration:0.24, gap:0.16, volume:0.08 },
+                auth_auto_success: { notes:[784,988,1175], wave:'triangle', duration:0.09, gap:0.045, volume:0.13 },
+                auth_auto_failed: { notes:[440,330,220], wave:'square', duration:0.18, gap:0.14, volume:0.075 },
+                auth_credentials_saved: { notes:[880,1175], wave:'sine', duration:0.10, gap:0.05, volume:0.11 },
+                auth_credentials_error: { notes:[294,220], wave:'sawtooth', duration:0.20, gap:0.13, volume:0.07 }
             };
             const pattern = patterns[type] || patterns.tower_issue;
             try {
@@ -2992,6 +3001,7 @@
             const box = document.getElementById('routerSessionBox');
             if (!title || !desc || !icon || !loginButton || !box) return;
             if (state === 'refreshing') {
+                playAlertSound('auth_refreshing');
                 stopRouterSessionModalAutoClose();
                 title.textContent = 'MEMPERBARUI SESI ROUTER...';
                 desc.textContent = 'Aplikasi sedang memperbarui autentikasi router secara otomatis. Mohon tunggu sebentar.';
@@ -3000,6 +3010,7 @@
                 box.classList.remove('border-red-500/80');
                 box.classList.add('border-amber-500/80');
             } else {
+                playAlertSound('auth_session_expired');
                 title.textContent = 'SESI ROUTER KEDALUWARSA!';
                 desc.textContent = 'Autentikasi ulang otomatis gagal. ' + (detail || 'Silakan login kembali untuk memuat data router.');
                 icon.textContent = '⚠️';
@@ -3083,6 +3094,7 @@
                     routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000;
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('refresh_success', result.timeout || 300, 'active');
+                    playAlertSound('auth_refresh_success');
                     closeRouterSessionModal(); scheduleRouterSessionRefresh();
                 } else {
                     routerSessionExpiryAt = 0;
@@ -3117,9 +3129,9 @@
         let routerLoginSeq=0;const pendingRouterLogins={};
         window.onRouterLoginResult=(id,result)=>{const p=pendingRouterLogins[id];if(!p)return;delete pendingRouterLogins[id];clearTimeout(p.timer);p.resolve(result);};
         function nativeRouterLogin(password,remember,auto){return new Promise((resolve,reject)=>{const id=++routerLoginSeq,t=setTimeout(()=>{delete pendingRouterLogins[id];reject(new Error('Login timeout'));},15000);pendingRouterLogins[id]={resolve,timer:t};try{AndroidBridge.loginRouterAsync(id,password,remember,auto);}catch(e){clearTimeout(t);delete pendingRouterLogins[id];reject(e);}});}
-        function saveRouterCredentialOptions(){const enabled=!!document.getElementById('router-auto-login').checked;const result=JSON.parse(AndroidBridge.setRouterCredentialOptions(enabled,enabled));if(!result.success){document.getElementById('router-auto-login').checked=false;setRouterStatus('router-login-status',result.error||'Gagal menyimpan opsi login.','error');}else setRouterStatus('router-login-status',enabled?'Password tersimpan terenkripsi; Auto Login aktif.':'Password tersimpan dihapus; Auto Login nonaktif.','ok');}
-        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';const saveAndAutoLogin=!!document.getElementById('router-auto-login').checked;try{const r=await nativeRouterLogin(pw,saveAndAutoLogin,saveAndAutoLogin);input.value='';if(r.success){routerSessionFailureNotified=false;logRouterSessionDebugEvent('login_success',r.timeout||300,'manual');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else setRouterStatus('router-login-status',r.error||'Login gagal.','error');}catch(e){setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
-        let autoLoginSeq=0;window.onRouterAutoLoginResult=(id,r)=>{if(id!==autoLoginSeq||!r)return;if(r.success){routerSessionFailureNotified=false;logRouterSessionDebugEvent('auto_login_success',r.timeout||300,'auto');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Auto Login berhasil.','ok');fetchTelemetry();}else if(!r.skipped)setRouterStatus('router-login-status',r.error||'Auto Login gagal.','error');};
+        function saveRouterCredentialOptions(){const enabled=!!document.getElementById('router-auto-login').checked;const result=JSON.parse(AndroidBridge.setRouterCredentialOptions(enabled,enabled));if(!result.success){document.getElementById('router-auto-login').checked=false;playAlertSound('auth_credentials_error');setRouterStatus('router-login-status',result.error||'Gagal menyimpan opsi login.','error');}else {playAlertSound('auth_credentials_saved');setRouterStatus('router-login-status',enabled?'Password tersimpan terenkripsi; Auto Login aktif.':'Password tersimpan dihapus; Auto Login nonaktif.','ok');}}
+        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';const saveAndAutoLogin=!!document.getElementById('router-auto-login').checked;try{const r=await nativeRouterLogin(pw,saveAndAutoLogin,saveAndAutoLogin);input.value='';if(r.success){playAlertSound('auth_manual_success');routerSessionFailureNotified=false;logRouterSessionDebugEvent('login_success',r.timeout||300,'manual');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else {playAlertSound('auth_manual_failed');setRouterStatus('router-login-status',r.error||'Login gagal.','error');}}catch(e){playAlertSound('auth_manual_failed');setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
+        let autoLoginSeq=0;window.onRouterAutoLoginResult=(id,r)=>{if(id!==autoLoginSeq||!r)return;if(r.success){playAlertSound('auth_auto_success');routerSessionFailureNotified=false;logRouterSessionDebugEvent('auto_login_success',r.timeout||300,'auto');closeRouterSessionModal();startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Auto Login berhasil.','ok');fetchTelemetry();}else if(!r.skipped){playAlertSound('auth_auto_failed');setRouterStatus('router-login-status',r.error||'Auto Login gagal.','error');}};
         function loadRouterCredentialOptions(){try{const o=JSON.parse(AndroidBridge.getRouterCredentialOptions());document.getElementById('router-auto-login').checked=!!o.remember_password&&!!o.auto_login;}catch(e){}}
         function attemptSavedRouterLogin(){loadRouterCredentialOptions();if(document.getElementById('router-auto-login').checked){autoLoginSeq++;AndroidBridge.autoLoginRouterAsync(autoLoginSeq);}}
 
