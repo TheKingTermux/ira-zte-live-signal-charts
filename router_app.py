@@ -4913,9 +4913,6 @@ class Api:
         with self._config_write_lock:
             error = self._save_config(router_password_protected=None,
                 router_remember_password=False, router_auto_login=False)
-        with self._router_session_lock:
-            self._router_session_token = None
-            self._router_session_expiry = 0.0
         return {"success": not error, "error": error}
 
     def _router_request(self, ip, timeout=3):
