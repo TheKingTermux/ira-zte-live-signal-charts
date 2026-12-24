@@ -218,7 +218,13 @@ HTML_CONTENT = """
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
         .chart-container canvas { display: block; width: 100% !important; max-width: 100% !important; }
-    </style>
+            .signal-history-chart-wrap { position: relative; height: 118px; min-width: 0; overflow: hidden; }
+        .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
+        .signal-history-scanline { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 2px; pointer-events: none; opacity: .75; background: linear-gradient(180deg, transparent, #67e8f9, transparent); box-shadow: 0 0 10px #22d3ee; animation: signalHistorySweep 3s ease-in-out infinite; }
+        .signal-history-animation-paused .signal-history-scanline { animation-play-state: paused; opacity: .2; }
+        @keyframes signalHistorySweep { 0% { transform: translateX(0); opacity: 0; } 12% { opacity: .8; } 88% { opacity: .8; } 100% { transform: translateX(100%); opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { .signal-history-scanline { animation: none !important; display: none; } }
+</style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-between select-none relative">
     <div class="hidden bg-slate-100 text-slate-900" aria-hidden="true"></div>
@@ -477,7 +483,15 @@ HTML_CONTENT = """
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><div id="insight-quality-history" class="text-[10px] text-slate-300">Menunggu metrik sinyal…</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
-                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-3 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div></div></div><div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-3 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
+                    <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas><span class="signal-history-scanline"></span></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-orange-300">RSRQ · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrq" aria-label="Grafik historis RSRQ"></canvas><span class="signal-history-scanline"></span></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-emerald-300">SNR · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-snr" aria-label="Grafik historis SNR"></canvas><span class="signal-history-scanline"></span></div></div>
+                    </div>
+                </div>
+                <div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
                 <section class="rounded-xl border border-emerald-900/50 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Network Uptime Monitor</h4><div class="grid grid-cols-2 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Uptime hari ini</div><div id="daily-uptime-value" class="text-sm font-bold text-emerald-300">Mengumpulkan data…</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Downtime hari ini</div><div id="daily-downtime-value" class="text-sm font-bold text-amber-300">—</div></div></div><div id="daily-uptime-history" class="text-[10px] text-slate-300 whitespace-pre-line">Riwayat harian akan muncul setelah pemantauan berjalan.</div><p class="text-[9px] text-slate-500">Waktu ketika aplikasi tidak berjalan tidak dihitung sebagai uptime.</p></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="space-y-1 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="space-y-1 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
@@ -2654,7 +2668,64 @@ HTML_CONTENT = """
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}}
         function loadSmartSignalSettings(){let v={};try{v=JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){};for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
-        function renderSignalHistory(){const p=document.getElementById('signal-history-period')?.value||'86400000',cut=p==='all'?0:Date.now()-Number(p),items=persistedSignalHistory.filter(x=>x.timestamp>=cut),last=items[items.length-1],set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v??'—';};set('signal-history-rsrp',last?' '+last.rsrp+' dBm':null);set('signal-history-rsrq',last?.rsrq!==null&&last?.rsrq!==undefined?last.rsrq+' dB':null);set('signal-history-snr',last?.sinr!==null&&last?.sinr!==undefined?last.sinr+' dB':null);const el=document.getElementById('signal-history-list');if(el)el.textContent=items.slice(-15).reverse().map(x=>new Date(x.timestamp).toLocaleString('id-ID')+' · RSRP '+x.rsrp+' · RSRQ '+(x.rsrq??'—')+' · SNR '+(x.sinr??'—')).join('\n')||'Belum ada sampel pada periode ini.';}
+        let signalHistoryCharts = {};
+        let signalHistoryAnimationPaused = false;
+        function createSignalHistoryChart(canvasId, color, metric, unit) {
+            const canvas = document.getElementById(canvasId);
+            if (!canvas || typeof Chart === 'undefined') return null;
+            return new Chart(canvas.getContext('2d'), {
+                type: 'line',
+                data: { labels: [], datasets: [{ label: metric, data: [], borderColor: color, backgroundColor: color + '22', borderWidth: 2, fill: true, tension: 0.35, cubicInterpolationMode: 'monotone', pointRadius: 0, pointHitRadius: 8 }] },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    animation: { duration: 850, easing: 'easeOutQuart' },
+                    interaction: { intersect: false, mode: 'index' },
+                    plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => metric + ': ' + context.parsed.y + ' ' + unit } } },
+                    scales: {
+                        x: { display: false },
+                        y: { grid: { color: 'rgba(100,116,139,.18)' }, ticks: { color: '#94a3b8', font: { size: 9 }, maxTicksLimit: 4 } }
+                    }
+                }
+            });
+        }
+        function ensureSignalHistoryCharts() {
+            if (Object.keys(signalHistoryCharts).length) return;
+            signalHistoryCharts = {
+                rsrp: createSignalHistoryChart('signal-history-chart-rsrp', '#22d3ee', 'RSRP', 'dBm'),
+                rsrq: createSignalHistoryChart('signal-history-chart-rsrq', '#fb923c', 'RSRQ', 'dB'),
+                snr: createSignalHistoryChart('signal-history-chart-snr', '#34d399', 'SNR', 'dB')
+            };
+        }
+        function updateSignalHistoryChart(chart, items, key) {
+            if (!chart) return;
+            const visible = items.filter(sample => Number.isFinite(Number(sample[key]))).slice(-180);
+            chart.data.labels = visible.map(sample => new Date(sample.timestamp).toLocaleTimeString('id-ID', {hour:'2-digit',minute:'2-digit'}));
+            chart.data.datasets[0].data = visible.map(sample => Number(sample[key]));
+            chart.update();
+        }
+        function toggleSignalHistoryAnimation() {
+            signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
+            const visuals = document.getElementById('signal-history-visuals');
+            const button = document.getElementById('signal-history-animation-toggle');
+            if (visuals) visuals.classList.toggle('signal-history-animation-paused', signalHistoryAnimationPaused);
+            if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
+        }
+        function renderSignalHistory() {
+            const period = document.getElementById('signal-history-period')?.value || '86400000';
+            const cutoff = period === 'all' ? 0 : Date.now() - Number(period);
+            const items = persistedSignalHistory.filter(sample => sample.timestamp >= cutoff);
+            const last = items[items.length - 1];
+            const set = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value ?? '—'; };
+            set('signal-history-rsrp', last ? last.rsrp + ' dBm' : null);
+            set('signal-history-rsrq', last?.rsrq !== null && last?.rsrq !== undefined ? last.rsrq + ' dB' : null);
+            set('signal-history-snr', last?.sinr !== null && last?.sinr !== undefined ? last.sinr + ' dB' : null);
+            ensureSignalHistoryCharts();
+            updateSignalHistoryChart(signalHistoryCharts.rsrp, items, 'rsrp');
+            updateSignalHistoryChart(signalHistoryCharts.rsrq, items, 'rsrq');
+            updateSignalHistoryChart(signalHistoryCharts.snr, items, 'sinr');
+            const list = document.getElementById('signal-history-list');
+            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
+        }
         const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
         function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\n');}
         loadSmartSignalSettings();renderSignalHistory();
