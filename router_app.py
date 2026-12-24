@@ -1269,7 +1269,7 @@ HTML_CONTENT = """
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
-        let persistedQualityScoreHistory=[];
+        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(item=>({...item,displayed:item.displayed!==false,reason:item.reason||'legacy'}));
         let qualityScoreHistoryChart=null;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
