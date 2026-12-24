@@ -3574,9 +3574,10 @@ HTML_CONTENT = """
                     if (!wasInternetOk && internetSuccessCount >= 3) {
                         wasInternetOk = true;
                         closeIssuePopup('internet');
-                        if (internetIssueNotified) {
+                        const hadWanOutage = !!wanOutageStartedAt;
+                        recordWanReconnect();
+                        if (internetIssueNotified || hadWanOutage) {
                             addHistoryLog('Internet Kembali Normal', nowTime);
-                            recordWanReconnect();
                             playAlertSound();
                             showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
                         }
