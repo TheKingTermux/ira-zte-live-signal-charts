@@ -3,7 +3,7 @@
 #endif
 
 #define MyAppName "IRA ZTE Live Signal Charts"
-#define MyAppExeName "IRA_ZTE_Live_Signal_Charts.exe"
+#define MyAppExeName "IRA ZTE Live Signal Charts.exe"
 
 [Setup]
 AppId={{7F3E5E91-8D15-4B7C-AE61-1A2B3C4D5E6F}}
@@ -25,8 +25,8 @@ DefaultDirName={autopf}\IRA ZTE Live Signal Charts
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\dist
-OutputBaseFilename=IRA_ZTE_Live_Signal_Charts-Setup-{#MyAppVersion}
-SetupIconFile=..\build-assets\icons\IRA_ZTE_Live_Signal_Charts.ico
+OutputBaseFilename=IRA ZTE Live Signal Charts Setup {#MyAppVersion}
+SetupIconFile=..\build-assets\icons\IRA ZTE Live Signal Charts.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64
 Compression=lzma2
