@@ -4090,7 +4090,7 @@ def _load_frontend_runtime_asset(filename):
 def _embed_frontend_runtime(html, marker, filename):
     """Embed local JavaScript into HTML so the desktop WebView never requests a CDN."""
     source = _load_frontend_runtime_asset(filename)
-    replacement = "<script>\\n" + source + "\\n</script>"
+    replacement = "<script>\n" + source + "\n</script>"
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     return html.replace(marker, replacement, 1)
@@ -4102,9 +4102,9 @@ def _write_startup_log(event, detail=""):
         base = os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())
         log_path = Path(base) / "IRA_ZTE_Live_Signal_Charts" / "logs" / "startup.log"
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        safe_detail = str(detail or "").replace("\\r", " ").replace("\\n", " | ")[:1800]
+        safe_detail = str(detail or "").replace("\r", " ").replace("\n", " | ")[:1800]
         with log_path.open("a", encoding="utf-8") as stream:
-            stream.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\\n")
+            stream.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\n")
     except Exception:
         pass
 
