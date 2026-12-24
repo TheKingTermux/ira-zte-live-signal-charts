@@ -218,6 +218,10 @@ HTML_CONTENT = """
         #dashboard-main.dashboard-scrollable { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
         #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
+        #router-additional-data { position:relative; z-index:30; isolation:isolate; pointer-events:auto; }
+        #router-additional-toggle { position:relative; z-index:31; width:100%; min-height:38px; pointer-events:auto; touch-action:pan-y; }
+        #router-additional-content { position:relative; z-index:1; pointer-events:auto; }
+        #router-additional-data .overflow-x-auto { touch-action:pan-y; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
@@ -2090,6 +2094,47 @@ HTML_CONTENT = """
             toggle.setAttribute('aria-expanded', String(opening));
             arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
         }
+
+        // Fallback hit-testing: some embedded WebViews leave a transparent layer above
+        // the center of this card. Route clicks/scroll gestures back to the dashboard.
+        (function enableRouterAdditionalInputFallback() {
+            const card = document.getElementById('router-additional-data');
+            const toggle = document.getElementById('router-additional-toggle');
+            const dashboard = document.getElementById('dashboard-main');
+            if (!card || !toggle || !dashboard || card.dataset.inputFallback === '1') return;
+            card.dataset.inputFallback = '1';
+            const inside = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+            document.addEventListener('click', event => {
+                if (toggle.contains(event.target)) return;
+                const rect = toggle.getBoundingClientRect();
+                if (!inside(rect, event.clientX, event.clientY)) return;
+                event.preventDefault();
+                event.stopPropagation();
+                event.stopImmediatePropagation();
+                toggleRouterAdditional();
+            }, true);
+            document.addEventListener('wheel', event => {
+                if (card.contains(event.target) || !inside(card.getBoundingClientRect(), event.clientX, event.clientY)) return;
+                dashboard.scrollTop += event.deltaY;
+                event.preventDefault();
+            }, { capture: true, passive: false });
+            let touchY = null;
+            document.addEventListener('touchstart', event => {
+                if (event.touches.length !== 1 || card.contains(event.target)) { touchY = null; return; }
+                const touch = event.touches[0];
+                touchY = inside(card.getBoundingClientRect(), touch.clientX, touch.clientY) ? touch.clientY : null;
+            }, { capture: true, passive: true });
+            document.addEventListener('touchmove', event => {
+                if (touchY === null || event.touches.length !== 1) return;
+                const touch = event.touches[0];
+                const delta = touchY - touch.clientY;
+                dashboard.scrollTop += delta;
+                touchY = touch.clientY;
+                event.preventDefault();
+            }, { capture: true, passive: false });
+            document.addEventListener('touchend', () => { touchY = null; }, true);
+            document.addEventListener('touchcancel', () => { touchY = null; }, true);
+        })();
 
         async function runPing(btn) {
             const input = document.getElementById('ping-host');
