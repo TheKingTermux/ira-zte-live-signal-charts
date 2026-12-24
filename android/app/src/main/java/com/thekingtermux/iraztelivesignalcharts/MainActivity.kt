@@ -651,6 +651,42 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        private val historyFileLock = Any()
+
+        @JavascriptInterface
+        fun getHistoryJson(): String = synchronized(historyFileLock) {
+            runCatching {
+                File(filesDir, "history.json").takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}"
+            }.getOrDefault("{}")
+        }
+
+        @JavascriptInterface
+        fun saveHistoryJson(json: String?): Boolean = synchronized(historyFileLock) {
+            try {
+                val raw = json?.takeIf { it.isNotBlank() && it.length <= 8 * 1024 * 1024 }
+                    ?: return@synchronized false
+                val data = JSONObject(raw)
+                if (data.optJSONArray("signal_history") == null ||
+                    data.optJSONObject("smart_signal_settings") == null ||
+                    data.optJSONArray("daily_uptime_history") == null) return@synchronized false
+                val file = File(filesDir, "history.json")
+                val temp = File(filesDir, "history.json.tmp")
+                FileOutputStream(temp).use { stream ->
+                    stream.write(data.toString(2).toByteArray(Charsets.UTF_8))
+                    stream.fd.sync()
+                }
+                if (file.exists() && !file.delete()) return@synchronized false
+                if (!temp.renameTo(file)) {
+                    temp.delete()
+                    return@synchronized false
+                }
+                true
+            } catch (e: Exception) {
+                logError("history", "save_history_json", e)
+                false
+            }
+        }
+
         @JavascriptInterface
         fun exportDiagnosticLogs(json: String?) {
             Thread {
