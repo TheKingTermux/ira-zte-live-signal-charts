@@ -107,12 +107,12 @@ jobs:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: |
           mkdir -p dist
-          cp android/app/build/outputs/apk/release/app-release.apk "dist/IRA_ZTE_Live_Signal_Charts-$BUILD_VERSION.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/IRA ZTE Live Signal Charts $BUILD_VERSION.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: android-apk-${{ steps.version.outputs.value }}
-          path: dist/IRA_ZTE_Live_Signal_Charts-${{ steps.version.outputs.value }}.apk
+          name: IRA ZTE Live Signal Charts Android ${{ steps.version.outputs.value }}
+          path: dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk
           if-no-files-found: error
           retention-days: 14
