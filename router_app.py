@@ -41,13 +41,12 @@ HTML_CONTENT = """
 <head>
     <meta charset="UTF-8">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <style>/* LOCAL_TAILWIND_CSS */        /* Router details: animate the disclosure content, not its summary. */
-        #router-additional-data::details-content { display:grid; grid-template-rows:0fr; overflow:hidden; opacity:0; transition:grid-template-rows .46s cubic-bezier(.22,1,.36,1), opacity .28s ease; }
-        #router-additional-data[open]::details-content { grid-template-rows:1fr; opacity:1; }
-        #router-additional-data > .router-additional-content { min-height:0; overflow:hidden; }
+    /* LOCAL_TAILWIND_CSS */
+    <style>
+        /* Router Details reuses the existing signal-criteria accordion animation. */
         /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
-        #settingsBox { min-height:0; }
-        #settingsContent { flex:1 1 0%; min-height:0; height:auto !important; overflow:hidden; position:relative; }
+        #settingsBox { min-height:0; display:flex; flex-direction:column; }
+        #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:calc(92vh - 190px); overflow:hidden; position:relative; }
         #settingsContent > .tab-pane { position:absolute; inset:0; width:100%; height:100%; max-height:100%; min-height:0; overflow-x:hidden; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
         #tab-monitoring { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
         #app-body { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
@@ -429,12 +428,12 @@ HTML_CONTENT = """
 
         
 
-        <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
+        <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <button type="button" onclick="toggleRouterAdditional()" class="w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
                 <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
                 <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
-            </summary>
-            <div class="router-additional-content px-3 pb-3">
+            </button>
+            <div id="router-additional-content" class="accordion-content router-details-content px-3 pb-3">
                 <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
                 <div id="router-additional-login" class="hidden mb-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-2 text-[10px] text-amber-200">
                     Data publik tetap berjalan. Untuk membuka nilai WAN, Wi-Fi, perangkat, dan pemakaian data yang terlindungi, <button onclick="toggleSettingsModal()" class="underline font-semibold text-amber-100">login ke router melalui Pengaturan</button>.
@@ -468,7 +467,7 @@ HTML_CONTENT = """
                 </div>
                 </div>
             </div>
-        </details>
+        </div>
 
         <!-- Signal Rating Criteria Accordion (Dropdown Initially Hidden) -->
         <div class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
@@ -2030,6 +2029,16 @@ HTML_CONTENT = """
                 content.classList.add('open');
                 arrow.style.transform = 'rotate(180deg)';
             }
+        }
+
+
+        function toggleRouterAdditional() {
+            const content = document.getElementById('router-additional-content');
+            const arrow = document.getElementById('router-additional-arrow');
+            if (!content || !arrow) return;
+            const opening = !content.classList.contains('open');
+            content.classList.toggle('open', opening);
+            arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
         async function runPing(btn) {
