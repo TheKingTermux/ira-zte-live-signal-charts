@@ -1120,6 +1120,23 @@ HTML_CONTENT = """
         }
         let connectionHistory = [];
         // Connection state is debounced so a single timeout does not cause alert/recovery flapping.
+        function readLocalHistory(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+        function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
+        function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;return(d?d+'h ':'')+(h?h+'j ':'')+(m?m+'m ':'')+s+'d';}
+        function recordNetworkQualityHistory(score){
+            const target=document.getElementById('insight-quality-history');if(score===null||!Number.isFinite(score)){if(target)target.textContent='Metrik sinyal belum cukup.';return;}
+            const key='ira_network_quality_history_v1',history=readLocalHistory(key),now=Date.now(),last=history[0];
+            if(!last||Math.abs(Number(last.score)-score)>=3||now-Number(last.timestamp||0)>=300000){history.unshift({score,timestamp:now});writeLocalHistory(key,history.slice(0,120));}
+            if(target)target.textContent=readLocalHistory(key).slice(0,8).map(v=>new Date(v.timestamp).toLocaleString('id-ID')+' · '+v.score+'/100').join('\\n')||'Belum ada histori.';
+        }
+        let wanOutageStartedAt=0,wanOutageReason='';
+        try{wanOutageStartedAt=Number(localStorage.getItem('ira_wan_outage_started_at_v1'))||0;wanOutageReason=localStorage.getItem('ira_wan_outage_reason_v1')||'';}catch(_){}
+        function recordWanOutageStart(reason){if(wanOutageStartedAt)return;wanOutageStartedAt=Date.now();wanOutageReason=reason||'WAN tidak tersedia';try{localStorage.setItem('ira_wan_outage_started_at_v1',String(wanOutageStartedAt));localStorage.setItem('ira_wan_outage_reason_v1',wanOutageReason);}catch(_){}renderAutoReconnectHistory();}
+        function recordWanReconnect(){if(!wanOutageStartedAt)return;const endedAt=Date.now(),startedAt=wanOutageStartedAt,events=readLocalHistory('ira_auto_reconnect_history_v1');events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:endedAt-startedAt,reason:wanOutageReason||'WAN terputus'});writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));wanOutageStartedAt=0;wanOutageReason='';try{localStorage.removeItem('ira_wan_outage_started_at_v1');localStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}renderAutoReconnectHistory();}
+        function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\\n')||'Belum ada gangguan WAN yang tercatat.';}
+        function saveSpeedBenchmark(status){const r=status?.results||{},num=v=>v===undefined||v===null||!Number.isFinite(Number(v))?null:Number(v),item={timestamp:Date.now(),server:status?.servers?.download||status?.servers?.latency||'',download:num(r.download?.avg),upload:num(r.upload?.avg),latency:num(r.latency?.avg),jitter:num(r.latency?.jitter)};if(![item.download,item.upload,item.latency].some(v=>v!==null))return;const h=readLocalHistory('ira_speed_benchmark_history_v1');h.unshift(item);writeLocalHistory('ira_speed_benchmark_history_v1',h.slice(0,50));renderSpeedBenchmarkHistory();}
+        function renderSpeedBenchmarkHistory(){const target=document.getElementById('speed-benchmark-history');if(!target)return;target.textContent=readLocalHistory('ira_speed_benchmark_history_v1').slice(0,5).map((v,i)=>{const values=[v.download===null?'DL —':'DL '+Number(v.download).toFixed(2)+' Mbps',v.upload===null?'UL —':'UL '+Number(v.upload).toFixed(2)+' Mbps',v.latency===null?'Ping —':'Ping '+Number(v.latency).toFixed(1)+' ms',v.jitter===null?'':'Jitter '+Number(v.jitter).toFixed(1)+' ms'].filter(Boolean).join(' · ');return(i===0?'Terbaru · ':'')+new Date(v.timestamp).toLocaleString('id-ID')+'\\n'+values+(v.server?'\\n'+v.server:'');}).join('\\n\\n')||'Belum ada hasil benchmark tersimpan.';}
+
         let wasConnected = null;
         let wasInternetOk = null;
         let towerFailCount = 0;
@@ -1292,6 +1309,7 @@ HTML_CONTENT = """
             if (state !== 'refreshing') startRouterSessionModalAutoClose();
         }
         function closeRouterSessionModal() {
+            routerSessionModalDismissed = true;
             stopRouterSessionModalAutoClose();
             closeModal('routerSessionModal', 'routerSessionBox');
         }
@@ -1310,12 +1328,13 @@ HTML_CONTENT = """
             const time = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             logRouterSessionDebugEvent('session_expired');
             addHistoryLog('Sesi Router Kedaluwarsa', time, detail || 'Autentikasi ulang otomatis gagal. Login kembali diperlukan.');
-            showRouterSessionModal('expired', detail);
+            if (!routerSessionModalDismissed) showRouterSessionModal('expired', detail);
         }
 
         let routerSessionKeeperTimer = null, routerSessionExpiryAt = 0, routerSessionRefreshBusy = false, routerRefreshSeq = 0;
+        let routerSessionModalDismissed = false;
         const pendingRouterRefresh = new Map();
-        window.onRouterSessionRefreshResult = (id, result) => { const resolve = pendingRouterRefresh.get(id); if (resolve) { pendingRouterRefresh.delete(id); resolve(result); } };
+        window.onRouterSessionRefreshResult = (id, result) => { const resolve = pendingRouterRefresh.get(id); if (resolve) resolve(result); };
         function routerAppIsActive() { return document.visibilityState === 'visible' && document.hasFocus(); }
         function stopRouterSessionKeeper() { if (routerSessionKeeperTimer) clearTimeout(routerSessionKeeperTimer); routerSessionKeeperTimer = null; }
         function scheduleRouterSessionRefresh() {
@@ -1323,41 +1342,56 @@ HTML_CONTENT = """
             if (!routerAppIsActive() || !routerSessionExpiryAt) return;
             routerSessionKeeperTimer = setTimeout(refreshRouterSessionWhileActive, Math.max(1000, routerSessionExpiryAt - Date.now() - 30000));
         }
-        function startRouterSessionKeeper(timeoutSeconds) { routerSessionExpiryAt = Date.now() + Math.max(60, Number(timeoutSeconds) || 300) * 1000; scheduleRouterSessionRefresh(); }
-        function requestRouterSessionRefresh() {
-            if (window.pywebview?.api?.refresh_router_session) return window.pywebview.api.refresh_router_session();
-            if (window.AndroidBridge?.refreshRouterSessionAsync) return new Promise(resolve => { const id = ++routerRefreshSeq; pendingRouterRefresh.set(id, resolve); window.AndroidBridge.refreshRouterSessionAsync(id); });
-            return Promise.resolve({ success: false, error: 'Bridge sesi router tidak tersedia.' });
+        function startRouterSessionKeeper(timeoutSeconds) {
+            routerSessionFailureNotified = false; routerSessionModalDismissed = false;
+            routerSessionExpiryAt = Date.now() + Math.max(60, Number(timeoutSeconds) || 300) * 1000;
+            scheduleRouterSessionRefresh();
+        }
+        function requestRouterSessionRefresh(timeoutMs = 12000) {
+            return new Promise(resolve => {
+                let settled = false, requestId = null;
+                const finish = result => {
+                    if (settled) return;
+                    settled = true; clearTimeout(timeout);
+                    if (requestId !== null) pendingRouterRefresh.delete(requestId);
+                    resolve(result && typeof result === 'object' ? result : { success: false, error: 'Respons autentikasi router tidak valid.' });
+                };
+                const timeout = setTimeout(() => finish({ success: false, error: 'Router tidak merespons dalam 12 detik. Autentikasi ulang dinyatakan gagal.' }), timeoutMs);
+                try {
+                    if (window.pywebview?.api?.refresh_router_session) {
+                        Promise.resolve(window.pywebview.api.refresh_router_session()).then(finish, error => finish({ success: false, error: error?.message || String(error) }));
+                    } else if (window.AndroidBridge?.refreshRouterSessionAsync) {
+                        requestId = ++routerRefreshSeq; pendingRouterRefresh.set(requestId, finish);
+                        window.AndroidBridge.refreshRouterSessionAsync(requestId);
+                    } else finish({ success: false, error: 'Bridge sesi router tidak tersedia.' });
+                } catch (error) { finish({ success: false, error: error?.message || String(error) }); }
+            });
         }
         async function refreshRouterSessionWhileActive() {
             stopRouterSessionKeeper();
-            if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt) return;
-            routerSessionRefreshBusy = true;
+            if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt || routerSessionFailureNotified) return;
+            routerSessionRefreshBusy = true; routerSessionModalDismissed = false;
             showRouterSessionModal('refreshing');
             logRouterSessionDebugEvent('refresh_started', 0, 'active');
             const refreshTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
             addHistoryLog('Memperbarui Sesi Router', refreshTime, 'Aplikasi sedang melakukan autentikasi ulang otomatis ke router.');
             try {
-                const result = await requestRouterSessionRefresh();
+                const result = await requestRouterSessionRefresh(12000);
                 if (result?.success) {
                     routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000;
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('refresh_success', result.timeout || 300, 'active');
-                    closeRouterSessionModal();
-                    scheduleRouterSessionRefresh();
+                    closeRouterSessionModal(); scheduleRouterSessionRefresh();
                 } else {
                     routerSessionExpiryAt = 0;
                     const detail = result?.error || 'Autentikasi ulang ditolak oleh router.';
-                    logRouterSessionDebugEvent('refresh_failed');
-                    console.warn('Sesi router perlu login ulang:', detail);
+                    logRouterSessionDebugEvent('refresh_failed'); console.warn('Sesi router perlu login ulang:', detail);
                     notifyRouterSessionExpired(detail);
                 }
             } catch (error) {
                 routerSessionExpiryAt = 0;
                 const detail = 'Gagal menghubungi router saat memperbarui sesi: ' + (error?.message || error);
-                logRouterSessionDebugEvent('refresh_failed');
-                console.warn(detail);
-                notifyRouterSessionExpired(detail);
+                logRouterSessionDebugEvent('refresh_failed'); console.warn(detail); notifyRouterSessionExpired(detail);
             } finally { routerSessionRefreshBusy = false; }
         }
         document.addEventListener('visibilitychange', () => {
@@ -1586,43 +1620,22 @@ HTML_CONTENT = """
             }, { once: true });
         });
 
-        function playAlertSound() {
+        async function playAlertSound() {
             try {
-                const ctx = getAudioCtx();
-                if (!ctx) return;
-                if (ctx.state === 'suspended') ctx.resume();
-
-                // A5 -> E5 -> C#5 (menurun, terdengar sebagai peringatan)
-                const notes = [880.00, 659.25, 554.37];
-                const step = 0.28;      // jeda antar nada (detik)
-                const decay = 1.1;      // lama gema tiap nada (detik)
-                const t0 = ctx.currentTime + 0.02;
-
-                notes.forEach((freq, i) => {
-                    const t = t0 + i * step;
-
-                    const master = ctx.createGain();
-                    master.gain.setValueAtTime(0.0001, t);
-                    master.gain.exponentialRampToValueAtTime(0.3, t + 0.015);
-                    master.gain.exponentialRampToValueAtTime(0.0001, t + decay);
-                    master.connect(ctx.destination);
-
-                    // Nada dasar + overtone 2x (lebih lemah) untuk karakter lonceng
-                    [[freq, 1.0], [freq * 2, 0.35]].forEach(([f, level]) => {
-                        const osc = ctx.createOscillator();
-                        const g = ctx.createGain();
-                        osc.type = 'sine';
-                        osc.frequency.setValueAtTime(f, t);
-                        g.gain.setValueAtTime(level, t);
-                        osc.connect(g);
-                        g.connect(master);
-                        osc.start(t);
-                        osc.stop(t + decay + 0.05);
+                const ctx = getAudioCtx(); if (!ctx) return;
+                if (ctx.state !== 'running') await ctx.resume();
+                if (ctx.state !== 'running') return;
+                const notes=[880.00,659.25,554.37],step=0.28,decay=1.1,t0=ctx.currentTime+0.04;
+                notes.forEach((freq,i)=>{
+                    const t=t0+i*step,master=ctx.createGain();
+                    master.gain.setValueAtTime(0.0001,t);master.gain.exponentialRampToValueAtTime(0.3,t+0.015);
+                    master.gain.exponentialRampToValueAtTime(0.0001,t+decay);master.connect(ctx.destination);
+                    [[freq,1.0],[freq*2,0.35]].forEach(([f,level])=>{
+                        const osc=ctx.createOscillator(),gain=ctx.createGain();osc.type='sine';osc.frequency.setValueAtTime(f,t);
+                        gain.gain.setValueAtTime(level,t);osc.connect(gain);gain.connect(master);osc.start(t);osc.stop(t+decay+0.05);
                     });
                 });
-            } catch (e) {
-                console.log("Audio alert suppressed:", e);
-            }
+            } catch(e){console.log('Audio alert suppressed:',e);}
         }
 
         // Smooth settings tabs with content-driven modal height.
@@ -1877,6 +1890,7 @@ HTML_CONTENT = """
         }
 
         function finishSpeedTest(status) {
+            if(status.phase==='done')saveSpeedBenchmark(status);
             const errors = status.phase_errors || {};
             Object.keys(SPEED_PHASES).forEach(kind => {
                 if (status.results && status.results[kind]) return;
@@ -2720,6 +2734,7 @@ HTML_CONTENT = """
         // (tidak bergantung preferensi), ditambah pop-up kecuali disembunyikan pengguna.
         function notifyIssue(kind, message) {
             issueStartedAt[kind] = Date.now();
+            playAlertSound();
             showConnectionNotice('issue', message);
             if (shouldShowIssuePopup(kind)) showIssuePopup(kind);
         }
@@ -3449,8 +3464,10 @@ HTML_CONTENT = """
             const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
             add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
             const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
+            const category=q===null?'Belum tersedia':q>=80?'Sangat Baik':q>=65?'Baik':q>=45?'Cukup':'Buruk';
             if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
-            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · estimasi';
+            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi';
+            recordNetworkQualityHistory(q);renderAutoReconnectHistory();
         }
         function escapeRouterHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
         function renderRouterFieldInventory(data) {
@@ -3483,10 +3500,10 @@ HTML_CONTENT = """
                 internetSuccessCount = wasInternetOk ? 1 : 0;
                 internetFailCount = wasInternetOk ? 0 : 1;
                 if (!wasConnected) {
-                    towerIssueNotified = true;
+                    towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
                     notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
                 } else if (!wasInternetOk) {
-                    internetIssueNotified = true;
+                    internetIssueNotified = true; recordWanOutageStart('Tower tersambung, internet gagal');
                     notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower tersambung, akses internet gagal.');
                 }
             } else {
@@ -3512,7 +3529,7 @@ HTML_CONTENT = """
                         wasConnected = false;
                         wasInternetOk = false;
                         addHistoryLog('Tower Terputus', nowTime, issueNote('tower'));
-                        playAlertSound();
+                        recordWanOutageStart('Tower terputus');
                         towerIssueNotified = true;
                         notifyIssue('tower', '⚠️ GANGGUAN TOWER: koneksi tower terputus.');
                     }
@@ -3531,6 +3548,7 @@ HTML_CONTENT = """
                         closeIssuePopup('internet');
                         if (internetIssueNotified) {
                             addHistoryLog('Internet Kembali Normal', nowTime);
+                            recordWanReconnect();
                             playAlertSound();
                             showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
                         }
@@ -3543,7 +3561,7 @@ HTML_CONTENT = """
                         wasInternetOk = false;
                         internetIssueNotified = true;
                         addHistoryLog('Internet Bermasalah', nowTime, issueNote('internet'));
-                        playAlertSound();
+                        recordWanOutageStart('Internet bermasalah');
                         notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.');
                     }
                 }
