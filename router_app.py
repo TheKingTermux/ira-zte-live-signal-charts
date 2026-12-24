@@ -1246,7 +1246,7 @@ HTML_CONTENT = """
             }
             routerSessionModalAutoCloseTimer = setTimeout(() => {
                 routerSessionModalAutoCloseTimer = null;
-                closeModal('routerSessionModal', 'routerSessionBox');
+                closeRouterSessionModal();
             }, 10000);
         }
         function showRouterSessionModal(state, detail = '') {
