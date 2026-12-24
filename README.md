@@ -72,6 +72,7 @@ Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data ta
 - **Signal History persisten:** sampel RSRP, RSSI, RSRQ, dan SINR/SNR disimpan dan ditampilkan pada grafik historis.
 - **Penyimpanan lokal terpisah:** `history.json` untuk riwayat sinyal, pengaturan Smart Signal Alert, dan ringkasan uptime; `device.json` untuk histori perangkat Wi-Fi/LAN; serta `keylog.json` untuk Restart & Service Events.
 - Ketiga berkas monitoring disimpan di folder data aplikasi yang sama dengan `config.json` dan dibaca kembali otomatis ketika aplikasi dibuka. Data Android berada di penyimpanan privat aplikasi.
+- **Router Insights (Settings → Monitoring):** WAN Connection Uptime, Network Quality Score, riwayat kualitas, Auto Reconnect/WAN Outage, Signal History, perangkat Wi-Fi/LAN, serta Restart & Service Events. Seluruh panel ditampilkan langsung tanpa dropdown.
 - `history.json` dibatasi hingga **15.000 sampel sinyal** dan maksimum **8 MB**; sampel tertua dipangkas ketika batas jumlah tercapai.
 - **Riwayat koneksi** untuk mencatat perubahan status koneksi menara seluler dan internet selama sesi aplikasi.
 - **Notifikasi dan pop-up gangguan** ketika terjadi perubahan atau gangguan koneksi.
