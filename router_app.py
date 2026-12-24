@@ -1925,7 +1925,7 @@ HTML_CONTENT = """
             btn.disabled = true;
             btn.innerText = 'Pinging...';
             outputEl.classList.add('animate-pulse');
-            outputEl.innerText = `Mengirim paket ping ke ${host}...\n`;
+            outputEl.innerText = `Mengirim paket ping ke ${host}...\\n`;
 
             try {
                 let result = await window.pywebview.api.run_ping(host);
@@ -2813,10 +2813,10 @@ HTML_CONTENT = """
             updateSignalHistoryChart(signalHistoryCharts.rsrq, items, 'rsrq');
             updateSignalHistoryChart(signalHistoryCharts.snr, items, 'sinr');
             const list = document.getElementById('signal-history-list');
-            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\n') || 'Belum ada sampel pada periode ini.';
+            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
         }
         const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
-        function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\n');}
+        function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\\n');}
         try { loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) {
             console.error('Gagal menyiapkan Signal History saat startup:', error);
@@ -3680,7 +3680,7 @@ HTML_CONTENT = """
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
             const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
-            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+' · '+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+' · '+(e.description||'')).join('\n')||'Tidak ada event yang dapat diklasifikasikan.';
+            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+' · '+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+' · '+(e.description||'')).join('\\n')||'Tidak ada event yang dapat diklasifikasikan.';
             const r=data?._ubus_responses||{};
             const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
             const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
@@ -3701,7 +3701,7 @@ HTML_CONTENT = """
             const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+' · '+(v.ip_address||'IP tidak tersedia')+' · '+(v.mac_address||'MAC tidak valid')+' · '+(v.interface_type||'Wi-Fi')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?' · Offline: '+v.last_offline:''));
             const noLive=!online.length&&!offline.length;
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\n')||'Belum ada histori perangkat Wi-Fi.')+(lan.length?'\n\nHostname LAN terdaftar (bukan daftar client aktif):\n'+lan.map(v=>(v.hostname||'Unknown')+' · '+(v.mac||'MAC tidak tersedia')).join('\n'):'');
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lan.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lan.map(v=>(v.hostname||'Unknown')+' · '+(v.mac||'MAC tidak tersedia')).join('\\n'):'');
             const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
             add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
             const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
