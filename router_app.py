@@ -3527,6 +3527,11 @@ HTML_CONTENT = """
                 towerFailCount = rawTowerConnected ? 0 : 1;
                 internetSuccessCount = wasInternetOk ? 1 : 0;
                 internetFailCount = wasInternetOk ? 0 : 1;
+                if (wasConnected && wasInternetOk && wanOutageStartedAt) {
+                    // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
+                    recordWanReconnect();
+                    addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
+                }
                 if (!wasConnected) {
                     towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
                     notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
