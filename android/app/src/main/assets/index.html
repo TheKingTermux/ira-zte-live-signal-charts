@@ -157,6 +157,13 @@
         @keyframes splashGrid { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(38px, 38px, 0); } }
         #dashboard-main.dashboard-scrollable { justify-content:flex-start; min-height:0; overflow-y:auto; overscroll-behavior:contain; padding-right:4px; scrollbar-gutter:stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink:0; }
+        #dashboard-main.dashboard-scrollable { scrollbar-width: thin; scrollbar-color: #475569 transparent; }
+        body.theme-light #dashboard-main.dashboard-scrollable { scrollbar-color: #94a3b8 transparent; }
+        #dashboard-main.dashboard-scrollable::-webkit-scrollbar { width: 8px; }
+        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-track { background: transparent; }
+        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
+        body.theme-light #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #94a3b8; }
+        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
     </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 min-h-screen overflow-y-auto p-3 flex flex-col justify-between select-none relative transition-colors duration-300">
@@ -2802,12 +2809,57 @@
             }
         }
 
+        let routerSessionKeeperTimer = null, routerSessionExpiryAt = 0, routerSessionRefreshBusy = false, routerRefreshSeq = 0;
+        const pendingRouterRefresh = new Map();
+        window.onRouterSessionRefreshResult = (id, result) => { const resolve = pendingRouterRefresh.get(id); if (resolve) { pendingRouterRefresh.delete(id); resolve(result); } };
+        function routerAppIsActive() { return document.visibilityState === 'visible' && document.hasFocus(); }
+        function stopRouterSessionKeeper() { if (routerSessionKeeperTimer) clearTimeout(routerSessionKeeperTimer); routerSessionKeeperTimer = null; }
+        function scheduleRouterSessionRefresh() {
+            stopRouterSessionKeeper();
+            if (!routerAppIsActive() || !routerSessionExpiryAt) return;
+            routerSessionKeeperTimer = setTimeout(refreshRouterSessionWhileActive, Math.max(1000, routerSessionExpiryAt - Date.now() - 30000));
+        }
+        function startRouterSessionKeeper(timeoutSeconds) { routerSessionExpiryAt = Date.now() + Math.max(60, Number(timeoutSeconds) || 300) * 1000; scheduleRouterSessionRefresh(); }
+        function requestRouterSessionRefresh() {
+            if (window.pywebview?.api?.refresh_router_session) return window.pywebview.api.refresh_router_session();
+            if (window.AndroidBridge?.refreshRouterSessionAsync) return new Promise(resolve => { const id = ++routerRefreshSeq; pendingRouterRefresh.set(id, resolve); window.AndroidBridge.refreshRouterSessionAsync(id); });
+            return Promise.resolve({ success: false, error: 'Bridge sesi router tidak tersedia.' });
+        }
+        async function refreshRouterSessionWhileActive() {
+            stopRouterSessionKeeper();
+            if (!routerAppIsActive() || routerSessionRefreshBusy || !routerSessionExpiryAt) return;
+            routerSessionRefreshBusy = true;
+            try {
+                const result = await requestRouterSessionRefresh();
+                if (result?.success) { routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000; scheduleRouterSessionRefresh(); }
+                else { routerSessionExpiryAt = 0; console.warn('Sesi router perlu login ulang:', result?.error || 'refresh gagal'); }
+            } catch (error) { routerSessionExpiryAt = 0; console.warn('Gagal memperbarui sesi router:', error); }
+            finally { routerSessionRefreshBusy = false; }
+        }
+        document.addEventListener('visibilitychange', () => {
+            if (routerAppIsActive()) { if (routerSessionExpiryAt && routerSessionExpiryAt <= Date.now()) refreshRouterSessionWhileActive(); else scheduleRouterSessionRefresh(); }
+            else stopRouterSessionKeeper();
+        });
+        window.addEventListener('focus', () => { if (routerSessionExpiryAt && routerSessionExpiryAt <= Date.now()) refreshRouterSessionWhileActive(); else scheduleRouterSessionRefresh(); });
+        window.addEventListener('blur', stopRouterSessionKeeper);
+        window.addEventListener('beforeunload', () => {
+            stopRouterSessionKeeper();
+            try { window.pywebview?.api?.clear_router_refresh_password(); } catch (_) {}
+            try { window.AndroidBridge?.clearRouterRefreshPassword?.(); } catch (_) {}
+        });
+        document.addEventListener('wheel', event => {
+            const scroller = event.target?.closest?.('#router-additional-data .overflow-x-auto');
+            const dashboard = document.getElementById('dashboard-main');
+            if (!scroller || !dashboard?.classList.contains('dashboard-scrollable') || Math.abs(event.deltaY) < Math.abs(event.deltaX) || dashboard.scrollHeight <= dashboard.clientHeight) return;
+            event.preventDefault(); dashboard.scrollTop += event.deltaY;
+        }, { passive: false });
+
         let routerLoginSeq=0;const pendingRouterLogins={};
         window.onRouterLoginResult=(id,result)=>{const p=pendingRouterLogins[id];if(!p)return;delete pendingRouterLogins[id];clearTimeout(p.timer);p.resolve(result);};
         function nativeRouterLogin(password,remember,auto){return new Promise((resolve,reject)=>{const id=++routerLoginSeq,t=setTimeout(()=>{delete pendingRouterLogins[id];reject(new Error('Login timeout'));},15000);pendingRouterLogins[id]={resolve,timer:t};try{AndroidBridge.loginRouterAsync(id,password,remember,auto);}catch(e){clearTimeout(t);delete pendingRouterLogins[id];reject(e);}});}
         function saveRouterCredentialOptions(){const r=!!document.getElementById('router-remember-password').checked,a=!!document.getElementById('router-auto-login').checked;if(a&&!r){document.getElementById('router-remember-password').checked=true;setRouterStatus('router-login-status','Auto Login memerlukan Remember Password.','error');return;}const result=JSON.parse(AndroidBridge.setRouterCredentialOptions(r,a));if(!result.success){loadRouterCredentialOptions();setRouterStatus('router-login-status',result.error||'Gagal menyimpan opsi login.','error');}else setRouterStatus('router-login-status',r?'Opsi login tersimpan.':'Password tersimpan dihapus.','ok');}
-        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';try{const r=await nativeRouterLogin(pw,document.getElementById('router-remember-password').checked,document.getElementById('router-auto-login').checked);input.value='';if(r.success){setRouterStatus('router-login-status','Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else setRouterStatus('router-login-status',r.error||'Login gagal.','error');}catch(e){setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
-        let autoLoginSeq=0;window.onRouterAutoLoginResult=(id,r)=>{if(id!==autoLoginSeq||!r)return;if(r.success){setRouterStatus('router-login-status','Auto Login berhasil.','ok');fetchTelemetry();}else if(!r.skipped)setRouterStatus('router-login-status',r.error||'Auto Login gagal.','error');};
+        async function loginRouterFromUi(){const input=document.getElementById('router-login-password'),pw=input.value;if(!pw){setRouterStatus('router-login-status','Isi password router.','error');return;}const btn=document.getElementById('router-login-button');btn.disabled=true;btn.textContent='Sedang login…';try{const r=await nativeRouterLogin(pw,document.getElementById('router-remember-password').checked,document.getElementById('router-auto-login').checked);input.value='';if(r.success){startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Login berhasil; data sedang dimuat.','ok');await fetchTelemetry();}else setRouterStatus('router-login-status',r.error||'Login gagal.','error');}catch(e){setRouterStatus('router-login-status','Gagal login: '+e.message,'error');}finally{btn.disabled=false;btn.textContent='Login & Muat Data';}}
+        let autoLoginSeq=0;window.onRouterAutoLoginResult=(id,r)=>{if(id!==autoLoginSeq||!r)return;if(r.success){startRouterSessionKeeper(r.timeout||300);setRouterStatus('router-login-status','Auto Login berhasil.','ok');fetchTelemetry();}else if(!r.skipped)setRouterStatus('router-login-status',r.error||'Auto Login gagal.','error');};
         function loadRouterCredentialOptions(){try{const o=JSON.parse(AndroidBridge.getRouterCredentialOptions());document.getElementById('router-remember-password').checked=!!o.remember_password;document.getElementById('router-auto-login').checked=!!o.auto_login;}catch(e){}}
         function attemptSavedRouterLogin(){loadRouterCredentialOptions();if(document.getElementById('router-auto-login').checked){autoLoginSeq++;AndroidBridge.autoLoginRouterAsync(autoLoginSeq);}}
 
