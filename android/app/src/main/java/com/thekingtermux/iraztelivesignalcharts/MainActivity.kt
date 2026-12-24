@@ -1088,10 +1088,11 @@ class MainActivity : Activity() {
             val merged = JSONObject()
             val responseMap = JSONObject()
             val publicReply = ubusPost(ip, "nwinfo_get_netinfo", publicPayload, timeoutMs)
-            publicReply.forEach { item ->
-                val obj = ubusObject(item as? JSONObject)
+            for (index in 0 until publicReply.length()) {
+                val item = publicReply.optJSONObject(index) ?: continue
+                val obj = ubusObject(item)
                 if (obj != null) {
-                    val id = (item as JSONObject).optInt("id")
+                    val id = item.optInt("id")
                     val method = publicCalls.firstOrNull { it.first == id }?.let { "${it.second}.${it.third}" } ?: "unknown"
                     responseMap.put(method, obj)
                     val keys = obj.keys()
@@ -1130,8 +1131,8 @@ class MainActivity : Activity() {
                         .put("params", JSONArray().put(token).put(service).put(method).put(params[id] ?: JSONObject())))
                 }
                 val authReply = ubusPost(ip, "router_get_status", authPayload, timeoutMs.coerceAtLeast(8000))
-                authReply.forEach { item ->
-                    val response = item as? JSONObject ?: return@forEach
+                for (index in 0 until authReply.length()) {
+                    val response = authReply.optJSONObject(index) ?: continue
                     val obj = ubusObject(response)
                     if (obj != null) {
                         val id = response.optInt("id")
