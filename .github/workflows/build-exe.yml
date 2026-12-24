@@ -81,17 +81,17 @@ jobs:
           python -m PyInstaller --clean --noconfirm --onefile --windowed
           --collect-all webview
           --add-data "build-assets/frontend;frontend"
-          --icon build-assets/icons/IRA_ZTE_Live_Signal_Charts.ico
+          --icon build-assets/icons/IRA ZTE Live Signal Charts.ico
           --version-file build-assets/version_info.txt
-          --name IRA_ZTE_Live_Signal_Charts
+          --name "IRA ZTE Live Signal Charts"
           router_app.py
       - name: Name portable EXE
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: |
-          $source = "dist/IRA_ZTE_Live_Signal_Charts.exe"
-          $target = "dist/IRA_ZTE_Live_Signal_Charts-Portable-$($env:BUILD_VERSION).exe"
+          $source = "dist/IRA ZTE Live Signal Charts.exe"
+          $target = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
           if (!(Test-Path $source)) { throw "PyInstaller did not produce the expected EXE: $source" }
           Move-Item -LiteralPath $source -Destination $target
           Write-Host "Created $target"
@@ -127,7 +127,7 @@ jobs:
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
-        run: ./scripts/sign_windows_file.ps1 -File "dist/IRA_ZTE_Live_Signal_Charts-Portable-$($env:BUILD_VERSION).exe"
+        run: ./scripts/sign_windows_file.ps1 -File "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
 
       - name: Install Inno Setup
         shell: pwsh
@@ -142,13 +142,13 @@ jobs:
             $iscc = "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
           }
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler (ISCC.exe) was not found." }
-          & $iscc "/DMyAppVersion=$($env:BUILD_VERSION)" "installer/IRA_ZTE_Live_Signal_Charts.iss"
+          & $iscc "/DMyAppVersion=$($env:BUILD_VERSION)" "installer/IRA ZTE Live Signal Charts.iss"
           if ($LASTEXITCODE -ne 0) { throw "Inno Setup compilation failed with exit code $LASTEXITCODE" }
       - name: Sign installer
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
-        run: ./scripts/sign_windows_file.ps1 -File "dist/IRA_ZTE_Live_Signal_Charts-Setup-$($env:BUILD_VERSION).exe"
+        run: ./scripts/sign_windows_file.ps1 -File "dist/IRA ZTE Live Signal Charts Setup $($env:BUILD_VERSION).exe"
       - name: Remove signing certificate from runner
         if: always()
         shell: pwsh
@@ -159,9 +159,9 @@ jobs:
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: windows-exe-${{ steps.version.outputs.value }}
+          name: IRA ZTE Live Signal Charts Windows ${{ steps.version.outputs.value }}
           path: |
-            dist/IRA_ZTE_Live_Signal_Charts-Portable-${{ steps.version.outputs.value }}.exe
-            dist/IRA_ZTE_Live_Signal_Charts-Setup-${{ steps.version.outputs.value }}.exe
+            dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe
+            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe
           if-no-files-found: error
           retention-days: 14
