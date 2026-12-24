@@ -1271,8 +1271,9 @@ HTML_CONTENT = """
                 const result = await window.pywebview.api.set_router_credential_options(enabled, enabled);
                 if (!result?.success) {
                     document.getElementById('router-auto-login').checked = false;
+                    playAlertSound('auth_credentials_error');
                     setRouterStatus('router-login-status', result?.error || 'Gagal menyimpan opsi login.', 'error');
-                } else setRouterStatus('router-login-status', enabled ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan dihapus; Auto Login nonaktif.', 'ok');
+                } else { playAlertSound('auth_credentials_saved'); setRouterStatus('router-login-status', enabled ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan dihapus; Auto Login nonaktif.', 'ok'); }
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
         function logRouterSessionDebugEvent(event, timeoutSeconds = 0, trigger = '') {
@@ -1318,6 +1319,7 @@ HTML_CONTENT = """
             const box = document.getElementById('routerSessionBox');
             if (!title || !desc || !icon || !loginButton || !box) return;
             if (state === 'refreshing') {
+                playAlertSound('auth_refreshing');
                 stopRouterSessionModalAutoClose();
                 title.textContent = 'MEMPERBARUI SESI ROUTER...';
                 desc.textContent = 'Aplikasi sedang memperbarui autentikasi router secara otomatis. Mohon tunggu sebentar.';
@@ -1326,6 +1328,7 @@ HTML_CONTENT = """
                 box.classList.remove('border-red-500/80');
                 box.classList.add('border-amber-500/80');
             } else {
+                playAlertSound('auth_session_expired');
                 title.textContent = 'SESI ROUTER KEDALUWARSA!';
                 desc.textContent = 'Autentikasi ulang otomatis gagal. ' + (detail || 'Silakan login kembali untuk memuat data router.');
                 icon.textContent = '⚠️';
@@ -1409,6 +1412,7 @@ HTML_CONTENT = """
                     routerSessionExpiryAt = Date.now() + Number(result.timeout || 300) * 1000;
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('refresh_success', result.timeout || 300, 'active');
+                    playAlertSound('auth_refresh_success');
                     closeRouterSessionModal(); scheduleRouterSessionRefresh();
                 } else {
                     routerSessionExpiryAt = 0;
@@ -1464,6 +1468,7 @@ HTML_CONTENT = """
                 if (result?.success) {
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('login_success', result.timeout || 300, 'manual');
+                    playAlertSound('auth_manual_success');
                     closeRouterSessionModal();
                     startRouterSessionKeeper(result.timeout || 300);
                     const saveAndAutoLogin = !!document.getElementById('router-auto-login')?.checked;
@@ -1471,10 +1476,12 @@ HTML_CONTENT = """
                     if (status) { status.textContent = `Login berhasil; session aktif ${result.timeout || 300} detik.` + (saved?.success ? (remember ? ' Password tersimpan terenkripsi.' : ' Password tidak disimpan.') : ' ' + (saved?.error || 'Password gagal disimpan.')); status.className = 'text-[10px] ' + (saved?.success ? 'text-emerald-400' : 'text-amber-400'); }
                     if (typeof fetchTelemetry === 'function') await fetchTelemetry();
                 } else if (status) {
+                    playAlertSound('auth_manual_failed');
                     status.textContent = (result?.error || 'Login gagal.') + (result?.lock_left ? ` (lock ${result.lock_left}s)` : '');
                     status.className = 'text-[10px] text-red-400';
                 }
             } catch (error) {
+                playAlertSound('auth_manual_failed');
                 if (status) { status.textContent = `Gagal login: ${error?.message || error}`; status.className = 'text-[10px] text-red-400'; }
             } finally {
                 if (button) { button.disabled = false; button.textContent = 'Login & Muat Data'; }
@@ -1579,8 +1586,8 @@ HTML_CONTENT = """
                     const options = await window.pywebview.api.get_router_credential_options();
                     if (options?.auto_login) {
                         const result = await window.pywebview.api.auto_login_router();
-                        if (result?.success) { routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', result.timeout || 300, 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
-                        else if (result?.error) setRouterStatus('router-login-status', result.error, 'error');
+                        if (result?.success) { playAlertSound('auth_auto_success'); routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', result.timeout || 300, 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
+                        else if (result?.error) { playAlertSound('auth_auto_failed'); setRouterStatus('router-login-status', result.error, 'error'); }
                     }
                 } catch (error) { console.error('Auto Login router gagal:', error); }
                 startPolling();
@@ -1654,7 +1661,16 @@ HTML_CONTENT = """
                 tower_issue:     { notes:[392,330,262], wave:'sawtooth', duration:0.30, gap:0.15, volume:0.12 },
                 tower_normal:    { notes:[523,659,784], wave:'sine', duration:0.16, gap:0.07, volume:0.20 },
                 internet_issue:  { notes:[740,440,740,440], wave:'square', duration:0.17, gap:0.17, volume:0.075 },
-                internet_normal: { notes:[392,494,659,784], wave:'triangle', duration:0.13, gap:0.045, volume:0.17 }
+                internet_normal: { notes:[392,494,659,784], wave:'triangle', duration:0.13, gap:0.045, volume:0.17 },
+                auth_refreshing: { notes:[659,784], wave:'sine', duration:0.11, gap:0.08, volume:0.09 },
+                auth_refresh_success: { notes:[523,659,880], wave:'triangle', duration:0.13, gap:0.055, volume:0.15 },
+                auth_session_expired: { notes:[587,392,262], wave:'square', duration:0.22, gap:0.12, volume:0.09 },
+                auth_manual_success: { notes:[440,554,659,880], wave:'sine', duration:0.12, gap:0.045, volume:0.14 },
+                auth_manual_failed: { notes:[330,247], wave:'sawtooth', duration:0.24, gap:0.16, volume:0.08 },
+                auth_auto_success: { notes:[784,988,1175], wave:'triangle', duration:0.09, gap:0.045, volume:0.13 },
+                auth_auto_failed: { notes:[440,330,220], wave:'square', duration:0.18, gap:0.14, volume:0.075 },
+                auth_credentials_saved: { notes:[880,1175], wave:'sine', duration:0.10, gap:0.05, volume:0.11 },
+                auth_credentials_error: { notes:[294,220], wave:'sawtooth', duration:0.20, gap:0.13, volume:0.07 }
             };
             const pattern = patterns[type] || patterns.tower_issue;
             try {
