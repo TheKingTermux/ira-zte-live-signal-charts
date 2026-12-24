@@ -4090,7 +4090,6 @@ def _load_frontend_runtime_asset(filename):
 def _embed_frontend_runtime(html, marker, filename):
     """Embed local JavaScript into HTML so the desktop WebView never requests a CDN."""
     source = _load_frontend_runtime_asset(filename)
-    source = re.sub(r"</script", r"<\\/script", source, flags=re.IGNORECASE)
     replacement = "<script>\\n" + source + "\\n</script>"
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
@@ -4112,7 +4111,6 @@ def _write_startup_log(event, detail=""):
 
 HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_TAILWIND_RUNTIME */", "tailwindcss-3.4.17.js")
 HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_CHART_RUNTIME */", "chart.umd.min.js")
-
 
 HTML_CONTENT = HTML_CONTENT.replace("__APP_VERSION__", APP_VERSION)
 
