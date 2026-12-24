@@ -5163,7 +5163,9 @@ class Api:
         self._router_refresh_lock = threading.Lock()
         self._router_method_lock = threading.Lock()
         self._unsupported_router_methods = set()
-        self._keylog_endpoint_disabled = False
+        # WebUI keylog authentication cookie; volatile in-memory only.
+        self._router_webtoken = None
+        self._router_webtoken_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
 
@@ -5432,7 +5434,8 @@ class Api:
                 self._router_refresh_password = None
             with self._router_method_lock:
                 self._unsupported_router_methods.clear()
-            self._keylog_endpoint_disabled = False
+            with self._router_webtoken_lock:
+                self._router_webtoken = None
         return {"success": True, "ip": normalized, "configured": True}
 
     @_record_failures("router_config")
@@ -5456,6 +5459,22 @@ class Api:
             return {"success": True, "ip": target, "message": f"Router terhubung ({target}, {elapsed:.0f} ms)."}
         return {"success": False, "ip": target, "reachable": True,
                 "error": f"{target} dapat dihubungi, tetapi balasannya bukan dari router ZTE yang didukung."}
+
+    def _capture_router_webtoken(self, response):
+        """Capture the latest WebUI webtoken cookie without exposing it in logs."""
+        value = response.cookies.get("webtoken") if getattr(response, "cookies", None) is not None else None
+        if not value:
+            set_cookie = response.headers.get("Set-Cookie", "")
+            match = re.search(r'(?:^|[,;]\\s*)webtoken=(?:"([^";]+)"|([^;,\\s]+))', set_cookie, re.IGNORECASE)
+            if match:
+                value = match.group(1) or match.group(2)
+        if value:
+            with self._router_webtoken_lock:
+                self._router_webtoken = str(value).strip().strip('"')
+
+    def _current_router_webtoken(self):
+        with self._router_webtoken_lock:
+            return self._router_webtoken
 
     def _ubus_headers(self, ip, tag):
         return {
@@ -5766,7 +5785,9 @@ class Api:
                 for call_id, (service, method) in public_calls.items()]
             resp = requests.post(url, json=public_payload,
                 headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
-            resp.raise_for_status(); absorb(resp.json(), public_calls)
+            resp.raise_for_status()
+            self._capture_router_webtoken(resp)
+            absorb(resp.json(), public_calls)
         except Exception as e:
             self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
                 dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
@@ -5810,18 +5831,25 @@ class Api:
                 resp = requests.post(url, json=auth_payload,
                     headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
                 resp.raise_for_status()
+                self._capture_router_webtoken(resp)
                 absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()})
             except Exception as e:
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
 
-            # Key log is optional on this firmware. Stop retrying when WebUI explicitly rejects it.
-            if not self._keylog_endpoint_disabled:
+            # Key log is served by the WebUI and authenticates with its rotating webtoken cookie.
+            webtoken = self._current_router_webtoken()
+            if webtoken:
                 try:
-                    log_headers = self._ubus_headers(ip, "keylog.type")
-                    log_headers.update({"Accept": "text/plain, */*", "Cookie": f"sysauth={token}; ubus_rpc_session={token}"})
-                    log_response = requests.get(f"http://{ip}/log/keylog/keylog.type",
+                    log_headers = {
+                        "Accept": "text/plain, */*",
+                        "Cookie": f'webtoken="{webtoken}"',
+                        "Referer": f"http://{ip}/index.html",
+                        "X-Requested-With": "XMLHttpRequest",
+                    }
+                    log_response = requests.get(
+                        f"http://{ip}/log/keylog/keylog.type?_={int(time.time() * 1000)}",
                         headers=log_headers, timeout=max(timeout, 8), verify=False)
                     log_response.raise_for_status()
                     if len(log_response.content) <= 2 * 1024 * 1024:
@@ -5829,11 +5857,11 @@ class Api:
                     else:
                         merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
                 except Exception as e:
-                    if getattr(getattr(e, "response", None), "status_code", None) == 405:
-                        self._keylog_endpoint_disabled = True
                     merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
                     self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
                         dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
+            elif token:
+                merged["_router_log_insights"] = {"available": False, "error": "Cookie WebUI webtoken belum diterima dari response /ubus/."}
 
         if not any(key in responses for key in (
             "zte_nwinfo_api.nwinfo_get_netinfo", "zwrt_router.api.router_get_status_no_auth",
