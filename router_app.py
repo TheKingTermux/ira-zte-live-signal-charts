@@ -6011,10 +6011,9 @@ class Api:
             elif any(term in lower for term in service_terms):
                 service_events.append({"timestamp": stamp, "type": "service_initialization",
                                        "confidence": "low", "description": message[:180]})
-        events = explicit[-20:]
-        if not explicit:
-            # Preserve service initializations as observations only; they are not reboot proof.
-            events = service_events[-20:]
+        # Keep both explicit boot markers and service initializations. Service events remain
+        # low-confidence observations and are never treated as proof of a device reboot.
+        events = sorted(explicit + service_events, key=lambda item: item["timestamp"])[-40:]
         return {
             "available": True,
             "line_count": len(lines),
