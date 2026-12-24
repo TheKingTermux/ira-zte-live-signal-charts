@@ -2008,7 +2008,7 @@
             const rsrq = parseFloat(data.nr5g_rsrq);
             const sample={timestamp:Date.now(),rsrp:rsrp,rssi:Number.isFinite(rssi)?rssi:null,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
             signalHistory.push(sample);if(signalHistory.length>15)signalHistory.shift();
-            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
+            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
         }
 
         function rankCauses(causeMap, score, summary, note) {
