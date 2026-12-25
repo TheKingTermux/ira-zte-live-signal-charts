@@ -5608,7 +5608,6 @@ class Api:
                     stamp, score = item.get("timestamp"), item.get("score")
                     if isinstance(stamp, (int, float)) and stamp > 0 and isinstance(score, (int, float)) and 0 <= score <= 100:
                         clean_quality_history.append({"timestamp": stamp, "score": int(round(score)),
-                            "displayed": bool(item.get("displayed", True)),
                             "reason": str(item.get("reason") or "snapshot")[:20]})
             clean_settings = {"enabled": bool(settings.get("enabled", True)),
                 "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
