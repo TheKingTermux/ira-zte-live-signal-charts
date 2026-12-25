@@ -2909,7 +2909,7 @@ Channel: — · Max. Association: —</div></div>
                 if (statusEl) { const isOn = status === 'ON', isOff = status === 'OFF'; statusEl.className = 'wifi-status-pill ' + (isOn ? 'wifi-status-on' : isOff ? 'wifi-status-off' : 'wifi-status-unknown'); statusEl.textContent = isOn ? '✓ ON' : isOff ? '✕ OFF' : '—'; }
                 const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
                 const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
-                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + '\\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + '\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
             };
             renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
             renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
