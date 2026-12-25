@@ -684,6 +684,12 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getDataUsageJson(): String = readPrivateJson("data_usage.json")
         @JavascriptInterface fun saveDataUsageJson(json: String?): Boolean = savePrivateJson("data_usage.json", json)
 
+        @JavascriptInterface fun getChartPreference(key: String?): String = settings.getString("chart_pref_${key.orEmpty()}", "") ?: ""
+        @JavascriptInterface fun setChartPreference(key: String?, value: String?): Boolean {
+            if (key.isNullOrBlank() || key.length > 64) return false
+            return settings.edit().putString("chart_pref_$key", value.orEmpty().take(16)).commit()
+        }
+
         @JavascriptInterface
         fun getHistoryJson(): String = synchronized(historyFileLock) {
             runCatching {
