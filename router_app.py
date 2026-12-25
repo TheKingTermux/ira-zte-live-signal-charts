@@ -1839,7 +1839,7 @@ HTML_CONTENT = """
                 catch (error) { console.error('Gagal memuat opsi autentikasi router:', error); }
                 try { loadStartupSetting(); } catch (error) { console.warn('Gagal memuat status startup Windows:', error); }
                 pywebviewInitialized = true;
-                await loadPersistentHistoryFile();
+                await loadPersistentHistoryFile(); loadDataUsageFile();
                 await loadMonitoringFiles();
                 if (window.__iraReportStartup) window.__iraReportStartup('bridge_initialized', 'Inisialisasi bridge selesai.');
                 const queued = Array.isArray(window.__iraStartupEvents) ? window.__iraStartupEvents.splice(0) : [];
@@ -3000,28 +3000,27 @@ HTML_CONTENT = """
             afterDatasetsDraw(chart){
                 const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
                 if(!points.length)return;
-                const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
-                const now=performance.now();
+                const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=performance.now();
                 if(!chart.$signalHistoryStartedAt)chart.$signalHistoryStartedAt=now;
                 const phase=signalHistoryAnimationPaused||reducedMotion?11000:(now-chart.$signalHistoryStartedAt)%11000;
                 let progress=1,alpha=1,visible=true;
-                if(!signalHistoryAnimationPaused&&!reducedMotion){
-                    if(phase<900){progress=0;alpha=phase/900;}
-                    else if(phase<7500){progress=(phase-900)/6600;alpha=1;}
-                    else if(phase<8500){progress=1;alpha=1;}
-                    else if(phase<9500){progress=1;alpha=1-(phase-8500)/1000;}
-                    else visible=false;
-                }
+                if(!signalHistoryAnimationPaused&&!reducedMotion){if(phase<900){progress=0;alpha=phase/900;}else if(phase<7500){progress=(phase-900)/6600;}else if(phase<8500){progress=1;}else if(phase<9500){progress=1;alpha=1-(phase-8500)/1000;}else visible=false;}
                 if(visible&&alpha>0){
                     const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
-                    const p0=points[index].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true);
-                    // Follow the same cubic Bezier segment used by Chart.js for the rendered curved line.
-                    const t=fraction,u=1-t;
-                    const hasCurve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite);
-                    const x=hasCurve?(u*u*u*p0.x+3*u*u*t*p0.cp2x+3*u*t*t*p1.cp1x+t*t*t*p1.x):(p0.x+(p1.x-p0.x)*t);
-                    const y=hasCurve?(u*u*u*p0.y+3*u*u*t*p0.cp2y+3*u*t*t*p1.cp1y+t*t*t*p1.y):(p0.y+(p1.y-p0.y)*t);
+                    const p0=points[index].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),t=fraction,u=1-t;
+                    const curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite);
+                    const x=curve?(u*u*u*p0.x+3*u*u*t*p0.cp2x+3*u*t*t*p1.cp1x+t*t*t*p1.x):(p0.x+(p1.x-p0.x)*t);
+                    const y=curve?(u*u*u*p0.y+3*u*u*t*p0.cp2y+3*u*t*t*p1.cp1y+t*t*t*p1.y):(p0.y+(p1.y-p0.y)*t);
                     const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
-                    ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#ffffff';ctx.fill();ctx.restore();
+                    ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+                    const sampleIndex=Math.min(points.length-1,index+(fraction>=.5?1:0)),dataset=chart.data.datasets[0],metric=dataset.label||'Signal',sampleValue=dataset.data[sampleIndex],timeLabel=String(chart.data.labels[sampleIndex]??'—');
+                    const valueLabel=metric==='Quality Score'?'Quality Score '+sampleValue+'/100':metric+' '+sampleValue+(metric==='RSRP'||metric==='RSSI'?' dBm':' dB');
+                    ctx.font='600 10px system-ui, sans-serif';const width=Math.max(ctx.measureText(timeLabel).width,ctx.measureText(valueLabel).width)+16,height=36;
+                    const area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height};
+                    const boxX=Math.max(area.left+2,Math.min(area.right-width-2,x-width/2)),boxY=y-height-13>=area.top?y-height-13:Math.min(area.bottom-height-2,y+13);
+                    ctx.fillStyle='rgba(2,6,23,.92)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(boxX,boxY,width,height);ctx.fill();ctx.stroke();
+                    ctx.fillStyle='#cbd5e1';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(timeLabel,boxX+8,boxY+5);
+                    ctx.fillStyle='#fff';ctx.fillText(valueLabel,boxX+8,boxY+19);ctx.restore();
                 }
                 if(!signalHistoryAnimationPaused&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;if(chart.canvas?.isConnected&&!signalHistoryAnimationPaused)chart.draw();});}
             }
