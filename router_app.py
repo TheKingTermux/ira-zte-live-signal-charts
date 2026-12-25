@@ -3962,7 +3962,9 @@ HTML_CONTENT = """
                 const detailEl = document.getElementById('extra-wifi-' + band + '-detail');
                 if (nameEl) nameEl.textContent = ssid === undefined ? (auth ? 'SSID tidak tersedia' : 'Menunggu…') : String(ssid);
                 const status = bandStatus(disabledKey);
-                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Status: ' + status + ' · Perangkat: ' + (count === undefined ? '—' : String(count));
+                const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
+                const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Status: ' + status + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + ' · Channel: ' + (channel ?? '—') + ' · Max. assoc: ' + (maxassoc ?? '—');
             };
             renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
             renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
@@ -6352,6 +6354,37 @@ class Api:
             except Exception as e:
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
+                    router_ip=ip, timeout_s=max(timeout, 8))
+
+            # Read radio-specific UCI settings separately so duplicate keys (channel/maxassoc)
+            # remain distinct between 2.4 GHz and 5 GHz.
+            radio_calls = {
+                120: ("radio2", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio2"}),
+                121: ("radio5", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio5"}),
+            }
+            try:
+                radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                    "params": [token, service, method, params]}
+                    for call_id, (_, service, method, params) in radio_calls.items()]
+                radio_resp = requests.post(url, json=radio_payload,
+                    headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
+                radio_resp.raise_for_status()
+                self._capture_router_webtoken(radio_resp)
+                radio_items = radio_resp.json()
+                for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                    if not isinstance(item, dict):
+                        continue
+                    radio = radio_calls.get(item.get("id"), (None,))[0]
+                    obj = self._ubus_result_object(item)
+                    if radio and isinstance(obj, dict):
+                        for field in ("channel", "maxassoc"):
+                            if field in obj:
+                                key = "wifi_" + radio + "_" + field
+                                merged[key] = obj[field]
+                                field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
+            except Exception as e:
+                self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
+                    dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
 
             # Key log is served by the WebUI and authenticates with its rotating webtoken cookie.
