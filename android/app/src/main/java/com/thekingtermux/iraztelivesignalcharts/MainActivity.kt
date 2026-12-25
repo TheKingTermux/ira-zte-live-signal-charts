@@ -681,6 +681,8 @@ class MainActivity : Activity() {
         @JavascriptInterface fun saveDeviceJson(json: String?): Boolean = savePrivateJson("device.json", json)
         @JavascriptInterface fun getKeylogJson(): String = readPrivateJson("keylog.json")
         @JavascriptInterface fun saveKeylogJson(json: String?): Boolean = savePrivateJson("keylog.json", json)
+        @JavascriptInterface fun getDataUsageJson(): String = readPrivateJson("data_usage.json")
+        @JavascriptInterface fun saveDataUsageJson(json: String?): Boolean = savePrivateJson("data_usage.json", json)
 
         @JavascriptInterface
         fun getHistoryJson(): String = synchronized(historyFileLock) {
