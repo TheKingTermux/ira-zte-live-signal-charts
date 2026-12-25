@@ -921,6 +921,10 @@ Channel: — · Max. Association: —</div></div>
                 removeItem: function(k) {
                     delete mem[k];
                     if (ok) { try { window.localStorage.removeItem(k); } catch (e) {} }
+                },
+                restore: function(k, v) {
+                    mem[k] = String(v);
+                    if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
                 }
             };
         })();
