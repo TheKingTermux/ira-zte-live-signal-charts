@@ -2012,7 +2012,7 @@ Channel: — · Max. Association: —</div></div>
                     const boxX=Math.max(area.left+2,Math.min(area.right-width-2,x-width/2)),boxY=y-height-13>=area.top?y-height-13:Math.min(area.bottom-height-2,y+13);
                     ctx.fillStyle='rgba(2,6,23,.92)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(boxX,boxY,width,height);ctx.fill();ctx.stroke();
                     ctx.fillStyle='#cbd5e1';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(timeLabel,boxX+8,boxY+5);
-                    ctx.fillStyle='#fff';ctx.fillText(valueLabel,boxX+8,boxY+19);ctx.restore();}
+                    ctx.fillStyle='#fff';ctx.fillText(valueLabel,boxX+8,boxY+19);}ctx.restore();
                 }
                 if(!(chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused)&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;const paused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused;if(chart.canvas?.isConnected&&!paused)chart.draw();});}
             }
