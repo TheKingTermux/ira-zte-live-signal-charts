@@ -70,8 +70,8 @@ Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data ta
 ### 2. Diagnostik koneksi dan riwayat
 
 - **Signal History persisten:** sampel RSRP, RSSI, RSRQ, dan SINR/SNR disimpan dan ditampilkan pada grafik historis.
-- **Penyimpanan lokal terpisah:** `history.json` untuk riwayat sinyal, pengaturan Smart Signal Alert, dan ringkasan uptime; `device.json` untuk histori perangkat Wi-Fi/LAN; serta `keylog.json` untuk Restart & Service Events.
-- Ketiga berkas monitoring disimpan di folder data aplikasi yang sama dengan `config.json` dan dibaca kembali otomatis ketika aplikasi dibuka. Data Android berada di penyimpanan privat aplikasi.
+- **Penyimpanan lokal terpisah:** `history.json` untuk riwayat sinyal (termasuk RSSI), Quality Score History, pengaturan Smart Signal Alert, dan ringkasan uptime; `device.json` untuk histori perangkat Wi-Fi/LAN; `keylog.json` untuk Restart & Service Events; serta `data_usage.json` untuk snapshot pemakaian data harian, bulanan, dan total (download/upload). File data usage menyimpan snapshot `latest` dan `last` untuk periode harian/bulanan serta status rollover agar animasi pergantian periode dapat dilanjutkan ketika panel Data Router Tambahan dibuka.
+- Seluruh berkas (`config.json`, `history.json`, `device.json`, `keylog.json`, `data_usage.json`, dan `logs`) disimpan dalam satu folder data aplikasi. Pada Windows folder tunggal menggunakan `%LOCALAPPDATA%\\IRA ZTE Live Signal Charts`; data lama dari `%APPDATA%` dimigrasikan otomatis tanpa menimpa file yang sudah ada. Data Android berada di penyimpanan privat aplikasi dan dibaca kembali otomatis ketika aplikasi dibuka.
 - **Router Insights (Settings → Monitoring):** WAN Connection Uptime, Network Quality Score, riwayat kualitas, Auto Reconnect/WAN Outage, Signal History, perangkat Wi-Fi/LAN, serta Restart & Service Events. Seluruh panel ditampilkan langsung tanpa dropdown.
 - `history.json` dibatasi hingga **15.000 sampel sinyal** dan maksimum **8 MB**; sampel tertua dipangkas ketika batas jumlah tercapai.
 - **Riwayat koneksi** untuk mencatat perubahan status koneksi menara seluler dan internet selama sesi aplikasi.
