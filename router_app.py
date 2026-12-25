@@ -3850,51 +3850,18 @@ HTML_CONTENT = """
             if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
-        // Animate daily usage rollover from the last value of the previous day.
-        let dailyUsageRolloverAnimation = null;
-        function localUsageDateKey() {
-            const now = new Date();
-            return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
-        }
-        function renderDailyUsageValue(valueEl, totalBytes, formatBytes) {
-            if (!valueEl || !Number.isFinite(Number(totalBytes))) return;
-            const target = Math.max(0, Number(totalBytes));
-            const today = localUsageDateKey();
-            let previous = null;
-            try { previous = JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1') || 'null'); } catch (_) {}
-            if (dailyUsageRolloverAnimation) {
-                dailyUsageRolloverAnimation.target = target;
-                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target, from: dailyUsageRolloverAnimation.start, pending: true })); } catch (_) {}
-                return;
-            }
-            const resumePending = previous && previous.date === today && previous.pending === true && Number.isFinite(Number(previous.from));
-            const newDay = previous && previous.date && previous.date !== today && Number.isFinite(Number(previous.total));
-            if (resumePending || newDay) {
-                const start = Math.max(0, Number(resumePending ? previous.from : previous.total));
-                const duration = 2400;
-                const state = { start, target, startedAt: 0, frame: 0 };
-                dailyUsageRolloverAnimation = state;
-                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target, from: start, pending: true })); } catch (_) {}
-                const tick = (timestamp) => {
-                    if (!state.startedAt) state.startedAt = timestamp;
-                    const progress = Math.min(1, (timestamp - state.startedAt) / duration);
-                    // Cosine ease-in-out: slow start, faster middle, slow finish.
-                    const eased = 0.5 - Math.cos(Math.PI * progress) / 2;
-                    valueEl.textContent = formatBytes(state.start + (state.target - state.start) * eased);
-                    if (progress < 1) state.frame = requestAnimationFrame(tick);
-                    else {
-                        valueEl.textContent = formatBytes(state.target);
-                        try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: state.target, pending: false })); } catch (_) {}
-                        dailyUsageRolloverAnimation = null;
-                    }
-                };
-                valueEl.textContent = formatBytes(start);
-                state.frame = requestAnimationFrame(tick);
-            } else {
-                valueEl.textContent = formatBytes(target);
-                try { localStorage.setItem('ira_daily_usage_rollover_v1', JSON.stringify({ date: today, total: target, pending: false })); } catch (_) {}
-            }
-        }
+        // Persistent data_usage.json state. Rollover animation is deferred until the relevant usage card is visible.
+        let dataUsageState={version:1,updated_at:null,daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null}};
+        let dataUsageFileLoaded=false,dataUsageSaveTimer=0;
+        const pendingUsageValues={},usageAnimations={day:null,month:null},usageRenderers={};
+        function localUsageDateKey(){const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0');}
+        function saveDataUsageFile(){if(!dataUsageFileLoaded)return;dataUsageState.updated_at=new Date().toISOString();clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=setTimeout(()=>{const payload=JSON.stringify(dataUsageState);try{if(window.pywebview?.api?.save_data_usage_json)Promise.resolve(window.pywebview.api.save_data_usage_json(payload)).catch(e=>console.warn('data_usage.json:',e));else if(window.AndroidBridge?.saveDataUsageJson&&!window.AndroidBridge.saveDataUsageJson(payload))console.warn('Gagal menyimpan data_usage.json');}catch(e){console.warn('data_usage.json:',e);}},180);}
+        function isUsageValueVisible(el){if(!el||!el.isConnected||document.visibilityState==='hidden')return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
+        function animateUsageRollover(period){const group=period==='day'?'daily':'monthly',roll=dataUsageState.rollover[period],renderer=usageRenderers[period];if(!roll?.pending||!renderer||!isUsageValueVisible(renderer.el)||usageAnimations[period])return;const anim={from:Math.max(0,Number(roll.from_total)||0),target:Math.max(0,Number(roll.target_total)||0),startedAt:0};usageAnimations[period]=anim;const tick=ts=>{if(!isUsageValueVisible(renderer.el)){usageAnimations[period]=null;return;}if(!anim.startedAt)anim.startedAt=ts;const p=Math.min(1,(ts-anim.startedAt)/3000),e=.5-Math.cos(Math.PI*p)/2;renderer.el.textContent=renderer.format(anim.from+(anim.target-anim.from)*e);if(p<1)requestAnimationFrame(tick);else{renderer.el.textContent=renderer.format(anim.target);dataUsageState.rollover[period].pending=false;usageAnimations[period]=null;saveDataUsageFile();}};renderer.el.textContent=renderer.format(anim.from);requestAnimationFrame(tick);}
+        function renderUsagePeriodValue(period,el,total,fmt){if(!el)return;usageRenderers[period]={el,format:fmt};const roll=dataUsageState.rollover[period],target=Math.max(0,Number(total)||0);if(roll?.pending){roll.target_total=target;animateUsageRollover(period);if(!usageAnimations[period])el.textContent=fmt(target);saveDataUsageFile();}else el.textContent=fmt(target);}
+        function recordUsagePeriod(period,rx,tx){if(!dataUsageFileLoaded){pendingUsageValues[period]={rx,tx};return;}const now=Date.now(),date=localUsageDateKey(),key=period==='day'?'daily':period==='month'?'monthly':'total',stamp={date:period==='day'?date:period==='month'?date.slice(0,7):'lifetime',timestamp:now,download_bytes:Math.max(0,Number(rx)||0),upload_bytes:Math.max(0,Number(tx)||0),total_bytes:Math.max(0,Number(rx)||0)+Math.max(0,Number(tx)||0)};if(period==='total'){dataUsageState.total.last=dataUsageState.total.latest||dataUsageState.total.last;dataUsageState.total.latest=stamp;}else{const prev=dataUsageState[key].latest;if(prev&&prev.date!==stamp.date){dataUsageState[key].last=prev;dataUsageState[key].latest=stamp;dataUsageState.rollover[period]={pending:true,from_date:prev.date,to_date:stamp.date,from_total:Number(prev.total_bytes)||0,target_total:stamp.total_bytes};}else{dataUsageState[key].latest=stamp;if(dataUsageState.rollover[period]?.pending)dataUsageState.rollover[period].target_total=stamp.total_bytes;}}saveDataUsageFile();}
+        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(r?.success)stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson)stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){console.warn('Gagal memuat data_usage.json:',e);}dataUsageFileLoaded=true;Object.entries(pendingUsageValues).forEach(([p,v])=>recordUsagePeriod(p,v.rx,v.tx));try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
             const authenticated = data?._authenticated === true;
@@ -3970,20 +3937,9 @@ HTML_CONTENT = """
                 element.append(download, separator, upload);
             };
             const renderPeriod = (period, rxKey, txKey) => {
-                const rx = pick([rxKey]), tx = pick([txKey]);
-                const total = rx || tx ? Number(rx?.value || 0) + Number(tx?.value || 0) : null;
-                const valueEl = document.getElementById(`extra-${period}-usage`);
-                const detailEl = document.getElementById(`extra-${period}-detail`);
-                if (rx || tx) {
-                    if (valueEl) { if (period === 'day') renderDailyUsageValue(valueEl, total, formatBytes); else valueEl.textContent = formatBytes(total); }
-                    setDirectionalDetail(detailEl, rx ? formatBytes(rx.value) : '—', tx ? formatBytes(tx.value) : '—');
-                } else {
-                    if (valueEl) valueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
-                    if (detailEl) detailEl.textContent = authenticated
-                        ? 'Data periode ini tidak dikirim router/firmware'
-                        : 'Login router diperlukan untuk meminta statistik';
-                    if (!authenticated) loginNeeded = true;
-                }
+                const rx=pick([rxKey]),tx=pick([txKey]),valueEl=document.getElementById(`extra-${period}-usage`),detailEl=document.getElementById(`extra-${period}-detail`);
+                if(rx||tx){const down=Math.max(0,Number(rx?.value||0)),up=Math.max(0,Number(tx?.value||0)),total=down+up;recordUsagePeriod(period,down,up);if(valueEl){if(period==='day'||period==='month')renderUsagePeriodValue(period,valueEl,total,formatBytes);else valueEl.textContent=formatBytes(total);}setDirectionalDetail(detailEl,rx?formatBytes(rx.value):'—',tx?formatBytes(tx.value):'—');}
+                else{if(valueEl)valueEl.textContent=authenticated?'Belum tersedia':'Login untuk melihat';if(detailEl)detailEl.textContent=authenticated?'Data periode ini tidak dikirim router/firmware':'Login router diperlukan untuk meminta statistik';if(!authenticated)loginNeeded=true;}
             };
             const realRxSpeed = pick(['real_rx_speed']);
             const realTxSpeed = pick(['real_tx_speed']);
