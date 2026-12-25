@@ -214,7 +214,7 @@ HTML_CONTENT = """
         @keyframes splashGrid { from { background-position: 0 0; } to { background-position: 38px 38px; } }
         :root { --app-scroll-track: #0f172a; --app-scroll-thumb: #475569; }
         body.theme-light { --app-scroll-track: #f1f5f9; --app-scroll-thumb: #94a3b8; }
-        * { scrollbar-width: thin; scrollbar-color: var(--app-scroll-thumb) var(--app-scroll-track); scroll-behavior:smooth; }
+        * { scrollbar-width: thin; scrollbar-color: var(--app-scroll-thumb) var(--app-scroll-track); }
         *::-webkit-scrollbar { width: 8px; height: 8px; }
         *::-webkit-scrollbar-track { background: var(--app-scroll-track); border-radius: 999px; }
         *::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); border: 2px solid var(--app-scroll-track); border-radius: 999px; }
@@ -1285,7 +1285,7 @@ Channel: — · Max. Association: —</div></div>
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
-        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(item=>({...item,displayed:item.displayed!==false,reason:item.reason||'legacy'}));
+        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,...item})=>({...item,reason:item.reason||'legacy'}));
         let qualityScoreHistoryChart=null;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
@@ -1305,16 +1305,14 @@ Channel: — · Max. Association: —</div></div>
             const period=document.getElementById('quality-score-history-period')?.value||'86400000';
             const cutoff=period==='all'?0:Date.now()-Number(period);
             const source=persistedQualityScoreHistory.filter(item=>Number(item.timestamp)>=cutoff&&Number.isFinite(Number(item.score)));
-            const stride=Math.max(1,Math.ceil(source.length/500));
-            const visible=source.filter((item,index)=>index%stride===0);
-            if(source.length&&visible[visible.length-1]!==source[source.length-1])visible.push(source[source.length-1]);
+            const visible=source;
             qualityScoreHistoryChart.$qualityVisible=visible;
             qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
             const dataset=qualityScoreHistoryChart.data.datasets[0];
             dataset.data=visible.map(item=>Number(item.score));
-            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:(item.displayed?3:2));
+            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:3);
             dataset.pointHoverRadius=5;
-            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':(item.displayed?'#34d399':'#6ee7b7'));
+            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
             qualityScoreHistoryChart.update();
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const status=document.getElementById('quality-score-history-status');
@@ -1323,12 +1321,12 @@ Channel: — · Max. Association: —</div></div>
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
             if(score===null||!Number.isFinite(score)){if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';else renderNetworkQualityHistory();return;}
-            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1],lastDisplayed=[...persistedQualityScoreHistory].reverse().find(item=>item.displayed);
-            const sudden=!!lastDisplayed&&Math.abs(Number(lastDisplayed.score)-score)>=QUALITY_SCORE_SUDDEN_DELTA;
+            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1],lastInterval=[...persistedQualityScoreHistory].reverse().find(item=>item.reason==='interval'||item.reason==='sudden');
+            const sudden=!!lastSnapshot&&Math.abs(Number(lastSnapshot.score)-score)>=QUALITY_SCORE_SUDDEN_DELTA;
             const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
-            const displayDue=!lastDisplayed||now-Number(lastDisplayed.timestamp||0)>=QUALITY_SCORE_DISPLAY_INTERVAL;
+            const displayDue=!lastInterval||now-Number(lastInterval.timestamp||0)>=QUALITY_SCORE_DISPLAY_INTERVAL;
             if(snapshotDue||sudden){
-                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now,displayed:displayDue||sudden,reason:sudden?'sudden':(displayDue?'interval':'snapshot')});
+                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now,reason:sudden?'sudden':(displayDue?'interval':'snapshot')});
                 persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
                 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality score cache:',error);}
                 persistHistoryFile();
@@ -1697,12 +1695,6 @@ Channel: — · Max. Association: —</div></div>
             try { window.pywebview?.api?.clear_router_refresh_password(); } catch (_) {}
             try { window.AndroidBridge?.clearRouterRefreshPassword?.(); } catch (_) {}
         });
-        document.addEventListener('wheel', event => {
-            const scroller = event.target?.closest?.('#router-additional-data .overflow-x-auto');
-            const dashboard = document.getElementById('dashboard-main');
-            if (!scroller || !dashboard?.classList.contains('dashboard-scrollable') || Math.abs(event.deltaY) < Math.abs(event.deltaX) || dashboard.scrollHeight <= dashboard.clientHeight) return;
-            event.preventDefault(); dashboard.scrollTop += event.deltaY;
-        }, { passive: false });
 
         let routerCredentialStored = false;
         function updateRouterCredentialControls() {
@@ -2112,26 +2104,7 @@ Channel: — · Max. Association: —</div></div>
             arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
-        // Fallback hit-testing for clicks only: never redirect scroll gestures to Dashboard.
-        (function enableRouterAdditionalInputFallback() {
-            const card = document.getElementById('router-additional-data');
-            const toggle = document.getElementById('router-additional-toggle');
-            const dashboard = document.getElementById('dashboard-main');
-            if (!card || !toggle || !dashboard || card.dataset.inputFallback === '1') return;
-            card.dataset.inputFallback = '1';
-            const inside = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
-            document.addEventListener('click', event => {
-                // Jangan ambil alih interaksi apa pun yang memang terjadi di dalam kartu.
-                // Fallback hanya untuk kasus WebView melaporkan target overlay di luar tombol.
-                if (card.contains(event.target) || toggle.contains(event.target)) return;
-                const rect = toggle.getBoundingClientRect();
-                if (!inside(rect, event.clientX, event.clientY)) return;
-                event.preventDefault();
-                event.stopPropagation();
-                event.stopImmediatePropagation();
-                toggleRouterAdditional();
-            }, true);
-        })();
+
 
         async function runPing(btn) {
             const input = document.getElementById('ping-host');
@@ -2984,7 +2957,7 @@ Channel: — · Max. Association: —</div></div>
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
         function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
-        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));persistedQualityScoreHistory=merge(stored.quality_score_history,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp),score=Number(item?.score);return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,displayed:item.displayed!==false,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));persistedQualityScoreHistory=merge(stored.quality_score_history,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp),score=Number(item?.score);return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
