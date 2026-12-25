@@ -2900,7 +2900,9 @@
                 const detailEl = document.getElementById('extra-wifi-' + band + '-detail');
                 if (nameEl) nameEl.textContent = ssid === undefined ? (auth ? 'SSID tidak tersedia' : 'Menunggu…') : String(ssid);
                 const status = bandStatus(disabledKey);
-                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Status: ' + status + ' · Perangkat: ' + (count === undefined ? '—' : String(count));
+                const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
+                const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Status: ' + status + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + ' · Channel: ' + (channel ?? '—') + ' · Max. assoc: ' + (maxassoc ?? '—');
             };
             renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
             renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
