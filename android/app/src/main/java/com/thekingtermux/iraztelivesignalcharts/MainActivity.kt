@@ -1339,6 +1339,27 @@ class MainActivity : Activity() {
                 routerSessionToken = null
                 routerSessionExpiry = 0L
             }
+            // Keep same-named UCI fields separate for the 2.4 GHz and 5 GHz radios.
+            try {
+                val radioPayload = JSONArray()
+                    .put(JSONObject().put("jsonrpc", "2.0").put("id", 120).put("method", "call")
+                        .put("params", JSONArray().put(token).put("zwrt_wlan").put("wlan_uci_get_section")
+                            .put(JSONObject().put("section", "radio2"))))
+                    .put(JSONObject().put("jsonrpc", "2.0").put("id", 121).put("method", "call")
+                        .put("params", JSONArray().put(token).put("zwrt_wlan").put("wlan_uci_get_section")
+                            .put(JSONObject().put("section", "radio5"))))
+                val radioReply = ubusPost(ip, "router_get_status", radioPayload, timeoutMs.coerceAtLeast(8000))
+                for (index in 0 until radioReply.length()) {
+                    val response = radioReply.optJSONObject(index) ?: continue
+                    val radio = when (response.optInt("id")) { 120 -> "radio2"; 121 -> "radio5"; else -> continue }
+                    val obj = ubusObject(response) ?: continue
+                    listOf("channel", "maxassoc").forEach { field ->
+                        if (obj.has(field)) merged.put("wifi_" + radio + "_" + field, obj.opt(field))
+                    }
+                    responseMap.put("zwrt_wlan.wlan_uci_get_section:" + radio, obj)
+                }
+            } catch (_: Exception) { /* Optional radio metadata must not interrupt core telemetry. */ }
+
             // Key log WebUI endpoint uses the rotating webtoken cookie from /ubus/ responses.
             val webtoken = routerWebToken
             if (token != null && !webtoken.isNullOrBlank()) {
