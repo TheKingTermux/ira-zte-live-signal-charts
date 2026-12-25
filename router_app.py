@@ -458,9 +458,9 @@ HTML_CONTENT = """
                     <section id="extra-group-wifi" class="min-w-0 space-y-2">
                         <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
                         <div class="space-y-2">
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div></div>
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div><div id="extra-wifi-24-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed">Auth: — · Status: — · Perangkat: —</div></div>
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div><div id="extra-wifi-5-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed">Auth: — · Status: — · Perangkat: —</div></div>
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="extra-wifi-users-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed">Wi-Fi: — · LAN: — · Offline: —</div></div>
                         </div>
                     </section>
                     <section id="extra-group-usage" class="min-w-0 space-y-2">
@@ -3946,12 +3946,30 @@ HTML_CONTENT = """
                         ? 'DNS utama kosong; menggunakan DNS cadangan'
                         : 'DNS utama dan cadangan router',
                 true);
-            setCard('extra-wifi-24', pick(['main2g_ssid']), 'Jaringan Wi-Fi 2.4 GHz');
-            setCard('extra-wifi-5', pick(['main5g_ssid']), 'Jaringan Wi-Fi 5 GHz');
-            const wifiCount = pick(['wireless_num']);
-            const allCount = pick(['access_total_num']);
-            setCard('extra-wifi-users', wifiCount || allCount,
-                wifiCount ? 'Perangkat yang tersambung melalui Wi-Fi' : 'Jumlah seluruh perangkat (Wi-Fi + LAN)');
+            const wifiField = key => pick([key])?.value;
+            const wifiOn = wifiField('wifi_onoff');
+            const wifiGlobal = wifiOn === undefined ? 'Status tidak tersedia' : (String(wifiOn) === '1' ? 'ON' : 'OFF');
+            const bandStatus = key => {
+                if (wifiOn !== undefined && String(wifiOn) !== '1') return 'OFF';
+                const disabled = wifiField(key);
+                if (disabled === undefined) return wifiGlobal;
+                return String(disabled) === '1' ? 'OFF' : 'ON';
+            };
+            const authLabel = value => value === undefined ? '—' : String(value);
+            const renderWifiBand = (band, ssidKey, authKey, disabledKey, countKey) => {
+                const ssid = wifiField(ssidKey), auth = wifiField(authKey), count = wifiField(countKey);
+                const nameEl = document.getElementById('extra-wifi-' + band);
+                const detailEl = document.getElementById('extra-wifi-' + band + '-detail');
+                if (nameEl) nameEl.textContent = ssid === undefined ? (auth ? 'SSID tidak tersedia' : 'Menunggu…') : String(ssid);
+                const status = bandStatus(disabledKey);
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Status: ' + status + ' · Perangkat: ' + (count === undefined ? '—' : String(count));
+            };
+            renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
+            renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
+            const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
+            const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
+            if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
+            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—') + ' · Wi-Fi: ' + wifiGlobal;
 
             const formatBytes = (raw) => {
                 const n = Number(raw);
