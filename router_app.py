@@ -46,7 +46,10 @@ HTML_CONTENT = """
         /* Router Details reuses the existing signal-criteria accordion animation. */
         /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
         #settingsBox { height:92vh; max-height:92vh; min-height:0; display:flex; flex-direction:column; }
-        #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
+                #settingsModal { overscroll-behavior: contain; }
+        #settingsBox { overscroll-behavior: contain; }
+        #settingsContent, #settingsContent > .tab-pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+#settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
         #settingsContent > .tab-pane { position:absolute; inset:0; width:100%; height:100%; max-height:100%; min-height:0; overflow-x:hidden; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
         #tab-monitoring { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
         #app-body { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
@@ -656,8 +659,8 @@ Channel: — · Max. Association: —</div></div>
                     <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
                     <div class="grid grid-cols-1 gap-3">
  <div class="rounded-xl border border-cyan-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-cyan-300">Kecepatan Saat Ini · Mbps</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-download" aria-label="Grafik kecepatan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-upload" aria-label="Grafik kecepatan upload"></canvas></div></div></div></div>
- <div class="rounded-xl border border-emerald-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-emerald-300">Pemakaian Bulan Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-monthly-download" aria-label="Grafik pemakaian bulanan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-monthly-upload" aria-label="Grafik pemakaian bulanan upload"></canvas></div></div></div></div>
  <div class="rounded-xl border border-sky-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-sky-300">Pemakaian Hari Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-download" aria-label="Grafik pemakaian harian download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-upload" aria-label="Grafik pemakaian harian upload"></canvas></div></div></div></div>
+ <div class="rounded-xl border border-emerald-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-emerald-300">Pemakaian Bulan Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-monthly-download" aria-label="Grafik pemakaian bulanan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-monthly-upload" aria-label="Grafik pemakaian bulanan upload"></canvas></div></div></div></div>
  <div class="rounded-xl border border-amber-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-amber-300">Total Pemakaian</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-total-download" aria-label="Grafik total download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-total-upload" aria-label="Grafik total upload"></canvas></div></div></div></div>
  </div>
  <div class="flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-slate-400"><span class="text-sky-300">↓ Download</span><span class="text-violet-300">↑ Upload</span><span>Animasi mengikuti Signal History</span></div>
@@ -2109,8 +2112,7 @@ Channel: — · Max. Association: —</div></div>
             arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
         }
 
-        // Fallback hit-testing: some embedded WebViews leave a transparent layer above
-        // the center of this card. Route clicks/scroll gestures back to the dashboard.
+        // Fallback hit-testing for clicks only: never redirect scroll gestures to Dashboard.
         (function enableRouterAdditionalInputFallback() {
             const card = document.getElementById('router-additional-data');
             const toggle = document.getElementById('router-additional-toggle');
@@ -2127,27 +2129,6 @@ Channel: — · Max. Association: —</div></div>
                 event.stopImmediatePropagation();
                 toggleRouterAdditional();
             }, true);
-            document.addEventListener('wheel', event => {
-                if (card.contains(event.target) || !inside(card.getBoundingClientRect(), event.clientX, event.clientY)) return;
-                dashboard.scrollTop += event.deltaY;
-                event.preventDefault();
-            }, { capture: true, passive: false });
-            let touchY = null;
-            document.addEventListener('touchstart', event => {
-                if (event.touches.length !== 1 || card.contains(event.target)) { touchY = null; return; }
-                const touch = event.touches[0];
-                touchY = inside(card.getBoundingClientRect(), touch.clientX, touch.clientY) ? touch.clientY : null;
-            }, { capture: true, passive: true });
-            document.addEventListener('touchmove', event => {
-                if (touchY === null || event.touches.length !== 1) return;
-                const touch = event.touches[0];
-                const delta = touchY - touch.clientY;
-                dashboard.scrollTop += delta;
-                touchY = touch.clientY;
-                event.preventDefault();
-            }, { capture: true, passive: false });
-            document.addEventListener('touchend', () => { touchY = null; }, true);
-            document.addEventListener('touchcancel', () => { touchY = null; }, true);
         })();
 
         async function runPing(btn) {
