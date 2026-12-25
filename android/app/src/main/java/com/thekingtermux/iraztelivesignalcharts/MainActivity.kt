@@ -651,6 +651,80 @@ class MainActivity : Activity() {
             }.start()
         }
 
+        private val historyFileLock = Any()
+
+        private fun readPrivateJson(name: String): String = synchronized(historyFileLock) {
+            runCatching { File(filesDir, name).takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}" }.getOrDefault("{}")
+        }
+
+        private fun savePrivateJson(name: String, json: String?, maxBytes: Int = 4 * 1024 * 1024): Boolean = synchronized(historyFileLock) {
+            try {
+                val raw = json?.takeIf { it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= maxBytes }
+                    ?: return@synchronized false
+                val parsed = JSONObject(raw)
+                val file = File(filesDir, name)
+                val temp = File(filesDir, "$name.tmp")
+                FileOutputStream(temp).use { stream ->
+                    stream.write(parsed.toString(2).toByteArray(Charsets.UTF_8))
+                    stream.fd.sync()
+                }
+                if (file.exists() && !file.delete()) return@synchronized false
+                if (!temp.renameTo(file)) { temp.delete(); return@synchronized false }
+                true
+            } catch (e: Exception) {
+                logError("storage", "save_$name", e)
+                false
+            }
+        }
+
+        @JavascriptInterface fun getDeviceJson(): String = readPrivateJson("device.json")
+        @JavascriptInterface fun saveDeviceJson(json: String?): Boolean = savePrivateJson("device.json", json)
+        @JavascriptInterface fun getKeylogJson(): String = readPrivateJson("keylog.json")
+        @JavascriptInterface fun saveKeylogJson(json: String?): Boolean = savePrivateJson("keylog.json", json)
+        @JavascriptInterface fun getDataUsageJson(): String = readPrivateJson("data_usage.json")
+        @JavascriptInterface fun saveDataUsageJson(json: String?): Boolean = savePrivateJson("data_usage.json", json)
+
+        @JavascriptInterface fun getChartPreference(key: String?): String = settings.getString("chart_pref_${key.orEmpty()}", "") ?: ""
+        @JavascriptInterface fun setChartPreference(key: String?, value: String?): Boolean {
+            if (key.isNullOrBlank() || key.length > 64) return false
+            return settings.edit().putString("chart_pref_$key", value.orEmpty().take(16)).commit()
+        }
+
+        @JavascriptInterface
+        fun getHistoryJson(): String = synchronized(historyFileLock) {
+            runCatching {
+                File(filesDir, "history.json").takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}"
+            }.getOrDefault("{}")
+        }
+
+        @JavascriptInterface
+        fun saveHistoryJson(json: String?): Boolean = synchronized(historyFileLock) {
+            try {
+                val raw = json?.takeIf { it.isNotBlank() && it.length <= 8 * 1024 * 1024 }
+                    ?: return@synchronized false
+                val data = JSONObject(raw)
+                if (data.optJSONArray("signal_history") == null ||
+                    data.optJSONObject("smart_signal_settings") == null ||
+                    data.optJSONArray("daily_uptime_history") == null ||
+                    (data.has("quality_score_history") && data.optJSONArray("quality_score_history") == null)) return@synchronized false
+                val file = File(filesDir, "history.json")
+                val temp = File(filesDir, "history.json.tmp")
+                FileOutputStream(temp).use { stream ->
+                    stream.write(data.toString(2).toByteArray(Charsets.UTF_8))
+                    stream.fd.sync()
+                }
+                if (file.exists() && !file.delete()) return@synchronized false
+                if (!temp.renameTo(file)) {
+                    temp.delete()
+                    return@synchronized false
+                }
+                true
+            } catch (e: Exception) {
+                logError("history", "save_history_json", e)
+                false
+            }
+        }
+
         @JavascriptInterface
         fun exportDiagnosticLogs(json: String?) {
             Thread {
@@ -850,7 +924,7 @@ class MainActivity : Activity() {
         @Volatile private var routerRefreshPassword: String? = null
         private val routerRefreshLock = Any()
         private val unsupportedRouterMethods = java.util.Collections.synchronizedSet(mutableSetOf<String>())
-        @Volatile private var keylogEndpointDisabled = false
+        @Volatile private var routerWebToken: String? = null
 
         private fun credentialKey(): SecretKey {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -919,9 +993,16 @@ class MainActivity : Activity() {
                 readTimeout = timeoutMs
                 doOutput = true
                 ubusHeaders(ip, tag).forEach { (key, value) -> setRequestProperty(key, value) }
+                routerWebToken?.takeIf { it.isNotBlank() }?.let {
+                    setRequestProperty("Cookie", "webtoken=\"$it\"")
+                }
             }
             try {
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                connection.getHeaderFields()["Set-Cookie"].orEmpty().forEach { header ->
+                    val match = Regex("(?:^|[,;]\\s*)webtoken=\"?([^\",;]+)\"?", RegexOption.IGNORE_CASE).find(header)
+                    if (match != null) routerWebToken = match.groupValues[1]
+                }
                 val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
                 val body = stream?.bufferedReader()?.use { it.readText() } ?: "[]"
                 return JSONArray(body)
@@ -958,7 +1039,9 @@ class MainActivity : Activity() {
                         .put("error", "Login ditolak router. Cek username/password atau status akun.")
                         .put("lock_left", saltObject?.optInt("login_fail_lock_lefttime", 0) ?: 0)
                 }
-                val timeout = loginObject.optInt("timeout", 300).coerceAtLeast(60)
+                val reportedTimeout = loginObject.optLong("timeout", 300L)
+                // Session timeout is a duration in seconds, not a Unix timestamp.
+                val timeout = if (reportedTimeout in 60L..86400L) reportedTimeout.toInt() else 300
                 routerSessionToken = token
                 routerSessionExpiry = System.currentTimeMillis() + timeout * 1000L
                 routerRefreshPassword = password
@@ -975,6 +1058,27 @@ class MainActivity : Activity() {
             .put("remember_password", settings.getBoolean("router_remember_password", false))
             .put("auto_login", settings.getBoolean("router_auto_login", false))
             .toString()
+
+        @JavascriptInterface
+        fun saveRouterCredentials(password: String?, remember: Boolean, autoLogin: Boolean): String {
+            if (autoLogin && !remember) return JSONObject().put("success", false)
+                .put("error", "Auto Login memerlukan Remember Password.").toString()
+            if (remember) {
+                val secret = password.orEmpty()
+                val hasStored = !settings.getString("router_password_ciphertext", null).isNullOrEmpty()
+                if (secret.isNotEmpty() && !saveRouterPassword(secret)) {
+                    return JSONObject().put("success", false)
+                        .put("error", "Password gagal disimpan secara terenkripsi.").toString()
+                }
+                if (secret.isEmpty() && !hasStored) {
+                    return JSONObject().put("success", false)
+                        .put("error", "Masukkan password router terlebih dahulu.").toString()
+                }
+                settings.edit().putBoolean("router_remember_password", true)
+                    .putBoolean("router_auto_login", autoLogin).apply()
+            } else clearRouterCredentials()
+            return JSONObject().put("success", true).toString()
+        }
 
         @JavascriptInterface
         fun setRouterCredentialOptions(remember: Boolean, autoLogin: Boolean): String {
@@ -1103,7 +1207,7 @@ class MainActivity : Activity() {
                 routerSessionExpiry = 0L
                 routerRefreshPassword = null
                 unsupportedRouterMethods.clear()
-                keylogEndpointDisabled = false
+                routerWebToken = null
             }
             return JSONObject().put("success", true).put("ip", normalized).put("configured", true).toString()
         }
@@ -1241,38 +1345,52 @@ class MainActivity : Activity() {
                 routerSessionToken = null
                 routerSessionExpiry = 0L
             }
-            // Key log WebUI endpoint: only request it while an authenticated session exists.
-            if (token != null && !keylogEndpointDisabled) {
+            // Keep same-named UCI fields separate for the 2.4 GHz and 5 GHz radios.
             try {
-                val connection = (URL("http://$ip/log/keylog/keylog.type").openConnection() as HttpURLConnection).apply {
-                    requestMethod = "GET"
-                    connectTimeout = timeoutMs.coerceAtLeast(8000)
-                    readTimeout = timeoutMs.coerceAtLeast(8000)
-                    setRequestProperty("Referer", "http://$ip/index.html")
-                    setRequestProperty("Origin", "http://$ip")
-                    setRequestProperty("Accept", "text/plain, */*")
-                    setRequestProperty("Cookie", "sysauth=$token; ubus_rpc_session=$token")
-                    setRequestProperty("X-Requested-With", "XMLHttpRequest")
+                val radioPayload = JSONArray()
+                    .put(JSONObject().put("jsonrpc", "2.0").put("id", 120).put("method", "call")
+                        .put("params", JSONArray().put(token).put("zwrt_wlan").put("wlan_uci_get_section")
+                            .put(JSONObject().put("section", "radio2"))))
+                    .put(JSONObject().put("jsonrpc", "2.0").put("id", 121).put("method", "call")
+                        .put("params", JSONArray().put(token).put("zwrt_wlan").put("wlan_uci_get_section")
+                            .put(JSONObject().put("section", "radio5"))))
+                val radioReply = ubusPost(ip, "router_get_status", radioPayload, timeoutMs.coerceAtLeast(8000))
+                for (index in 0 until radioReply.length()) {
+                    val response = radioReply.optJSONObject(index) ?: continue
+                    val radio = when (response.optInt("id")) { 120 -> "radio2"; 121 -> "radio5"; else -> continue }
+                    val obj = ubusObject(response) ?: continue
+                    listOf("channel", "maxassoc").forEach { field ->
+                        if (obj.has(field)) merged.put("wifi_" + radio + "_" + field, obj.opt(field))
+                    }
+                    responseMap.put("zwrt_wlan.wlan_uci_get_section:" + radio, obj)
                 }
-                val responseCode = connection.responseCode
-                val logText = try {
-                    val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
-                    stream?.bufferedReader()?.use { it.readText().take(2 * 1024 * 1024) }.orEmpty()
-                } finally { connection.disconnect() }
-                if (responseCode == 405) {
-                    keylogEndpointDisabled = true
-                    val error = IllegalStateException("HTTP 405: URL Not Allowed")
-                    merged.put("_router_log_insights", JSONObject().put("available", false)
-                        .put("error", error.message))
-                    logError("router", "keylog_fetch", error, mapOf("router_ip" to ip))
-                } else {
+            } catch (_: Exception) { /* Optional radio metadata must not interrupt core telemetry. */ }
+
+            // Key log WebUI endpoint uses the rotating webtoken cookie from /ubus/ responses.
+            val webtoken = routerWebToken
+            if (token != null && !webtoken.isNullOrBlank()) {
+                try {
+                    val connection = (URL("http://$ip/log/keylog/keylog.type?_=" + System.currentTimeMillis()).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"
+                        connectTimeout = timeoutMs.coerceAtLeast(8000)
+                        readTimeout = timeoutMs.coerceAtLeast(8000)
+                        setRequestProperty("Referer", "http://$ip/index.html")
+                        setRequestProperty("Accept", "text/plain, */*")
+                        setRequestProperty("Cookie", "webtoken=\"$webtoken\"")
+                        setRequestProperty("X-Requested-With", "XMLHttpRequest")
+                    }
+                    val responseCode = connection.responseCode
+                    val logText = try {
+                        val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+                        stream?.bufferedReader()?.use { it.readText().take(2 * 1024 * 1024) }.orEmpty()
+                    } finally { connection.disconnect() }
+                    if (responseCode !in 200..299) throw java.io.IOException("HTTP $responseCode: " + logText.take(180))
                     merged.put("_router_log_insights", parseRouterKeylog(logText))
+                } catch (e: Exception) {
+                    merged.put("_router_log_insights", JSONObject().put("available", false)
+                        .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
+                    logError("router", "keylog_fetch", e, mapOf("router_ip" to ip))
                 }
-            } catch (e: Exception) {
-                merged.put("_router_log_insights", JSONObject().put("available", false)
-                    .put("error", e.javaClass.simpleName + ": " + (e.localizedMessage ?: "gagal membaca key log")))
-                logError("router", "keylog_fetch", e, mapOf("router_ip" to ip))
-            }
             }
             if (responseMap.length() == 0) return null
             merged.put("_ubus_responses", responseMap)
@@ -1306,7 +1424,12 @@ class MainActivity : Activity() {
                     .put("confidence", if (target === explicit) "high" else "low")
                     .put("description", message.take(180)))
             }
-            val events = if (explicit.length() > 0) explicit else service
+            val combined = ArrayList<JSONObject>()
+            for (index in 0 until explicit.length()) explicit.optJSONObject(index)?.let { combined.add(it) }
+            for (index in 0 until service.length()) service.optJSONObject(index)?.let { combined.add(it) }
+            combined.sortBy { it.optString("timestamp") }
+            val events = JSONArray()
+            combined.takeLast(40).forEach { events.put(it) }
             val last = if (events.length() > 0) events.optJSONObject(events.length() - 1) else null
             return JSONObject().put("available", true).put("line_count", lines.size)
                 .put("explicit_boot_detected", explicit.length() > 0)

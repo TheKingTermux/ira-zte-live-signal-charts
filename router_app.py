@@ -41,7 +41,20 @@ HTML_CONTENT = """
 <head>
     <meta charset="UTF-8">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <script>/* LOCAL_TAILWIND_RUNTIME */</script>
+    /* LOCAL_TAILWIND_CSS */
+    <style>
+        /* Router Details reuses the existing signal-criteria accordion animation. */
+        /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
+        #settingsBox { height:92vh; max-height:92vh; min-height:0; display:flex; flex-direction:column; }
+                #settingsModal { overscroll-behavior: contain; }
+        #settingsBox { overscroll-behavior: contain; }
+        #settingsContent, #settingsContent > .tab-pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+#settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
+        #settingsContent > .tab-pane { position:absolute; inset:0; width:100%; height:100%; max-height:100%; min-height:0; overflow-x:hidden; overflow-y:auto !important; overscroll-behavior:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
+        #tab-monitoring { min-height:0; overflow-y:auto !important; overscroll-behavior:contain; }
+        #app-body { height:100dvh; min-height:0; overflow:hidden; display:flex; flex-direction:column; }
+        #dashboard-main.dashboard-scrollable { flex:1 1 0%; min-height:0; max-height:100%; overflow-x:hidden; overflow-y:auto !important; overscroll-behavior-y:contain; -webkit-overflow-scrolling:touch; scrollbar-gutter:stable; }
+</style>
     <!-- Chart.js is embedded from the bundled local runtime asset. -->
     <script>/* LOCAL_CHART_RUNTIME */</script>
     <style>
@@ -89,17 +102,20 @@ HTML_CONTENT = """
             max-height: 300px;
             opacity: 1;
         }
+        .router-details-content.open { max-height: 1400px; }
         #settingsBox {
-            height: auto;
+            height: 92vh;
             max-height: 92vh;
-            transition: height 0.32s cubic-bezier(0.22, 1, 0.36, 1), transform 0.25s ease-in-out;
+            min-height: 0;
+            transition: transform 0.25s ease-in-out;
         }
         #settingsContent {
-            flex: 0 0 auto;
-            height: 0;
-            max-height: calc(92vh - 190px);
-            transition: height 0.32s cubic-bezier(0.22, 1, 0.36, 1);
-            will-change: height;
+            flex: 1 1 0%;
+            min-height: 0;
+            height: auto;
+            max-height: none;
+            overflow: hidden;
+            position: relative;
         }
         .tab-pane {
             transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
@@ -196,37 +212,33 @@ HTML_CONTENT = """
         @keyframes splashBar { 0%, 100% { transform: scaleY(0.35); } 50% { transform: scaleY(1); } }
         @keyframes splashFill { from { width: 0; } to { width: 100%; } }
         @keyframes splashGrid { from { background-position: 0 0; } to { background-position: 38px 38px; } }
-        /* Dashboard tetap memakai layout awal saat panel tambahan tertutup. Saat panel dibuka,
-           area dashboard berubah menjadi scroll container agar kartu bawah tetap dapat dijangkau. */
-        #dashboard-main.dashboard-scrollable {
-            justify-content: flex-start;
-            min-height: 0;
-            overflow-y: auto;
-            overscroll-behavior: contain;
-            padding-right: 4px;
-            scrollbar-gutter: stable;
-        }
+        :root { --app-scroll-track: #0f172a; --app-scroll-thumb: #475569; }
+        body.theme-light { --app-scroll-track: #f1f5f9; --app-scroll-thumb: #94a3b8; }
+        * { scrollbar-width: thin; scrollbar-color: var(--app-scroll-thumb) var(--app-scroll-track); }
+        *::-webkit-scrollbar { width: 8px; height: 8px; }
+        *::-webkit-scrollbar-track { background: var(--app-scroll-track); border-radius: 999px; }
+        *::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); border: 2px solid var(--app-scroll-track); border-radius: 999px; }
+        #dashboard-main.dashboard-scrollable { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
-        #dashboard-main.dashboard-scrollable { scrollbar-width: thin; scrollbar-color: #475569 transparent; }
-        body.theme-light #dashboard-main.dashboard-scrollable { scrollbar-color: #94a3b8 transparent; }
-        #dashboard-main.dashboard-scrollable::-webkit-scrollbar { width: 8px; }
-        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-track { background: transparent; }
-        #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #475569; border-radius: 999px; }
-        body.theme-light #dashboard-main.dashboard-scrollable::-webkit-scrollbar-thumb { background: #94a3b8; }
         #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
+        #router-additional-data { position:relative; z-index:30; isolation:isolate; pointer-events:auto; }
+        #router-additional-toggle { position:relative; z-index:31; width:100%; min-height:38px; pointer-events:auto; touch-action:pan-y; }
+        #router-additional-content { position:relative; z-index:1; pointer-events:auto; }
+        #router-additional-data { overflow:visible !important; }
+        #router-additional-content.open { position:relative; z-index:35; max-height:10000px; overflow:visible !important; pointer-events:auto; }
+        #router-additional-content.open .overflow-x-auto { position:relative; z-index:36; overflow-x:auto; overflow-y:visible; touch-action:pan-y; pointer-events:auto; }
+        #router-additional-content.open button, #router-additional-content.open input, #router-additional-content.open select { pointer-events:auto; }
+        #router-additional-data .overflow-x-auto { touch-action:pan-y; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
         .chart-container canvas { display: block; width: 100% !important; max-width: 100% !important; }
             .signal-history-chart-wrap { position: relative; height: 118px; min-width: 0; overflow: hidden; }
+        .wifi-status-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid;font-size:9px;font-weight:800;letter-spacing:.04em;white-space:nowrap}.wifi-status-on{color:#6ee7b7;background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.45);animation:wifiStatusGlow 2s ease-in-out infinite}.wifi-status-off{color:#fca5a5;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.45)}.wifi-status-unknown{color:#94a3b8;background:rgba(100,116,139,.12);border-color:rgba(100,116,139,.35)}@keyframes wifiStatusGlow{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}50%{box-shadow:0 0 0 3px rgba(16,185,129,.12)}}
         .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
-        .signal-history-scanline { position: absolute; z-index: 2; top: 0; bottom: 0; left: 0; width: 2px; pointer-events: none; opacity: .75; background: linear-gradient(180deg, transparent, #67e8f9, transparent); box-shadow: 0 0 10px #22d3ee; animation: signalHistorySweep 3s ease-in-out infinite; }
-        .signal-history-animation-paused .signal-history-scanline { animation-play-state: paused; opacity: .2; }
-        @keyframes signalHistorySweep { 0% { left: 0; opacity: 0; } 12% { opacity: .8; } 88% { opacity: .8; } 100% { left: 100%; opacity: 0; } }
-        @media (prefers-reduced-motion: reduce) { .signal-history-scanline { animation: none !important; display: none; } }
 </style>
 </head>
-<body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-between select-none relative">
+<body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-start select-none relative">
     <div class="hidden bg-slate-100 text-slate-900" aria-hidden="true"></div>
     <div id="splash" role="status" aria-live="polite" aria-label="Memuat IRA ZTE Live Signal Charts">
         <div class="splash-grid"></div>
@@ -259,7 +271,7 @@ HTML_CONTENT = """
         </div>
         <div class="flex items-center gap-2">
             <!-- Settings Button -->
-            <button onclick="animateButton(this); toggleSettingsModal()" class="bg-slate-900 border border-slate-800 hover:border-cyan-500 p-2 rounded-xl text-cyan-400 flex items-center justify-center shadow-inner active:scale-95 transition-transform" title="Pengaturan & Ping Tool">
+            <button id="settings-gear-button" onclick="animateButton(this); openSettingsModal()" class="bg-slate-900 border border-slate-800 hover:border-cyan-500 p-2 rounded-xl text-cyan-400 flex items-center justify-center shadow-inner active:scale-95 transition-transform" title="Pengaturan & Ping Tool">
                 ⚙️
             </button>
             <!-- Bell History Button -->
@@ -281,7 +293,7 @@ HTML_CONTENT = """
     </div>
 
     <!-- Main Dashboard Grid -->
-    <main id="dashboard-main" class="space-y-2 flex-grow flex flex-col justify-center my-auto">
+    <main id="dashboard-main" class="dashboard-scrollable space-y-2 flex-grow flex flex-col min-h-0">
         
         <!-- 4 Compact Horizontal Cards -->
         <div class="grid grid-cols-1 gap-2">
@@ -429,15 +441,17 @@ HTML_CONTENT = """
             </div>
         </div>
 
-        <details id="router-additional-data" ontoggle="this.querySelector('#router-additional-arrow').style.transform = this.open ? 'rotate(180deg)' : 'rotate(0deg)'; document.getElementById('dashboard-main')?.classList.toggle('dashboard-scrollable', this.open)" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
-                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
-                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
-            </summary>
-            <div class="px-3 pb-3">
+        
+
+        <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="relative z-20 isolate w-full min-h-[38px] p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors cursor-pointer pointer-events-auto">
+                <span class="pointer-events-none flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="pointer-events-none text-slate-400 transition-transform duration-300">▼</span>
+            </button>
+            <div id="router-additional-content" class="accordion-content router-details-content px-3 pb-3">
                 <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
                 <div id="router-additional-login" class="hidden mb-2 rounded-lg border border-amber-900/70 bg-amber-950/20 p-2 text-[10px] text-amber-200">
-                    Data publik tetap berjalan. Untuk membuka nilai WAN, Wi-Fi, perangkat, dan pemakaian data yang terlindungi, <button onclick="toggleSettingsModal()" class="underline font-semibold text-amber-100">login ke router melalui Pengaturan</button>.
+                    Data publik tetap berjalan. Untuk membuka nilai WAN, Wi-Fi, perangkat, dan pemakaian data yang terlindungi, tekan tombol gerigi di bagian atas untuk membuka Pengaturan dan login ke router.
                 </div>
                 <div class="overflow-x-auto">
                 <div class="min-w-[600px] grid grid-cols-3 gap-2 items-start">
@@ -446,15 +460,17 @@ HTML_CONTENT = """
                         <div class="space-y-2">
                             <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">IP WAN</div><div id="extra-wan-ip" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-ip-detail" class="text-[9px] text-slate-500 mt-1">Alamat koneksi ke jaringan operator</div></div>
                             <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">DNS</div><div id="extra-wan-dns" class="text-sm font-bold text-slate-100 mt-1 break-all">Menunggu…</div><div id="extra-wan-dns-detail" class="text-[9px] text-slate-500 mt-1">DNS utama dan cadangan</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="text-sm font-bold text-cyan-300 mt-1">—</div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">↓ Download · ↑ Upload (Mbps)</div></div>
+                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-cyan-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Kecepatan Saat Ini</div><div id="extra-realtime-speed" class="mt-1 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-sm font-bold"><span class="text-sky-300">↓ <span id="extra-realtime-download">—</span></span><span class="text-violet-300">↑ <span id="extra-realtime-upload">—</span></span></div><div id="extra-realtime-speed-detail" class="text-[9px] text-slate-500 mt-1">Mbps · Download biru / Upload ungu</div></div>
                         </div>
                     </section>
                     <section id="extra-group-wifi" class="min-w-0 space-y-2">
                         <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
                         <div class="space-y-2">
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 mt-1 break-all">Menunggu…</div></div>
-                            <div class="sub-card h-24 bg-slate-950/70 p-2 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div></div>
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-24-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-24-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: — · Perangkat: —
+Channel: — · Max. Association: —</div></div>
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-5-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-5-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: — · Perangkat: —
+Channel: — · Max. Association: —</div></div>
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="extra-wifi-users-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed">Wi-Fi: — · LAN: — · Offline: —</div></div>
                         </div>
                     </section>
                     <section id="extra-group-usage" class="min-w-0 space-y-2">
@@ -468,36 +484,7 @@ HTML_CONTENT = """
                 </div>
                 </div>
             </div>
-        </details>
-
-        <details id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <summary class="cursor-pointer list-none w-full p-2.5 flex justify-between items-center text-xs font-bold text-emerald-300 bg-slate-900/50 hover:bg-slate-800/50">
-                <span>🧭 ROUTER INSIGHTS &amp; UPTIME</span><span class="text-slate-500">▾</span>
-            </summary>
-            <div class="p-3 space-y-3">
-                <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    <div class="sub-card rounded-xl border border-cyan-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">WAN Connection Uptime</div><div id="insight-wan-uptime" class="text-sm font-bold text-cyan-300 mt-1">—</div><div class="text-[9px] text-slate-500">Durasi koneksi WAN aktif</div></div>
-                    <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
-                    <div class="sub-card rounded-xl border border-amber-900/50 bg-slate-950/70 p-3 text-center col-span-2 sm:col-span-1"><div class="text-[9px] uppercase text-slate-400">System Uptime</div><div id="insight-system-uptime" class="text-sm font-bold text-amber-300 mt-1">Belum terverifikasi</div><div class="text-[9px] text-slate-500">Tidak disamakan dengan uptime WAN</div></div>
-                </div>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><div id="insight-quality-history" class="text-[10px] text-slate-300">Menunggu metrik sinyal…</div></section>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
-
-                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-3 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
-                    <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
-                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas><span class="signal-history-scanline"></span></div></div>
-                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-orange-300">RSRQ · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrq" aria-label="Grafik historis RSRQ"></canvas><span class="signal-history-scanline"></span></div></div>
-                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-emerald-300">SNR · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-snr" aria-label="Grafik historis SNR"></canvas><span class="signal-history-scanline"></span></div></div>
-                    </div>
-                </div>
-                <div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
-                <section class="rounded-xl border border-emerald-900/50 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-emerald-300">Network Uptime Monitor</h4><div class="grid grid-cols-2 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Uptime hari ini</div><div id="daily-uptime-value" class="text-sm font-bold text-emerald-300">Mengumpulkan data…</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">Downtime hari ini</div><div id="daily-downtime-value" class="text-sm font-bold text-amber-300">—</div></div></div><div id="daily-uptime-history" class="text-[10px] text-slate-300 whitespace-pre-line">Riwayat harian akan muncul setelah pemantauan berjalan.</div><p class="text-[9px] text-slate-500">Waktu ketika aplikasi tidak berjalan tidak dihitung sebagai uptime.</p></section>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="space-y-1 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
-                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="space-y-1 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
-                <p class="text-[9px] text-slate-500">Uptime WAN berasal dari <code>real_time</code>. Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
-            </div>
-        </details>
+        </div>
 
         <!-- Signal Rating Criteria Accordion (Dropdown Initially Hidden) -->
         <div class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
@@ -559,12 +546,14 @@ HTML_CONTENT = """
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
                 <h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3>
-                <button onclick="animateButton(this); toggleSettingsModal()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
+                <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
             </div>
             
             <!-- Modal Tabs Header -->
             <div class="flex border-b border-slate-800 text-xs shrink-0">
                 <button onclick="switchTab('tab-general')" id="btn-tab-general" class="flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400 bg-cyan-500/10 transition-all duration-300">Pengaturan Umum</button>
+                <button onclick="switchTab('tab-advanced')" id="btn-tab-advanced" class="flex-1 min-w-max px-3 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Pengaturan Lanjutan</button>
+                <button onclick="switchTab('tab-monitoring')" id="btn-tab-monitoring" class="flex-1 min-w-max px-3 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Monitoring</button>
                 <button onclick="switchTab('tab-ping')" id="btn-tab-ping" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Ping Tool</button>
                 <button onclick="switchTab('tab-speed')" id="btn-tab-speed" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Speed Test</button>
                 <button onclick="switchTab('tab-about')" id="btn-tab-about" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">About</button>
@@ -612,6 +601,21 @@ HTML_CONTENT = """
                         <input id="setting-ping-freq-custom" type="number" min="1" max="3600" step="1" placeholder="Interval custom (detik)" oninput="changePingFrequency('custom')" class="hidden mt-2 w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500 transition-all">
                         <p class="text-[10px] text-slate-500 mt-1">Default mengikuti 2× interval refresh data. Custom: 1–3600 detik.</p>
                     </div>
+                    <div id="startup-setting" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-3">
+                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
+                            <input id="setting-startup" type="checkbox" onchange="changeStartup(this.checked)" class="accent-cyan-500">
+                            Jalankan aplikasi saat Windows dimulai
+                        </label>
+                        <p id="startup-status" class="text-[10px] text-slate-500 mt-1">Hanya tersedia untuk aplikasi hasil instalasi.</p>
+                    </div>
+                </div>
+
+                <!-- Tab: Pengaturan Lanjutan -->
+                <div id="tab-advanced" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
+                    <p class="text-[10px] text-slate-400">Pengaturan teknis router dan ekspor diagnostik.</p>
+                    <button onclick="exportDiagnosticLogs()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl">📄 Ekspor Log Debug</button>
+                    <p id="export-status" class="text-[10px] text-slate-400 min-h-[14px] break-all"></p>
+                    
                     <div id="router-ip-setting" class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
                         <div>
                             <label for="router-ip-input" class="text-[11px] font-semibold text-slate-300 block">Alamat IP Router</label>
@@ -637,23 +641,60 @@ HTML_CONTENT = """
                         <div>
                             <input id="router-login-password" type="password" autocomplete="current-password" placeholder="Password router" onkeydown="if (event.key === 'Enter') loginRouterFromUi()" class="w-full bg-slate-950 border border-slate-800 text-xs text-slate-200 p-2 rounded-xl focus:outline-none focus:border-cyan-500">
                         </div>
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password & Auto Login saat aplikasi dibuka</label>
+                        <div class="space-y-1.5">
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-remember-password" type="checkbox" onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Ingat Password (terenkripsi)</label>
+                            <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none"><input id="router-auto-login" type="checkbox" disabled onchange="saveRouterCredentialOptions()" class="accent-cyan-500"> Auto Login saat aplikasi dibuka</label>
+                        </div>
                         <div class="flex gap-2 items-center">
                             <button id="router-login-button" onclick="animateButton(this); loginRouterFromUi()" class="bg-amber-700 hover:bg-amber-600 text-white px-3 py-2 rounded-xl text-xs font-semibold">Login & Muat Data</button>
                             <span id="router-login-status" class="text-[10px] text-slate-400"></span>
                         </div>
                     </div>
 
-                    <div id="startup-setting" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-3">
-                        <label class="flex items-center gap-2 text-[11px] text-slate-300 cursor-pointer select-none">
-                            <input id="setting-startup" type="checkbox" onchange="changeStartup(this.checked)" class="accent-cyan-500">
-                            Jalankan aplikasi saat Windows dimulai
-                        </label>
-                        <p id="startup-status" class="text-[10px] text-slate-500 mt-1">Hanya tersedia untuk aplikasi hasil instalasi.</p>
+                    
+                </div>
+                <!-- Tab: Monitoring -->
+                <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
+                    <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, dan event sistem.</p>
+                    <section id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <div class="p-3 space-y-3">
+                <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
+                <section id="data-usage-history" class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
+                    <div class="grid grid-cols-1 gap-3">
+ <div class="rounded-xl border border-cyan-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-cyan-300">Kecepatan Saat Ini · Mbps</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-download" aria-label="Grafik kecepatan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-upload" aria-label="Grafik kecepatan upload"></canvas></div></div></div></div>
+ <div class="rounded-xl border border-sky-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-sky-300">Pemakaian Hari Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-download" aria-label="Grafik pemakaian harian download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-upload" aria-label="Grafik pemakaian harian upload"></canvas></div></div></div></div>
+ <div class="rounded-xl border border-emerald-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-emerald-300">Pemakaian Bulan Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-monthly-download" aria-label="Grafik pemakaian bulanan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-monthly-upload" aria-label="Grafik pemakaian bulanan upload"></canvas></div></div></div></div>
+ <div class="rounded-xl border border-amber-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-amber-300">Total Pemakaian</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-total-download" aria-label="Grafik total download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-total-upload" aria-label="Grafik total upload"></canvas></div></div></div></div>
+ </div>
+ <div class="flex flex-wrap gap-x-4 gap-y-1 text-[9px] text-slate-400"><span class="text-sky-300">↓ Download</span><span class="text-violet-300">↑ Upload</span><span>Animasi mengikuti Signal History</span></div>
+                </section>
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="sub-card rounded-xl border border-cyan-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">WAN Connection Uptime</div><div id="insight-wan-uptime" class="text-sm font-bold text-cyan-300 mt-1">—</div><div class="text-[9px] text-slate-500">Durasi koneksi WAN aktif</div></div>
+                    <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
+                    
+                </div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Titik oranye menandai perubahan skor mendadak ≥10 poin.</p></div>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
+
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
+                    <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-blue-300">RSSI · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rssi" aria-label="Grafik historis RSSI"></canvas></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-orange-300">RSRQ · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrq" aria-label="Grafik historis RSRQ"></canvas></div></div>
+                        <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-emerald-300">SNR · dB</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-snr" aria-label="Grafik historis SNR"></canvas></div></div>
                     </div>
                 </div>
-
-                <!-- Tab 2: Ping Tool -->
+                <div id="signal-history-list" class="text-[10px] text-slate-300 max-h-32 overflow-y-auto whitespace-pre-line">Menunggu sampel sinyal…</div><div class="border-t border-slate-800 pt-2 space-y-2"><label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="smart-signal-enabled" type="checkbox" checked onchange="saveSmartSignalSettings()"> Aktifkan Smart Signal Alert</label><div class="grid grid-cols-3 gap-2"><label class="text-[9px] text-slate-400">RSRP minimum<input id="smart-rsrp-threshold" type="number" value="-110" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">RSRQ minimum<input id="smart-rsrq-threshold" type="number" value="-18" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label><label class="text-[9px] text-slate-400">SNR minimum<input id="smart-snr-threshold" type="number" value="3" onchange="saveSmartSignalSettings()" class="mt-1 w-full bg-slate-900 border border-slate-700 rounded p-1 text-[10px]"></label></div><p id="smart-signal-status" class="text-[9px] text-slate-500">Alert setelah 3 sampel buruk; cooldown 10 menit.</p></div></section>
+                
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="max-h-56 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
+                <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="max-h-48 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
+                <p class="text-[9px] text-slate-500">Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
+            </div>
+        </section>
+                </div>
+                <!-- Tab 4: Ping Tool -->
                 <div id="tab-ping" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
                     <div>
                         <label class="text-[11px] font-semibold text-slate-300 block mb-1">Target Host / IP</label>
@@ -749,12 +790,10 @@ HTML_CONTENT = """
 
                 <!-- Tab 4: About & Update Details -->
                 <div id="tab-about" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
-                    <button onclick="exportDiagnosticLogs()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl">📄 Ekspor Log Debug</button>
-                    <p id="export-status" class="text-[10px] text-slate-400 min-h-[14px] break-all"></p>
                     <div class="rounded-xl border border-cyan-900/70 bg-cyan-950/20 p-4">
                         <div class="text-lg font-black tracking-wide text-cyan-300">IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</div>
                         <div class="text-[11px] text-slate-400 mt-1">Versi aplikasi: <span id="about-app-version" class="text-slate-200 font-semibold">__APP_VERSION__</span></div>
-                        <p class="text-[11px] text-slate-300 mt-3 leading-relaxed">Dashboard desktop untuk memantau parameter sinyal 5G router ZTE MC8501 secara real-time, melihat status tower dan internet, memeriksa latensi, serta menjalankan tes kecepatan jaringan.</p>
+                        <p class="text-[11px] text-slate-300 mt-3 leading-relaxed">Aplikasi monitoring independen untuk ZTE MC8501 5G. Pantau RSRP, RSSI, RSRQ, SINR, ping, status tower/WAN, Data Router Tambahan, Speed Test, Signal History, Smart Signal Alert, perangkat Wi-Fi/LAN, dan Restart &amp; Service Events. Preferensi aplikasi, kanal pembaruan Stable/Beta, serta pemeriksaan update tersedia melalui Settings.</p><p class="text-[10px] text-slate-500 mt-2">Data monitoring tersimpan lokal di config.json, history.json, device.json, keylog.json, dan data_usage.json. Tidak berafiliasi dengan IRA Internet Rakyat, ZTE Corporation, maupun PT. Telemedia Komunikasi Pratama.</p>
                     </div>
                     <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
                         <div class="text-[11px] font-bold text-cyan-300">Sumber & Teknologi</div>
@@ -793,7 +832,7 @@ HTML_CONTENT = """
             </div>
 
             <div class="pt-3 flex justify-end border-t border-slate-800 mt-3 shrink-0 bg-slate-900">
-                <button onclick="animateButton(this); toggleSettingsModal()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold py-2.5 rounded-xl shadow-lg transition-all active:scale-95">Tutup</button>
+                <button onclick="animateButton(this); closeSettingsModal()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold py-2.5 rounded-xl shadow-lg transition-all active:scale-95">Tutup</button>
             </div>
         </div>
     </div>
@@ -970,8 +1009,15 @@ HTML_CONTENT = """
         };
         window.addEventListener('pywebviewready', window.__iraFlushStartupEvents);
 
-        // Tailwind Play CDN builds its stylesheet at runtime. Verify the generated utility
-        // rules after DOM parsing instead of assuming that executing the bundle means CSS is ready.
+        // Tailwind is compiled to static CSS during the build and embedded before WebView starts.
+        // Register diagnostics before third-party scripts so initialization errors are not missed.
+        window.__iraFrontendRuntimeErrors = [];
+        window.addEventListener('error', function(event) {
+            const detail = (event && event.message || 'Unknown error') + ' | ' +
+                (event && event.filename || '') + ':' + (event && event.lineno || 0) + ':' + (event && event.colno || 0);
+            window.__iraFrontendRuntimeErrors.push(detail);
+            if (window.__iraFrontendRuntimeErrors.length > 30) window.__iraFrontendRuntimeErrors.shift();
+        });
         window.addEventListener('load', function() {
             setTimeout(function() {
                 try {
@@ -982,13 +1028,14 @@ HTML_CONTENT = """
                     window.__iraFrontendRuntimeStatus = status;
                     if (!flexReady && window.__iraReportStartup) {
                         window.__iraReportStartup('tailwind_runtime_missing',
-                            'Bundle Tailwind dieksekusi=' + !!status.tailwindBundleExecuted +
+                            'CSS Tailwind tertanam=' + !!status.tailwindCssEmbedded +
                             '; utility .flex belum menghasilkan display:flex.');
                     }
+                    status.chartGlobalAvailable = typeof window.Chart === 'function';
                     if (!status.chartGlobalAvailable && window.__iraReportStartup) {
                         window.__iraReportStartup('chart_global_missing',
-                            'Bundle Chart.js dieksekusi=' + !!status.chartBundleExecuted +
-                            '; window.Chart tidak tersedia.');
+                            'Chart.js lokal tidak menghasilkan global window.Chart. Error awal: ' +
+                            (window.__iraFrontendRuntimeErrors || []).join(' || ').slice(0, 1200));
                     }
                 } catch (error) {
                     if (window.__iraReportStartup) window.__iraReportStartup('frontend_runtime_check_error', error?.stack || error?.message || error);
@@ -1065,7 +1112,7 @@ HTML_CONTENT = """
         // dll. kembali ke bawaan. Setiap perubahan ditulis juga ke backend (berkas konfigurasi pengguna) dan dipulihkan
         // saat aplikasi mulai (hydratePersistedSettings). Perubahan sebelum pemulihan selesai diabaikan agar nilai
         // bawaan tidak menimpa pengaturan tersimpan.
-        const PERSISTED_SETTING_KEYS = ['auto_update_check', 'router_freq', 'router_ping_freq', 'router_theme', 'suppress_internet_popup', 'suppress_tower_popup', 'update_channel', 'update_hidden_series', 'update_skipped_tag'];
+        const PERSISTED_SETTING_KEYS = ['auto_update_check', 'router_freq', 'router_ping_freq', 'router_theme', 'suppress_internet_popup', 'suppress_tower_popup', 'update_channel', 'update_hidden_series', 'update_skipped_tag', 'signal_history_paused', 'quality_history_paused', 'history_pointer_details_hidden', 'usage_history_paused', 'signal_history_paused_phase', 'quality_history_paused_phase', 'usage_history_paused_phase'];
         let persistBackendReady = false;
 
         function persistSetting(key, value) {
@@ -1162,7 +1209,8 @@ HTML_CONTENT = """
             console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
             if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing',
                 'Bundle Chart.js tidak menghasilkan window.Chart. Runtime status: ' +
-                JSON.stringify(window.__iraFrontendRuntimeStatus || {}));
+                JSON.stringify(window.__iraFrontendRuntimeStatus || {}) + '. Error awal: ' +
+                (window.__iraFrontendRuntimeErrors || []).join(' | ').slice(0, 1200));
         }
 
         const CHART_ANIMATE = true;
@@ -1239,12 +1287,55 @@ HTML_CONTENT = """
         // Connection state is debounced so a single timeout does not cause alert/recovery flapping.
         function readLocalHistory(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
-        function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;return(d?d+'h ':'')+(h?h+'j ':'')+(m?m+'m ':'')+s+'d';}
+        function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
+        const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
+        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,...item})=>({...item,reason:item.reason||'legacy'}));
+        let qualityScoreHistoryChart=null;
+        function renderNetworkQualityHistory(){
+            const canvas=document.getElementById('insight-quality-history-chart');
+            if(!canvas||typeof Chart==='undefined')return;
+            if(!qualityScoreHistoryChart){
+                qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','', 'quality');
+                if(qualityScoreHistoryChart){
+                    qualityScoreHistoryChart.options.scales.y.min=0;
+                    qualityScoreHistoryChart.options.scales.y.max=100;
+                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>{
+                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
+                        return 'Quality Score: '+context.parsed.y+'/100'+(sample?.reason==='sudden'?' · Perubahan mendadak':'');
+                    };
+                }
+            }
+            if(!qualityScoreHistoryChart)return;
+            const period=document.getElementById('quality-score-history-period')?.value||'86400000';
+            const cutoff=period==='all'?0:Date.now()-Number(period);
+            const source=persistedQualityScoreHistory.filter(item=>Number(item.timestamp)>=cutoff&&Number.isFinite(Number(item.score)));
+            const visible=source;
+            qualityScoreHistoryChart.$qualityVisible=visible;
+            qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
+            const dataset=qualityScoreHistoryChart.data.datasets[0];
+            dataset.data=visible.map(item=>Number(item.score));
+            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:3);
+            dataset.pointHoverRadius=5;
+            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
+            qualityScoreHistoryChart.update();
+            const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
+            const status=document.getElementById('quality-score-history-status');
+            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID'):'Belum ada histori kualitas jaringan.';
+        }
         function recordNetworkQualityHistory(score){
-            const target=document.getElementById('insight-quality-history');if(score===null||!Number.isFinite(score)){if(target)target.textContent='Metrik sinyal belum cukup.';return;}
-            const key='ira_network_quality_history_v1',history=readLocalHistory(key),now=Date.now(),last=history[0];
-            if(!last||Math.abs(Number(last.score)-score)>=3||now-Number(last.timestamp||0)>=300000){history.unshift({score,timestamp:now});writeLocalHistory(key,history.slice(0,120));}
-            if(target)target.textContent=readLocalHistory(key).slice(0,8).map(v=>new Date(v.timestamp).toLocaleString('id-ID')+' · '+v.score+'/100').join('\\n')||'Belum ada histori.';
+            const target=document.getElementById('insight-quality-history');
+            if(score===null||!Number.isFinite(score)){if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';else renderNetworkQualityHistory();return;}
+            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1],lastInterval=[...persistedQualityScoreHistory].reverse().find(item=>item.reason==='interval'||item.reason==='sudden');
+            const sudden=!!lastSnapshot&&Math.abs(Number(lastSnapshot.score)-score)>=QUALITY_SCORE_SUDDEN_DELTA;
+            const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
+            const displayDue=!lastInterval||now-Number(lastInterval.timestamp||0)>=QUALITY_SCORE_DISPLAY_INTERVAL;
+            if(snapshotDue||sudden){
+                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now,reason:sudden?'sudden':(displayDue?'interval':'snapshot')});
+                persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+                try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality score cache:',error);}
+                persistHistoryFile();
+            }
+            renderNetworkQualityHistory();
         }
         let wanOutageStartedAt=0,wanOutageReason='';
         try{wanOutageStartedAt=Number(localStorage.getItem('ira_wan_outage_started_at_v1'))||0;wanOutageReason=localStorage.getItem('ira_wan_outage_reason_v1')||'';}catch(_){}
@@ -1396,14 +1487,28 @@ HTML_CONTENT = """
         }
 
         async function saveRouterCredentialOptions() {
-            const enabled = !!document.getElementById('router-auto-login')?.checked;
+            const remember = !!document.getElementById('router-remember-password')?.checked;
+            const autoLogin = remember && !!document.getElementById('router-auto-login')?.checked;
+            const password = document.getElementById('router-login-password')?.value || '';
+            updateRouterCredentialControls();
             try {
-                const result = await window.pywebview.api.set_router_credential_options(enabled, enabled);
+                if (remember && !password && !routerCredentialStored) {
+                    setRouterStatus('router-login-status', 'Masukkan password router terlebih dahulu; password dapat disimpan meskipun login sebelumnya gagal.', 'info');
+                    return;
+                }
+                const result = remember && password
+                    ? await window.pywebview.api.set_router_credentials(password, true, autoLogin)
+                    : await window.pywebview.api.set_router_credential_options(remember, autoLogin);
                 if (!result?.success) {
-                    document.getElementById('router-auto-login').checked = false;
                     playAlertSound('auth_credentials_error');
                     setRouterStatus('router-login-status', result?.error || 'Gagal menyimpan opsi login.', 'error');
-                } else { playAlertSound('auth_credentials_saved'); setRouterStatus('router-login-status', enabled ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan dihapus; Auto Login nonaktif.', 'ok'); }
+                } else {
+                    routerCredentialStored = remember;
+                    playAlertSound('auth_credentials_saved');
+                    setRouterStatus('router-login-status', remember
+                        ? (autoLogin ? 'Password tersimpan terenkripsi; Auto Login aktif.' : 'Password tersimpan terenkripsi; Auto Login nonaktif.')
+                        : 'Password tersimpan dihapus; Remember Password dan Auto Login nonaktif.', 'ok');
+                }
             } catch (error) { setRouterStatus('router-login-status', 'Gagal menyimpan opsi login: ' + (error?.message || error), 'error'); }
         }
         function logRouterSessionDebugEvent(event, timeoutSeconds = 0, trigger = '') {
@@ -1492,6 +1597,10 @@ HTML_CONTENT = """
             if (!routerSessionModalDismissed) showRouterSessionModal('expired', detail);
         }
 
+        function normalizeRouterSessionTimeout(value) {
+            const seconds = Number(value);
+            return Number.isFinite(seconds) && seconds >= 60 && seconds <= 86400 ? Math.floor(seconds) : 300;
+        }
         let routerSessionKeeperTimer = null, routerSessionExpiryAt = 0, routerSessionRefreshBusy = false, routerRefreshSeq = 0;
         let routerSessionScheduleGeneration = 0;
         let routerSessionModalDismissed = false;
@@ -1516,7 +1625,7 @@ HTML_CONTENT = """
         }
         function startRouterSessionKeeper(timeoutSeconds) {
             routerSessionFailureNotified = false; routerSessionModalDismissed = false;
-            routerSessionExpiryAt = Date.now() + Math.max(60, Number(timeoutSeconds) || 300) * 1000;
+            routerSessionExpiryAt = Date.now() + normalizeRouterSessionTimeout(timeoutSeconds) * 1000;
             scheduleRouterSessionRefresh();
         }
         function requestRouterSessionRefresh(timeoutMs = 12000) {
@@ -1555,7 +1664,7 @@ HTML_CONTENT = """
             try {
                 const result = await requestRouterSessionRefresh(12000);
                 if (result?.success) {
-                    const refreshedTimeout = Math.max(60, Number(result.timeout) || 300);
+                    const refreshedTimeout = normalizeRouterSessionTimeout(result.timeout);
                     routerSessionExpiryAt = Date.now() + refreshedTimeout * 1000;
                     routerSessionFailureNotified = false;
                     logRouterSessionDebugEvent('refresh_success', refreshedTimeout, 'active');
@@ -1590,17 +1699,22 @@ HTML_CONTENT = """
             try { window.pywebview?.api?.clear_router_refresh_password(); } catch (_) {}
             try { window.AndroidBridge?.clearRouterRefreshPassword?.(); } catch (_) {}
         });
-        document.addEventListener('wheel', event => {
-            const scroller = event.target?.closest?.('#router-additional-data .overflow-x-auto');
-            const dashboard = document.getElementById('dashboard-main');
-            if (!scroller || !dashboard?.classList.contains('dashboard-scrollable') || Math.abs(event.deltaY) < Math.abs(event.deltaX) || dashboard.scrollHeight <= dashboard.clientHeight) return;
-            event.preventDefault(); dashboard.scrollTop += event.deltaY;
-        }, { passive: false });
 
+        let routerCredentialStored = false;
+        function updateRouterCredentialControls() {
+            const rememberBox = document.getElementById('router-remember-password');
+            const autoBox = document.getElementById('router-auto-login');
+            if (autoBox) { autoBox.disabled = !rememberBox?.checked; if (!rememberBox?.checked) autoBox.checked = false; }
+        }
         async function loadRouterCredentialOptions() {
             try {
                 const options = await window.pywebview.api.get_router_credential_options();
-                document.getElementById('router-auto-login').checked = !!options.remember_password && !!options.auto_login;
+                routerCredentialStored = !!options.remember_password;
+                const rememberBox = document.getElementById('router-remember-password');
+                const autoBox = document.getElementById('router-auto-login');
+                if (rememberBox) rememberBox.checked = routerCredentialStored;
+                if (autoBox) autoBox.checked = routerCredentialStored && !!options.auto_login;
+                updateRouterCredentialControls();
             } catch (error) { console.warn('Gagal memuat opsi login router:', error); }
         }
         async function loginRouterFromUi() {
@@ -1617,16 +1731,18 @@ HTML_CONTENT = """
             try {
                 if (!window.pywebview?.api?.login_router) throw new Error('Bridge aplikasi belum siap. Coba lagi beberapa detik.');
                 const result = await window.pywebview.api.login_router(password);
-                if (passwordInput) passwordInput.value = '';
                 if (result?.success) {
                     routerSessionFailureNotified = false;
-                    logRouterSessionDebugEvent('login_success', result.timeout || 300, 'manual');
+                    logRouterSessionDebugEvent('login_success', normalizeRouterSessionTimeout(result.timeout), 'manual');
                     playAlertSound('auth_manual_success');
                     closeRouterSessionModal();
-                    startRouterSessionKeeper(result.timeout || 300);
-                    const saveAndAutoLogin = !!document.getElementById('router-auto-login')?.checked;
-                    const saved = await window.pywebview.api.set_router_credentials(password, saveAndAutoLogin, saveAndAutoLogin);
-                    if (status) { status.textContent = `Login berhasil; session aktif ${result.timeout || 300} detik.` + (saved?.success ? (remember ? ' Password tersimpan terenkripsi.' : ' Password tidak disimpan.') : ' ' + (saved?.error || 'Password gagal disimpan.')); status.className = 'text-[10px] ' + (saved?.success ? 'text-emerald-400' : 'text-amber-400'); }
+                    startRouterSessionKeeper(normalizeRouterSessionTimeout(result.timeout));
+                    const remember = !!document.getElementById('router-remember-password')?.checked;
+                    const saveAndAutoLogin = remember && !!document.getElementById('router-auto-login')?.checked;
+                    const saved = await window.pywebview.api.set_router_credentials(password, remember, saveAndAutoLogin);
+                    routerCredentialStored = !!(remember && saved?.success);
+                    if (passwordInput) passwordInput.value = '';
+                    if (status) { status.textContent = `Login berhasil; session aktif ${normalizeRouterSessionTimeout(result.timeout)} detik.` + (saved?.success ? (remember ? ' Password tersimpan terenkripsi.' : ' Password tidak disimpan.') : ' ' + (saved?.error || 'Password gagal disimpan.')); status.className = 'text-[10px] ' + (saved?.success ? 'text-emerald-400' : 'text-amber-400'); }
                     if (typeof fetchTelemetry === 'function') await fetchTelemetry();
                 } else if (status) {
                     playAlertSound('auth_manual_failed');
@@ -1706,6 +1822,7 @@ HTML_CONTENT = """
             if (window.__iraReportStartup) window.__iraReportStartup('bridge_detected', 'pywebview.api tersedia.');
             try {
                 await startupWithTimeout(hydratePersistedSettings(), 'pemulihan pengaturan', 10000);
+                loadChartPreferences();
                 try { loadSettings(); } catch (error) {
                     console.error('Gagal menerapkan pengaturan tersimpan:', error);
                     if (window.__iraReportStartup) window.__iraReportStartup('load_settings_error', error?.stack || error?.message || error);
@@ -1735,6 +1852,8 @@ HTML_CONTENT = """
                 catch (error) { console.error('Gagal memuat opsi autentikasi router:', error); }
                 try { loadStartupSetting(); } catch (error) { console.warn('Gagal memuat status startup Windows:', error); }
                 pywebviewInitialized = true;
+                await loadPersistentHistoryFile(); loadDataUsageFile();
+                await loadMonitoringFiles();
                 if (window.__iraReportStartup) window.__iraReportStartup('bridge_initialized', 'Inisialisasi bridge selesai.');
                 const queued = Array.isArray(window.__iraStartupEvents) ? window.__iraStartupEvents.splice(0) : [];
                 queued.forEach(item => {
@@ -1750,7 +1869,7 @@ HTML_CONTENT = """
                         const options = await startupWithTimeout(window.pywebview.api.get_router_credential_options(), 'pemeriksaan auto-login', 10000);
                         if (options?.auto_login) {
                             const result = await startupWithTimeout(window.pywebview.api.auto_login_router(), 'auto-login router', 15000);
-                            if (result?.success) { playAlertSound('auth_auto_success'); routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', result.timeout || 300, 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(result.timeout || 300); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
+                            if (result?.success) { playAlertSound('auth_auto_success'); routerSessionFailureNotified = false; logRouterSessionDebugEvent('auto_login_success', normalizeRouterSessionTimeout(result.timeout), 'auto'); closeRouterSessionModal(); startRouterSessionKeeper(normalizeRouterSessionTimeout(result.timeout)); setRouterStatus('router-login-status', 'Auto Login berhasil. Data terlindungi sedang dimuat.', 'ok'); }
                             else if (result?.error) { playAlertSound('auth_auto_failed'); setRouterStatus('router-login-status', result.error, 'error'); }
                         }
                     } catch (error) {
@@ -1879,24 +1998,27 @@ HTML_CONTENT = """
             const content = document.getElementById('settingsContent');
             const pane = document.getElementById(tabId);
             if (!content || !pane) return;
-
-            // Measure the full content, then cap it to the space available in the viewport.
-            const maxHeight = Math.max(150, Math.min(window.innerHeight * 0.92 - 190, window.innerHeight * 0.92 - 130));
-            const naturalHeight = Math.max(pane.scrollHeight, pane.offsetHeight);
-            const targetHeight = Math.min(naturalHeight, maxHeight);
-            if (!animate) content.style.transition = 'none';
-            content.style.height = `${targetHeight}px`;
-            if (!animate) {
-                void content.offsetHeight;
-                content.style.removeProperty('transition');
-            }
-            pane.style.overflowY = naturalHeight > targetHeight ? 'auto' : 'hidden';
+            // Avoid measuring absolute panes during transitions: transient heights caused intermittent scroll lock.
+            content.style.flex = '1 1 0%';
+            content.style.minHeight = '0';
+            content.style.height = 'auto';
+            content.style.overflow = 'hidden';
+            pane.style.position = 'absolute';
+            pane.style.inset = '0';
+            pane.style.height = '100%';
+            pane.style.maxHeight = '100%';
+            pane.style.minHeight = '0';
+            pane.style.overflowX = 'hidden';
+            pane.style.overflowY = 'auto';
+            pane.style.overscrollBehavior = 'contain';
+            pane.style.webkitOverflowScrolling = 'touch';
         }
 
         function switchTab(tabId) {
-            const allTabs = ['tab-general', 'tab-ping', 'tab-speed', 'tab-about'];
+            const allTabs = ['tab-general', 'tab-advanced', 'tab-monitoring', 'tab-ping', 'tab-speed', 'tab-about'];
             if (!allTabs.includes(tabId) || tabId === activeSettingsTab) return;
 
+            if(tabId==='tab-monitoring')requestAnimationFrame(()=>renderUsageHistoryCharts());
             const previousTab = activeSettingsTab;
             activeSettingsTab = tabId;
             const previousPane = document.getElementById(previousTab);
@@ -1927,6 +2049,7 @@ HTML_CONTENT = """
                 if (activeSettingsTab !== tabId) return;
                 nextPane.classList.remove('opacity-0', 'scale-[0.985]', 'translate-y-1', 'pointer-events-none');
                 nextPane.classList.add('opacity-100', 'scale-100', 'translate-y-0', 'pointer-events-auto');
+                requestAnimationFrame(() => resizeSettingsContent(tabId, true));
             });
 
             const timer = setTimeout(() => {
@@ -1935,9 +2058,10 @@ HTML_CONTENT = """
             }, 250);
             settingsTabTimers.set(previousTab, timer);
 
-            ['general', 'ping', 'speed', 'about'].forEach(name => {
+            ['general', 'advanced', 'monitoring', 'ping', 'speed', 'about'].forEach(name => {
                 const btn = document.getElementById('btn-tab-' + name);
                 const selected = 'tab-' + name === tabId;
+                if (!btn) return;
                 btn.className = selected
                     ? 'flex-1 py-2 font-semibold text-cyan-400 border-b-2 border-cyan-400 bg-cyan-500/10 transition-all duration-300'
                     : 'flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300';
@@ -1972,6 +2096,20 @@ HTML_CONTENT = """
                 arrow.style.transform = 'rotate(180deg)';
             }
         }
+
+
+        function toggleRouterAdditional() {
+            const content = document.getElementById('router-additional-content');
+            const arrow = document.getElementById('router-additional-arrow');
+            const toggle = document.getElementById('router-additional-toggle');
+            if (!content || !arrow || !toggle) return;
+            const opening = !content.classList.contains('open');
+            content.classList.toggle('open', opening);
+            toggle.setAttribute('aria-expanded', String(opening));
+            arrow.style.transform = opening ? 'rotate(180deg)' : 'rotate(0deg)';
+        }
+
+
 
         async function runPing(btn) {
             const input = document.getElementById('ping-host');
@@ -2817,23 +2955,63 @@ HTML_CONTENT = """
 
         // PR A monitoring: persistent signal samples, configurable alerts and daily uptime accounting.
         const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=15000;
+        let historyFileLoaded=false,historyFileSaveTimer=null;
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
-        function saveSignalHistory(v){try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(v.slice(-SIGNAL_HISTORY_LIMIT)));}catch(e){console.warn('Signal history storage:',e);}}
+        function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
+        function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),quality_score_history:persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
+        const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
+        function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
+        function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];persistedQualityScoreHistory=merge(qualityFileRecords,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);const score=Number(item?.score);if(timestamp>0&&timestamp<1000000000000)timestamp*=1000;return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+        function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
-        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}}
-        function loadSmartSignalSettings(){let v={};try{v=JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){};for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
+        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
+        function loadSmartSignalSettings(){const v=readSmartSignalSettings();for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
-        let signalHistoryAnimationPaused = false;
-        function createSignalHistoryChart(canvasId, color, metric, unit) {
+        const CHART_ANIMATION_CYCLE=20000;
+        function setChartAnimationPhase(key,paused,chart){const stored=Number(safeStorage.getItem(key+'_phase')||0)%CHART_ANIMATION_CYCLE,phase=paused&&chart?.$signalHistoryStartedAt?((performance.now()-chart.$signalHistoryStartedAt)%CHART_ANIMATION_CYCLE):stored;safeStorage.setItem(key+'_phase',String(phase));safeStorage.setItem(key,String(paused));try{window.AndroidBridge?.setChartPreference?.(key,String(paused));window.AndroidBridge?.setChartPreference?.(key+'_phase',String(phase));}catch(_){}if(chart){chart.$signalHistoryStartedAt=performance.now()-phase;chart.$usageStartedAt=performance.now()-phase;}}
+        let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
+        const signalHistoryTracePlugin={
+            id:'signalHistoryTrace',
+            afterDatasetsDraw(chart){
+                const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
+                if(!points.length)return;
+                const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=performance.now();
+                if(!chart.$signalHistoryStartedAt){const key=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase';chart.$signalHistoryStartedAt=now-(Number(safeStorage.getItem(key)||0)%CHART_ANIMATION_CYCLE);}
+                const isPaused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused,phaseKey=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase',phase=isPaused?Number(safeStorage.getItem(phaseKey)||0)%CHART_ANIMATION_CYCLE:reducedMotion?20000:(now-chart.$signalHistoryStartedAt)%20000;
+                let progress=1,alpha=1,visible=true;
+                if(!reducedMotion){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500){progress=(phase-1500)/15000;}else if(phase<18000){progress=1;}else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
+                if(visible&&alpha>0){
+                    const scaled=progress*Math.max(0,points.length-1),index=Math.min(points.length-1,Math.floor(scaled)),fraction=scaled-index;
+                    const p0=points[index].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(index+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),t=fraction,u=1-t;
+                    const curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite);
+                    const x=curve?(u*u*u*p0.x+3*u*u*t*p0.cp2x+3*u*t*t*p1.cp1x+t*t*t*p1.x):(p0.x+(p1.x-p0.x)*t);
+                    const y=curve?(u*u*u*p0.y+3*u*u*t*p0.cp2y+3*u*t*t*p1.cp1y+t*t*t*p1.y):(p0.y+(p1.y-p0.y)*t);
+                    const color=chart.data.datasets[0]?.borderColor||'#22d3ee',ctx=chart.ctx;
+                    ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
+                    const sampleIndex=Math.min(points.length-1,index+(fraction>=.5?1:0)),dataset=chart.data.datasets[0],metric=dataset.label||'Signal',v0=Number(dataset.data[index]),v1=Number(dataset.data[Math.min(index+1,dataset.data.length-1)]),sampleValue=Number.isFinite(v0)&&Number.isFinite(v1)?Number((v0+(v1-v0)*fraction).toFixed(2)):dataset.data[sampleIndex],timeLabel=String(chart.data.labels[sampleIndex]??'—');
+                    const valueLabel=metric==='Quality Score'?'Quality Score '+sampleValue+'/100':metric+' '+sampleValue+(metric==='RSRP'||metric==='RSSI'?' dBm':' dB');
+                    if(!historyPointerDetailsHidden){ctx.font='600 10px system-ui, sans-serif';const width=Math.max(ctx.measureText(timeLabel).width,ctx.measureText(valueLabel).width)+16,height=36;
+                    const area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height};
+                    const boxX=Math.max(area.left+2,Math.min(area.right-width-2,x-width/2)),boxY=y-height-13>=area.top?y-height-13:Math.min(area.bottom-height-2,y+13);
+                    ctx.fillStyle='rgba(2,6,23,.92)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(boxX,boxY,width,height);ctx.fill();ctx.stroke();
+                    ctx.fillStyle='#cbd5e1';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(timeLabel,boxX+8,boxY+5);
+                    ctx.fillStyle='#fff';ctx.fillText(valueLabel,boxX+8,boxY+19);}ctx.restore();
+                }
+                if(!(chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused)&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;const paused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused;if(chart.canvas?.isConnected&&!paused)chart.draw();});}
+            }
+        };
+        function createSignalHistoryChart(canvasId, color, metric, unit, animationGroup='signal') {
             const canvas = document.getElementById(canvasId);
             if (!canvas || typeof Chart === 'undefined') return null;
-            return new Chart(canvas.getContext('2d'), {
+            const chart=new Chart(canvas.getContext('2d'), {
                 type: 'line',
                 data: { labels: [], datasets: [{ label: metric, data: [], borderColor: color, backgroundColor: color + '22', borderWidth: 2, fill: true, tension: 0.35, cubicInterpolationMode: 'monotone', pointRadius: 0, pointHitRadius: 8 }] },
+                plugins: [signalHistoryTracePlugin],
                 options: {
                     responsive: true, maintainAspectRatio: false,
-                    animation: { duration: 850, easing: 'easeOutQuart' },
+                    animation: { duration: 1800, easing: 'easeOutCubic' },
                     interaction: { intersect: false, mode: 'index' },
                     plugins: { legend: { display: false }, tooltip: { callbacks: { label: context => metric + ': ' + context.parsed.y + ' ' + unit } } },
                     scales: {
@@ -2842,11 +3020,14 @@ HTML_CONTENT = """
                     }
                 }
             });
+            chart.$animationGroup=animationGroup;
+            return chart;
         }
         function ensureSignalHistoryCharts() {
             if (Object.keys(signalHistoryCharts).length) return;
             signalHistoryCharts = {
                 rsrp: createSignalHistoryChart('signal-history-chart-rsrp', '#22d3ee', 'RSRP', 'dBm'),
+                rssi: createSignalHistoryChart('signal-history-chart-rssi', '#60a5fa', 'RSSI', 'dBm'),
                 rsrq: createSignalHistoryChart('signal-history-chart-rsrq', '#fb923c', 'RSRQ', 'dB'),
                 snr: createSignalHistoryChart('signal-history-chart-snr', '#34d399', 'SNR', 'dB')
             };
@@ -2863,11 +3044,17 @@ HTML_CONTENT = """
         }
         function toggleSignalHistoryAnimation() {
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
-            const visuals = document.getElementById('signal-history-visuals');
+            setChartAnimationPhase('signal_history_paused',signalHistoryAnimationPaused,Object.values(signalHistoryCharts).find(Boolean));
+            safeStorage.setItem("signal_history_paused",String(signalHistoryAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("signal_history_paused",String(signalHistoryAnimationPaused));}catch(_){}
             const button = document.getElementById('signal-history-animation-toggle');
-            if (visuals) visuals.classList.toggle('signal-history-animation-paused', signalHistoryAnimationPaused);
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
+            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
+        function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;setChartAnimationPhase('quality_history_paused',qualityScoreAnimationPaused,qualityScoreHistoryChart);safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("quality_history_paused",String(qualityScoreAnimationPaused));}catch(_){}const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
+        function toggleHistoryPointerDetails(){historyPointerDetailsHidden=!historyPointerDetailsHidden;safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}updateHistoryPointerButtons();Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
+        function updateHistoryPointerButtons(){document.querySelectorAll('.history-pointer-toggle').forEach(button=>{button.textContent=historyPointerDetailsHidden?'Detail pointer: OFF':'Detail pointer: ON';button.setAttribute('aria-pressed',String(historyPointerDetailsHidden));});}
+        function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','usage_history_paused','history_pointer_details_hidden','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
+        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;const usageChart=Object.values(usageHistoryCharts).find(Boolean);setChartAnimationPhase('usage_history_paused',usageHistoryAnimationPaused,usageChart);const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
             const cutoff = period === 'all' ? 0 : Date.now() - Number(period);
@@ -2875,17 +3062,19 @@ HTML_CONTENT = """
             const last = items[items.length - 1];
             const set = (id, value) => { const element = document.getElementById(id); if (element) element.textContent = value ?? '—'; };
             set('signal-history-rsrp', last ? last.rsrp + ' dBm' : null);
+            set('signal-history-rssi', last?.rssi !== null && last?.rssi !== undefined ? last.rssi + ' dBm' : null);
             set('signal-history-rsrq', last?.rsrq !== null && last?.rsrq !== undefined ? last.rsrq + ' dB' : null);
             set('signal-history-snr', last?.sinr !== null && last?.sinr !== undefined ? last.sinr + ' dB' : null);
+ const setStats=(idKey,dataKey,unit)=>{const values=items.map(sample=>sample[dataKey]).filter(value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))).map(Number),fmt=value=>Number(value).toFixed(1),min=values.length?fmt(Math.min(...values))+' '+unit:'—',max=values.length?fmt(Math.max(...values))+' '+unit:'—',avg=values.length?fmt(values.reduce((sum,value)=>sum+value,0)/values.length)+' '+unit:'—';for(const [kind,value] of [['min',min],['max',max],['avg',avg]]){const target=document.getElementById('signal-history-'+idKey+'-'+kind);if(target)target.textContent=value;}};
+ setStats('rsrp','rsrp','dBm');setStats('rssi','rssi','dBm');setStats('rsrq','rsrq','dB');setStats('snr','sinr','dB');
             ensureSignalHistoryCharts();
             updateSignalHistoryChart(signalHistoryCharts.rsrp, items, 'rsrp');
+            updateSignalHistoryChart(signalHistoryCharts.rssi, items, 'rssi');
             updateSignalHistoryChart(signalHistoryCharts.rsrq, items, 'rsrq');
             updateSignalHistoryChart(signalHistoryCharts.snr, items, 'sinr');
             const list = document.getElementById('signal-history-list');
-            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
+            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSSI ' + (sample.rssi ?? '—') + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
         }
-        const UPTIME_KEY='ira_daily_uptime_history_v1';let lastUptimeSampleAt=0;
-        function recordDailyUptime(data){const now=Date.now(),day=new Date(now).toLocaleDateString('en-CA'),hist=readLocalHistory(UPTIME_KEY),entry=hist.find(x=>x.day===day)||{day,up_ms:0,down_ms:0,samples:0};if(lastUptimeSampleAt){const dt=Math.min(now-lastUptimeSampleAt,Math.max(120000,Number(currentIntervalTime||2000)*3));if(data?.internet_ok===true)entry.up_ms+=dt;else if(data?.internet_ok===false)entry.down_ms+=dt;}lastUptimeSampleAt=now;entry.samples++;const i=hist.findIndex(x=>x.day===day);if(i>=0)hist[i]=entry;else hist.unshift(entry);writeLocalHistory(UPTIME_KEY,hist.slice(0,14));const up=document.getElementById('daily-uptime-value'),down=document.getElementById('daily-downtime-value'),list=document.getElementById('daily-uptime-history');if(up)up.textContent=formatDurationMs(entry.up_ms);if(down)down.textContent=formatDurationMs(entry.down_ms);if(list)list.textContent=hist.slice(0,7).map(x=>x.day+' · Uptime '+formatDurationMs(x.up_ms)+' · Downtime '+formatDurationMs(x.down_ms)).join('\\n');}
         try { loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) {
             console.error('Gagal menyiapkan Signal History saat startup:', error);
@@ -2900,10 +3089,11 @@ HTML_CONTENT = """
             const rsrp = parseFloat(data.nr5g_rsrp);
             if (!Number.isFinite(rsrp) || rsrp === 0) return;
             const sinr = parseFloat(data.nr5g_snr);
+            const rssi = parseFloat(data.nr5g_rssi);
             const rsrq = parseFloat(data.nr5g_rsrq);
-            const sample={timestamp:Date.now(),rsrp:rsrp,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
+            const sample={timestamp:Date.now(),rsrp:rsrp,rssi:Number.isFinite(rssi)?rssi:null,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
             signalHistory.push(sample);if(signalHistory.length>15)signalHistory.shift();
-            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
+            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
         }
 
         function rankCauses(causeMap, score, summary, note) {
@@ -3073,15 +3263,17 @@ HTML_CONTENT = """
             }
         }
 
-        function toggleSettingsModal() {
-            let modal = document.getElementById('settingsModal');
-            if (modal.classList.contains('pointer-events-none')) {
-                resizeSettingsContent(activeSettingsTab, false);
-                openModal('settingsModal', 'settingsBox');
-            } else {
-                clearPingToolHistory();
-                closeModal('settingsModal', 'settingsBox');
-            }
+        function openSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            if (!modal || !modal.classList.contains('pointer-events-none')) return;
+            resizeSettingsContent(activeSettingsTab, false);
+            openModal('settingsModal', 'settingsBox');
+        }
+        function closeSettingsModal() {
+            const modal = document.getElementById('settingsModal');
+            if (!modal || modal.classList.contains('pointer-events-none')) return;
+            clearPingToolHistory();
+            closeModal('settingsModal', 'settingsBox');
         }
 
         function toggleHistoryModal() {
@@ -3100,7 +3292,7 @@ HTML_CONTENT = """
         // ===== Klik di luar dialog (pada latar gelap) menutupnya dan kembali ke dashboard =====
         // Dialog pengaturan awal alamat router sengaja TIDAK ada di sini: harus diselesaikan dulu.
         const BACKDROP_DISMISS = {
-            settingsModal: () => toggleSettingsModal(),
+            settingsModal: () => closeSettingsModal(),
             historyModal: () => toggleHistoryModal(),
             disconnectModal: () => closeDisconnectModal(),
             reconnectModal: () => closeReconnectModal(),
@@ -3647,6 +3839,46 @@ HTML_CONTENT = """
             if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
+        // Persistent usage archive v3: calendar boundaries and timestamps use WIB (Asia/Jakarta).
+        let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
+        let dataUsageFileLoaded=false,dataUsageSaveTimer=0,pendingUsageSnapshot=null;
+        const usageAnimations={day:null,month:null},usageRenderers={};
+        const USAGE_HISTORY_LIMITS={speed:720,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
+        const usageTracePlugin={id:'usageHistoryTrace',afterDatasetsDraw(chart){
+            const datasets=chart.data.datasets||[],ctx=chart.ctx,now=performance.now();if(!chart.$usageStartedAt)chart.$usageStartedAt=now;
+            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;if(!chart.$usageStartedAt)chart.$usageStartedAt=now-(Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE);const phase=paused?Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE:reduced?20000:(now-chart.$usageStartedAt)%CHART_ANIMATION_CYCLE;let progress=1,alpha=1,visible=true;
+            if(!reduced){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500)progress=(phase-1500)/15000;else if(phase<18000)progress=1;else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
+            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);ctx.restore();});
+            if(!paused&&!reduced&&!chart.$usageFrame)chart.$usageFrame=requestAnimationFrame(()=>{chart.$usageFrame=0;if(chart.canvas?.isConnected&&!usageHistoryAnimationPaused)chart.draw();});
+        }};
+
+        function formatUsageBytes(v){let n=Math.max(0,Number(v)||0);if(n<1024)return Math.round(n)+' B';const u=['KB','MB','GB','TB','PB'];let i=-1;while(n>=1024&&i<u.length-1){n/=1024;i++;}return n.toFixed(2)+' '+u[i];}
+        function usageDateKey(ts=Date.now()){const d=new Date(Number(ts)+7*3600000);return d.getUTCFullYear()+'-'+String(d.getUTCMonth()+1).padStart(2,'0')+'-'+String(d.getUTCDate()).padStart(2,'0');}
+        function usageIsoWib(ts=Date.now()){return new Date(Number(ts)+7*3600000).toISOString().replace('Z','+07:00');}
+        function usageDayDiff(a,b){if(!a||!b)return 0;return Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/86400000);}
+        function usageMonthDiff(a,b){if(!a||!b)return 0;const [ay,am]=a.split('-').map(Number),[by,bm]=b.split('-').map(Number);return (ay-by)*12+(am-bm);}
+        function localUsageDateKey(){return usageDateKey();}
+        function createUsageHistoryChart(id,kind,direction){const canvas=document.getElementById(id);if(!canvas||typeof Chart==='undefined')return null;const speed=kind==='speed',download=direction==='Download',fmt=speed?(v=>Number(v||0).toFixed(2)+' Mbps'):formatUsageBytes,color=download?'#38bdf8':'#a78bfa',chart=new Chart(canvas.getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:direction,data:[],borderColor:color,backgroundColor:color+'22',borderWidth:2,fill:false,tension:.35,cubicInterpolationMode:'monotone',pointRadius:0,pointHitRadius:8}]},plugins:[usageTracePlugin],options:{responsive:true,maintainAspectRatio:false,animation:{duration:1800,easing:'easeOutCubic'},interaction:{intersect:false,mode:'index'},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>direction+': '+fmt(c.parsed.y)}}},scales:{x:{display:false},y:{grid:{color:'rgba(100,116,139,.18)'},ticks:{color:'#94a3b8',font:{size:8},maxTicksLimit:4,callback:v=>speed?Number(v).toFixed(1):formatUsageBytes(v)}}}}});chart.data.datasets[0].$format=fmt;return chart;}
+ function ensureUsageHistoryCharts(){if(Object.keys(usageHistoryCharts).length)return;['speed','monthly','daily','total'].forEach(kind=>{usageHistoryCharts[kind+'Download']=createUsageHistoryChart('usage-chart-'+kind+'-download',kind,'Download');usageHistoryCharts[kind+'Upload']=createUsageHistoryChart('usage-chart-'+kind+'-upload',kind,'Upload');});}
+ function usageSeries(kind){const h=dataUsageState.history||{},today=localUsageDateKey();let a=Array.isArray(h[kind])?h[kind]:[];if(kind==='speed')a=a.filter(x=>Number(x.timestamp)>=Date.now()-3600000);if(kind==='daily')a=a.filter(x=>x.date===today);if(kind==='monthly')a=a.slice(-12);if(kind==='total')a=a.slice(-500);return a;}
+ function renderUsageHistoryCharts(){const root=document.getElementById('data-usage-history');if(!root||!root.isConnected||typeof Chart==='undefined')return;ensureUsageHistoryCharts();const kinds={speed:{items:usageSeries('speed'),x:x=>new Date(x.timestamp).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}),d:'download_mbps',u:'upload_mbps'},monthly:{items:usageSeries('monthly'),x:x=>x.month||x.date,d:'download_bytes',u:'upload_bytes'},daily:{items:usageSeries('daily'),x:x=>new Date(x.timestamp).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}),d:'download_bytes',u:'upload_bytes'},total:{items:usageSeries('total'),x:x=>new Date(x.timestamp).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit'})+' '+new Date(x.timestamp).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}),d:'download_bytes',u:'upload_bytes'}};Object.entries(kinds).forEach(([kind,v])=>{const stride=Math.max(1,Math.ceil(v.items.length/500)),a=v.items.filter((x,i)=>i%stride===0);if(v.items.length&&a[a.length-1]!==v.items[v.items.length-1])a.push(v.items[v.items.length-1]);const labels=a.map(v.x);[['Download',v.d],['Upload',v.u]].forEach(([direction,key])=>{const chart=usageHistoryCharts[kind+direction];if(!chart)return;chart.data.labels=labels;chart.data.datasets[0].data=a.map(x=>Number(x[key])||0);chart.update('none');});});const n=Object.values(kinds).reduce((sum,v)=>sum+v.items.length,0),status=document.getElementById('usage-history-status');if(status){const warning=(dataUsageState.unallocated||[]).length?' · Ada periode belum teralokasi':'',zone=' · WIB';status.textContent=(n?'Tersimpan lokal · '+n.toLocaleString('id-ID')+' sampel':'Menunggu data router…')+zone+warning;}}
+ function appendUsageHistory(kind,sample,interval){if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};const a=dataUsageState.history[kind]||(dataUsageState.history[kind]=[]),last=a[a.length-1],now=Number(sample.timestamp)||Date.now();if(last&&now-Number(last.timestamp)<interval)return;a.push(sample);const limit=USAGE_HISTORY_LIMITS[kind]||1000;if(a.length>limit)a.splice(0,a.length-limit);}
+        function upsertUsageMonth(sample){const a=dataUsageState.history.monthly||(dataUsageState.history.monthly=[]),i=a.findIndex(x=>(x.month||x.date)===sample.date),entry={...sample,month:sample.date};if(i>=0)a[i]=entry;else a.push(entry);a.sort((x,y)=>String(x.month||x.date).localeCompare(String(y.month||y.date)));if(a.length>USAGE_HISTORY_LIMITS.monthly)a.splice(0,a.length-USAGE_HISTORY_LIMITS.monthly);}
+        function markUsagePeriodIncomplete(period,date){const group=period==='day'?'daily':'monthly',bucket=dataUsageState[group];if(bucket?.latest?.date===date)bucket.latest.status='incomplete';if(bucket?.last?.date===date)bucket.last.status='incomplete';const a=dataUsageState.history?.[group]||[];a.forEach(x=>{if(x.date===date||x.month===date)x.status='incomplete';});}
+        function addUsageGap(from,to,rx,tx,reason){if(!dataUsageState.unallocated)dataUsageState.unallocated=[];dataUsageState.unallocated.push({from,to,timestamp:Date.now(),download_bytes:Math.max(0,Number(rx)||0),upload_bytes:Math.max(0,Number(tx)||0),reason,status:'incomplete'});if(dataUsageState.unallocated.length>120)dataUsageState.unallocated.splice(0,dataUsageState.unallocated.length-120);dataUsageState.recovery.data_gap=true;}
+        function recordUsageSpeed(down,up){if(!dataUsageFileLoaded)return;const now=Date.now();appendUsageHistory('speed',{timestamp:now,download_mbps:Math.max(0,Number(down)||0)*8/1000000,upload_mbps:Math.max(0,Number(up)||0)*8/1000000},5000);saveDataUsageFile();renderUsageHistoryCharts();}
+        function updateUsagePeriod(period,date,rx,tx,now){const group=period==='day'?'daily':'monthly',bucket=dataUsageState[group],stamp={date,timestamp:now,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'router',status:'actual'};const previous=bucket.latest;if(previous&&previous.date!==date){if(!bucket.last||bucket.last.date!==previous.date||bucket.last.status!=='recovered')bucket.last=previous;dataUsageState.rollover[period]={pending:true,from_date:previous.date,to_date:date,from_total:Number(previous.total_bytes)||0,target_total:stamp.total_bytes};}else if(dataUsageState.rollover[period]?.pending)dataUsageState.rollover[period].target_total=stamp.total_bytes;bucket.latest=stamp;if(period==='month')upsertUsageMonth(stamp);else appendUsageHistory('daily',stamp,60000);}
+        function reconcileUsageCounters(input){if(!dataUsageFileLoaded){pendingUsageSnapshot=input;return;}const vals=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'].map(k=>Number(input[k]));if(vals.some(v=>!Number.isFinite(v)||v<0))return;const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=vals,now=Date.now(),date=usageDateKey(now),month=date.slice(0,7),snap={timestamp:now,iso:usageIsoWib(now),dayKey:date,monthKey:month,day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}};const prev=dataUsageState.last_snapshot;let totalDeltaRx=null,totalDeltaTx=null;if(prev){if(month===prev.monthKey&&(monthRx<Number(prev.month?.rx)||monthTx<Number(prev.month?.tx))){dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter bulanan turun tanpa pergantian bulan; kemungkinan reset router atau reset statistik.');}if(date===prev.dayKey&&(dayRx<Number(prev.day?.rx)||dayTx<Number(prev.day?.tx))){dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter harian turun tanpa pergantian tanggal; kemungkinan reset router atau reset statistik.');}if(totalRx>=Number(prev.total?.rx)&&totalTx>=Number(prev.total?.tx)){totalDeltaRx=totalRx-Number(prev.total.rx);totalDeltaTx=totalTx-Number(prev.total.tx);}else{dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter total router menurun; kemungkinan reset/restart atau counter berganti.');}}
+            if(prev&&totalDeltaRx!==null){const dayGap=usageDayDiff(date,prev.dayKey),monthGap=usageMonthDiff(month,prev.monthKey);if(monthGap===0&&dayGap>0){const mdRx=monthRx-Number(prev.month?.rx),mdTx=monthTx-Number(prev.month?.tx),missRx=mdRx-dayRx,missTx=mdTx-dayTx;if(mdRx>=0&&mdTx>=0&&missRx>=0&&missTx>=0){if(dayGap===1){const rx=Number(prev.day?.rx||0)+missRx,tx=Number(prev.day?.tx||0)+missTx,recovered={date:prev.dayKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};dataUsageState.daily.last=recovered;const a=dataUsageState.history.daily||(dataUsageState.history.daily=[]);a.push(recovered);if(a.length>USAGE_HISTORY_LIMITS.daily)a.splice(0,a.length-USAGE_HISTORY_LIMITS.daily);}else{markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,missRx,missTx,'Lebih dari satu pergantian hari; counter bulanan hanya memberi total gabungan.');}}else addUsageGap(prev.dayKey,date,Math.max(0,missRx),Math.max(0,missTx),'Counter bulanan tidak konsisten dengan counter harian.');}
+                if(monthGap>0){const tailRx=totalDeltaRx-monthRx,tailTx=totalDeltaTx-monthTx;if(monthGap===1&&tailRx>=0&&tailTx>=0){const rx=Number(prev.month?.rx||0)+tailRx,tx=Number(prev.month?.tx||0)+tailTx,recovered={date:prev.monthKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};dataUsageState.monthly.last=recovered;upsertUsageMonth(recovered);}else if(monthGap>1){markUsagePeriodIncomplete('month',prev.monthKey);addUsageGap(prev.monthKey,month,Math.max(0,tailRx),Math.max(0,tailTx),'Lebih dari satu pergantian bulan; total tidak dapat dibagi per bulan.');}else addUsageGap(prev.monthKey,month,0,0,'Counter total/bulanan tidak konsisten; pemakaian bulan sebelumnya tidak dapat dipulihkan.');if(dayGap>0){markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,0,0,'Rincian harian selama pergantian bulan tidak tersedia.');}}
+            }
+            const dayChanged=!!prev&&prev.dayKey!==date;updateUsagePeriod('day',date,dayRx,dayTx,now);updateUsagePeriod('month',month,monthRx,monthTx,now);const totalStamp={date:'lifetime',timestamp:now,download_bytes:totalRx,upload_bytes:totalTx,total_bytes:totalRx+totalTx,source:'router',status:'actual'};if(dataUsageState.total.latest)dataUsageState.total.last=dataUsageState.total.latest;dataUsageState.total.latest=totalStamp;appendUsageHistory('total',totalStamp,300000);dataUsageState.last_snapshot=snap;dataUsageState.recovery.last_sync=snap.iso;dataUsageState.recovery.missed_days=prev?Math.max(0,usageDayDiff(date,prev.dayKey)-1):0;dataUsageState.recovery.missed_months=prev?Math.max(0,usageMonthDiff(month,prev.monthKey)-1):0;saveDataUsageFile();renderUsageHistoryCharts();}
+        function saveDataUsageFile(){if(!dataUsageFileLoaded)return;dataUsageState.updated_at=usageIsoWib();clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=setTimeout(()=>{const payload=JSON.stringify(dataUsageState);try{if(window.pywebview?.api?.save_data_usage_json)Promise.resolve(window.pywebview.api.save_data_usage_json(payload)).catch(e=>console.warn('data_usage.json:',e));else if(window.AndroidBridge?.saveDataUsageJson&&!window.AndroidBridge.saveDataUsageJson(payload))console.warn('Gagal menyimpan data_usage.json');}catch(e){console.warn('data_usage.json:',e);}},180);}
+        function isUsageValueVisible(el){if(!el||!el.isConnected||document.visibilityState==='hidden')return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
+        function animateUsageRollover(period){const roll=dataUsageState.rollover[period],renderer=usageRenderers[period];if(!roll?.pending||!renderer||!isUsageValueVisible(renderer.el)||usageAnimations[period])return;const anim={from:Math.max(0,Number(roll.from_total)||0),target:Math.max(0,Number(roll.target_total)||0),startedAt:0};usageAnimations[period]=anim;const tick=ts=>{if(!isUsageValueVisible(renderer.el)){usageAnimations[period]=null;return;}if(!anim.startedAt)anim.startedAt=ts;const p=Math.min(1,(ts-anim.startedAt)/3000),e=.5-Math.cos(Math.PI*p)/2;renderer.el.textContent=renderer.format(anim.from+(anim.target-anim.from)*e);if(p<1)requestAnimationFrame(tick);else{renderer.el.textContent=renderer.format(anim.target);dataUsageState.rollover[period].pending=false;usageAnimations[period]=null;saveDataUsageFile();}};renderer.el.textContent=renderer.format(anim.from);requestAnimationFrame(tick);}
+        function renderUsagePeriodValue(period,el,total,fmt){if(!el)return;usageRenderers[period]={el,format:fmt};const roll=dataUsageState.rollover[period],target=Math.max(0,Number(total)||0);if(roll?.pending){roll.target_total=target;if(usageAnimations[period])usageAnimations[period].target=target;else animateUsageRollover(period);if(!usageAnimations[period])el.textContent=fmt(target);saveDataUsageFile();}else el.textContent=fmt(target);}
+        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(r?.success)stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson)stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){console.warn('Gagal memuat data_usage.json:',e);}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
             const authenticated = data?._authenticated === true;
@@ -3693,12 +3925,34 @@ HTML_CONTENT = """
                         ? 'DNS utama kosong; menggunakan DNS cadangan'
                         : 'DNS utama dan cadangan router',
                 true);
-            setCard('extra-wifi-24', pick(['main2g_ssid']), 'Jaringan Wi-Fi 2.4 GHz');
-            setCard('extra-wifi-5', pick(['main5g_ssid']), 'Jaringan Wi-Fi 5 GHz');
-            const wifiCount = pick(['wireless_num']);
-            const allCount = pick(['access_total_num']);
-            setCard('extra-wifi-users', wifiCount || allCount,
-                wifiCount ? 'Perangkat yang tersambung melalui Wi-Fi' : 'Jumlah seluruh perangkat (Wi-Fi + LAN)');
+            const wifiField = key => pick([key])?.value;
+            const wifiOn = wifiField('wifi_onoff');
+            const wifiGlobal = wifiOn === undefined ? 'Status tidak tersedia' : (String(wifiOn) === '1' ? 'ON' : 'OFF');
+            const bandStatus = key => {
+                if (wifiOn !== undefined && String(wifiOn) !== '1') return 'OFF';
+                const disabled = wifiField(key);
+                if (disabled === undefined) return wifiGlobal;
+                return String(disabled) === '1' ? 'OFF' : 'ON';
+            };
+            const authLabel = value => value === undefined ? '—' : String(value);
+            const renderWifiBand = (band, ssidKey, authKey, disabledKey, countKey) => {
+                const ssid = wifiField(ssidKey), auth = wifiField(authKey), count = wifiField(countKey);
+                const nameEl = document.getElementById('extra-wifi-' + band);
+                const detailEl = document.getElementById('extra-wifi-' + band + '-detail');
+                const statusEl = document.getElementById('extra-wifi-' + band + '-status');
+                if (nameEl) nameEl.textContent = ssid === undefined ? (auth ? 'SSID tidak tersedia' : 'Menunggu…') : String(ssid);
+                const status = bandStatus(disabledKey);
+                if (statusEl) { const isOn = status === 'ON', isOff = status === 'OFF'; statusEl.className = 'wifi-status-pill ' + (isOn ? 'wifi-status-on' : isOff ? 'wifi-status-off' : 'wifi-status-unknown'); statusEl.textContent = isOn ? '✓ ON' : isOff ? '✕ OFF' : '—'; }
+                const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
+                const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + '\\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
+            };
+            renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
+            renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
+            const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
+            const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
+            if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
+            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—') + ' · Wi-Fi: ' + wifiGlobal;
 
             const formatBytes = (raw) => {
                 const n = Number(raw);
@@ -3709,62 +3963,116 @@ HTML_CONTENT = """
                 while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
                 return `${amount.toFixed(2)} ${units[unit]}`;
             };
+            const setDirectionalDetail = (element, downloadText, uploadText) => {
+                if (!element) return;
+                element.replaceChildren();
+                const download = document.createElement('span');
+                download.className = 'text-sky-300';
+                download.textContent = `↓ ${downloadText} download`;
+                const separator = document.createTextNode('  ·  ');
+                const upload = document.createElement('span');
+                upload.className = 'text-violet-300';
+                upload.textContent = `↑ ${uploadText} upload`;
+                element.append(download, separator, upload);
+            };
             const renderPeriod = (period, rxKey, txKey) => {
-                const rx = pick([rxKey]), tx = pick([txKey]);
-                const total = rx || tx ? Number(rx?.value || 0) + Number(tx?.value || 0) : null;
-                const valueEl = document.getElementById(`extra-${period}-usage`);
-                const detailEl = document.getElementById(`extra-${period}-detail`);
-                if (rx || tx) {
-                    if (valueEl) valueEl.textContent = formatBytes(total);
-                    if (detailEl) detailEl.textContent = `↓ ${rx ? formatBytes(rx.value) : '—'} download  ·  ↑ ${tx ? formatBytes(tx.value) : '—'} upload`;
-                } else {
-                    if (valueEl) valueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
-                    if (detailEl) detailEl.textContent = authenticated
-                        ? 'Data periode ini tidak dikirim router/firmware'
-                        : 'Login router diperlukan untuk meminta statistik';
-                    if (!authenticated) loginNeeded = true;
-                }
+                const rx=pick([rxKey]),tx=pick([txKey]),valueEl=document.getElementById(`extra-${period}-usage`),detailEl=document.getElementById(`extra-${period}-detail`);
+                if(rx||tx){const down=Math.max(0,Number(rx?.value||0)),up=Math.max(0,Number(tx?.value||0)),total=down+up;if(valueEl){if(period==='day'||period==='month')renderUsagePeriodValue(period,valueEl,total,formatBytes);else valueEl.textContent=formatBytes(total);}setDirectionalDetail(detailEl,rx?formatBytes(rx.value):'—',tx?formatBytes(tx.value):'—');}
+                else{if(valueEl)valueEl.textContent=authenticated?'Belum tersedia':'Login untuk melihat';if(detailEl)detailEl.textContent=authenticated?'Data periode ini tidak dikirim router/firmware':'Login router diperlukan untuk meminta statistik';if(!authenticated)loginNeeded=true;}
             };
             const realRxSpeed = pick(['real_rx_speed']);
             const realTxSpeed = pick(['real_tx_speed']);
-            const speedValueEl = document.getElementById('extra-realtime-speed');
+            const speedDownloadEl = document.getElementById('extra-realtime-download');
+            const speedUploadEl = document.getElementById('extra-realtime-upload');
             const speedDetailEl = document.getElementById('extra-realtime-speed-detail');
             const toMbps = (bytesPerSecond) => {
                 const value = Number(bytesPerSecond);
                 return Number.isFinite(value) ? (value * 8 / 1000000).toFixed(2) : String(bytesPerSecond);
             };
             if (realRxSpeed || realTxSpeed) {
-                if (speedValueEl) speedValueEl.textContent = `${realRxSpeed ? toMbps(realRxSpeed.value) : '—'} / ${realTxSpeed ? toMbps(realTxSpeed.value) : '—'} Mbps`;
-                if (speedDetailEl) speedDetailEl.textContent = `↓ Download  ·  ↑ Upload${!realRxSpeed || !realTxSpeed ? ' (sebagian nilai belum tersedia)' : ''}`;
+                recordUsageSpeed(realRxSpeed?.value || 0, realTxSpeed?.value || 0);
+                if (speedDownloadEl) speedDownloadEl.textContent = realRxSpeed ? toMbps(realRxSpeed.value) : '—';
+                if (speedUploadEl) speedUploadEl.textContent = realTxSpeed ? toMbps(realTxSpeed.value) : '—';
+                if (speedDetailEl) speedDetailEl.textContent = `Mbps${!realRxSpeed || !realTxSpeed ? ' · sebagian nilai belum tersedia' : ''}`;
             } else {
-                if (speedValueEl) speedValueEl.textContent = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                const unavailable = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                if (speedDownloadEl) speedDownloadEl.textContent = unavailable;
+                if (speedUploadEl) speedUploadEl.textContent = unavailable;
                 if (speedDetailEl) speedDetailEl.textContent = authenticated ? 'Router belum mengirim kecepatan realtime' : 'Login router diperlukan untuk meminta data';
                 if (!authenticated) loginNeeded = true;
             }
-            renderPeriod('total', 'total_rx_bytes', 'total_tx_bytes');
+reconcileUsageCounters({
+                dayRx:pick(['day_rx_bytes'])?.value,dayTx:pick(['day_tx_bytes'])?.value,
+                monthRx:pick(['month_rx_bytes'])?.value,monthTx:pick(['month_tx_bytes'])?.value,
+                totalRx:pick(['total_rx_bytes'])?.value,totalTx:pick(['total_tx_bytes'])?.value
+            });
+                        renderPeriod('total', 'total_rx_bytes', 'total_tx_bytes');
             renderPeriod('day', 'day_rx_bytes', 'day_tx_bytes');
             renderPeriod('month', 'month_rx_bytes', 'month_tx_bytes');
             if (loginNotice) loginNotice.classList.toggle('hidden', !loginNeeded);
+            renderUsageHistoryCharts();
             renderRouterInsights(data);
         }
+        let persistedDeviceHistory = {};
+        let persistedLanDevices = [];
+        let persistedKeylogEvents = [];
+        let monitoringFilesLoaded = false;
+        function saveMonitoringFile(kind, payload) {
+            if (!monitoringFilesLoaded) return;
+            const json = JSON.stringify(payload);
+            try {
+                if (window.pywebview?.api) {
+                    const fn = kind === 'device' ? window.pywebview.api.save_device_json : window.pywebview.api.save_keylog_json;
+                    if (typeof fn === 'function') Promise.resolve(fn(json)).catch(error => console.warn('Gagal menyimpan ' + kind + '.json:', error));
+                } else if (window.AndroidBridge) {
+                    const fn = kind === 'device' ? window.AndroidBridge.saveDeviceJson : window.AndroidBridge.saveKeylogJson;
+                    if (typeof fn === 'function') fn.call(window.AndroidBridge, json);
+                }
+            } catch (error) { console.warn('Gagal menyimpan ' + kind + '.json:', error); }
+        }
+        async function loadMonitoringFiles() {
+            try {
+                let devices = {}, keylog = {};
+                if (window.pywebview?.api) {
+                    const [d, k] = await Promise.all([window.pywebview.api.get_device_json?.(), window.pywebview.api.get_keylog_json?.()]);
+                    devices = d?.success ? d.data || {} : {};
+                    keylog = k?.success ? k.data || {} : {};
+                } else if (window.AndroidBridge) {
+                    devices = JSON.parse(window.AndroidBridge.getDeviceJson?.() || '{}');
+                    keylog = JSON.parse(window.AndroidBridge.getKeylogJson?.() || '{}');
+                }
+                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' ? devices.devices : {};
+                persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
+                persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
+            } catch (error) { console.warn('Gagal memuat device.json/keylog.json:', error); }
+            monitoringFilesLoaded = true;
+        }
+
         function renderRouterInsights(data){
-            recordDailyUptime(data);
-            const el=id=>document.getElementById(id),n=Number(data?.real_time);
-            if(el('insight-wan-uptime')){if(Number.isFinite(n)&&n>=0){let s=Math.floor(n),d=Math.floor(s/86400);s%=86400;const h=Math.floor(s/3600);s%=3600;const m=Math.floor(s/60);s%=60;el('insight-wan-uptime').textContent=(d?d+'h ':'')+h+'j '+m+'m '+s+'d';}else el('insight-wan-uptime').textContent='—';}
+            const el=id=>document.getElementById(id);
+            const uptime=Number(data?.real_time);
+            if(el('insight-wan-uptime')){
+                if(Number.isFinite(uptime)&&uptime>=0){
+                    let seconds=Math.floor(uptime);const days=Math.floor(seconds/86400);seconds%=86400;
+                    const hours=Math.floor(seconds/3600);seconds%=3600;const minutes=Math.floor(seconds/60);seconds%=60;
+                    el('insight-wan-uptime').textContent=(days?days+'h ':'')+hours+'j '+minutes+'m '+seconds+'d';
+                }else el('insight-wan-uptime').textContent='—';
+            }
+            const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
-            if(el('insight-system-uptime'))el('insight-system-uptime').textContent=log.explicit_boot_detected?'Boot marker ditemukan':'Belum terverifikasi';
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
-            const events=Array.isArray(log.events)?log.events.slice(-6).reverse():[];
-            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+' · '+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+' · '+(e.description||'')).join('\\n')||'Tidak ada event yang dapat diklasifikasikan.';
-            const r=data?._ubus_responses||{};
+            const liveEvents=Array.isArray(log.events)?log.events.slice(-200):[];
+            if(liveEvents.length){persistedKeylogEvents=liveEvents;saveMonitoringFile('keylog',{version:1,events:persistedKeylogEvents});}
+            const events=(liveEvents.length?liveEvents:persistedKeylogEvents).slice(-6).reverse();
+            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
             const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
             const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
             const lan=Array.isArray(r['zwrt_router.api.router_get_modified_lan_hostname']?.devices)?r['zwrt_router.api.router_get_modified_lan_hostname'].devices:[];
             const validMac=v=>{const m=String(v||'').toUpperCase();return /^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$/.test(m)&&m!=='00:00:00:00:00:00'&&m!=='FF:FF:FF:FF:FF:FF';};
             const key=v=>validMac(v.mac_address||v.mac)?String(v.mac_address||v.mac).toUpperCase():'unknown:'+String(v.ip_address||'')+':'+String(v.hostname||'');
-            const storageKey='ira_router_connected_device_history_v1';let history={};
-            try{history=JSON.parse(localStorage.getItem(storageKey)||'{}');if(!history||Array.isArray(history)||typeof history!=='object')history={};}catch(_){history={};}
+            const storageKey='ira_router_connected_device_history_v1';let history={...persistedDeviceHistory};
+            try{const legacy=JSON.parse(localStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
             const current=new Map();
             offline.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'offline'});});
             online.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'online'});});
@@ -3772,12 +4080,16 @@ HTML_CONTENT = """
             for(const [id,v] of current){if(id==='unknown::')continue;const old=history[id]||{},access=String(v.access_time||''),validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
                 history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname:(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device',ip_address:v.ip_address||old.ip_address||'',interface_type:v.interface_type||old.interface_type||'',address_source:v.address_source||old.address_source||'',first_seen:old.first_seen||(validTime?access:now),last_seen:validTime?access:(old.last_seen||''),last_offline:v.offline_time||old.last_offline||'',status:v._status,last_observed:now,source:'ZTE Wi-Fi'};
             }
+            persistedDeviceHistory=history;
+            if(lan.length)persistedLanDevices=lan.slice(0,128);
             try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
+            saveMonitoringFile('device',{version:1,devices:history,lan_devices:persistedLanDevices});
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
-            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+' · '+(v.ip_address||'IP tidak tersedia')+' · '+(v.mac_address||'MAC tidak valid')+' · '+(v.interface_type||'Wi-Fi')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?' · Offline: '+v.last_offline:''));
+            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · Interface: '+(v.interface_type||'Wi-Fi')+'\\nLast seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?'\\nOffline sejak: '+v.last_offline:''));
             const noLive=!online.length&&!offline.length;
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lan.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lan.map(v=>(v.hostname||'Unknown')+' · '+(v.mac||'MAC tidak tersedia')).join('\\n'):'');
+            const lanDisplay=lan.length?lan:persistedLanDevices;
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(v.hostname||'Unknown')+'\\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\\n\\n'):'');
             const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
             add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
             const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
@@ -4165,20 +4477,44 @@ def _load_frontend_runtime_asset(filename):
     raise FileNotFoundError(f"Frontend runtime asset '{filename}' tidak ditemukan. Lokasi diperiksa: {searched}")
 
 
+def _embed_frontend_css(html, marker, filename):
+    """Embed precompiled, offline Tailwind CSS; no browser-side compiler/runtime is required."""
+    source = _load_frontend_runtime_asset(filename)
+    if html.count(marker) != 1:
+        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
+    replacement = "<style>" + source + "</style>" + "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {}; window.__iraFrontendRuntimeStatus.tailwindCssEmbedded = true;</script>"
+    return html.replace(marker, replacement, 1)
+
+
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed local JavaScript and expose execution status for WebView diagnostics."""
+    """Embed local JavaScript and expose verified global availability for WebView diagnostics."""
     source = _load_frontend_runtime_asset(filename)
     runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
     status_key = "tailwindBundleExecuted" if runtime_name == "tailwind" else "chartBundleExecuted"
     status_check = (
         "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {};"
         f"window.__iraFrontendRuntimeStatus.{status_key} = true;"
-        + ("" if runtime_name == "tailwind" else "window.__iraFrontendRuntimeStatus.chartGlobalAvailable = !!window.Chart;")
+        + ("window.__iraFrontendRuntimeStatus.chartGlobalAvailable = typeof window.Chart === 'function';" if runtime_name == "chart" else "")
         + "</script>"
     )
     # Report success only after the bundle has actually executed. The previous order
     # marked a bundle as loaded before its source ran, making startup diagnostics misleading.
-    replacement = "<script>\n" + source + "\n</script>" + status_check
+    if runtime_name == "chart":
+        error_capture = (
+            "<script>window.__iraFrontendRuntimeErrors = window.__iraFrontendRuntimeErrors || [];"
+            "window.addEventListener('error', function(event) {"
+            "window.__iraFrontendRuntimeErrors.push(String(event.message || 'JavaScript error'));"
+            "});</script>"
+        )
+        bundle_script = (
+            "<script>(function(exports, module, define){\n" + source +
+            "\n}).call(window, undefined, undefined, undefined);"
+            "if (typeof window.Chart !== 'function' && typeof globalThis.Chart === 'function') window.Chart = globalThis.Chart;"
+            "</script>"
+        )
+        replacement = error_capture + bundle_script + status_check
+    else:
+        replacement = "<script>\n" + source + "\n</script>" + status_check
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     return html.replace(marker, replacement, 1)
@@ -4215,17 +4551,57 @@ def _write_startup_log(event, detail=""):
         pass
 
 
-HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_TAILWIND_RUNTIME */", "tailwindcss-3.4.17.js")
+HTML_CONTENT = _embed_frontend_css(HTML_CONTENT, "/* LOCAL_TAILWIND_CSS */", "tailwind.min.css")
 HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_CHART_RUNTIME */", "chart.umd.min.js")
 
 HTML_CONTENT = HTML_CONTENT.replace("__APP_VERSION__", APP_VERSION)
 
+def _merge_legacy_config_dir(source, destination):
+    """Merge the former Roaming folder into LocalAppData without overwriting newer files."""
+    if not source.is_dir() or source.resolve() == destination.resolve():
+        return
+    import shutil
+    backup_root = destination / "migration-backup"
+    for item in source.rglob("*"):
+        if not item.is_file():
+            continue
+        relative = item.relative_to(source)
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            try:
+                if target.read_bytes() == item.read_bytes():
+                    item.unlink()
+                    continue
+            except OSError:
+                pass
+            backup = backup_root / relative
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            if backup.exists():
+                backup = backup.with_name(backup.name + ".roaming-legacy")
+            shutil.copy2(item, backup)
+            item.unlink()
+        else:
+            shutil.move(str(item), str(target))
+    for folder in sorted((p for p in source.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        try: folder.rmdir()
+        except OSError: pass
+    try: source.rmdir()
+    except OSError: pass
+
+
 def _user_config_dir():
-    """Folder konfigurasi per-pengguna (mis. %APPDATA%\\IRA ZTE Live Signal Charts di Windows)."""
+    """Use one LocalAppData folder for configuration, history, device data, and logs."""
     if os.name == "nt":
-        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-    else:
-        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+        local_base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        destination = _app_data_dir(local_base)
+        roaming_base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+        legacy = roaming_base / APP_DATA_DIR_NAME
+        _merge_legacy_config_dir(legacy, destination)
+        legacy_underscore = roaming_base / _LEGACY_APP_DATA_DIR_NAME
+        _merge_legacy_config_dir(legacy_underscore, destination)
+        return destination
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
     return _app_data_dir(base)
 
 
@@ -5151,6 +5527,12 @@ class Api:
         self._ping_warm = False
         # Konfigurasi pengguna (alamat router) disimpan di berkas JSON.
         self._config_file = _user_config_dir() / "config.json"
+        self._history_file = self._config_file.with_name("history.json")
+        self._device_file = self._config_file.with_name("device.json")
+        self._keylog_file = self._config_file.with_name("keylog.json")
+        self._data_usage_file = self._config_file.with_name("data_usage.json")
+        self._history_lock = threading.Lock()
+        self._aux_json_lock = threading.Lock()
         self._config = None
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
@@ -5163,7 +5545,9 @@ class Api:
         self._router_refresh_lock = threading.Lock()
         self._router_method_lock = threading.Lock()
         self._unsupported_router_methods = set()
-        self._keylog_endpoint_disabled = False
+        # WebUI keylog authentication cookie; volatile in-memory only.
+        self._router_webtoken = None
+        self._router_webtoken_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
 
@@ -5195,6 +5579,116 @@ class Api:
     def clear_error_log(self):
         self._errors.clear()
         return {"success": True}
+
+    def get_history_json(self):
+        """Read non-sensitive signal history and alert preferences from beside config.json."""
+        with self._history_lock:
+            try:
+                data = json.loads(self._history_file.read_text(encoding="utf-8")) if self._history_file.is_file() else {}
+                if not isinstance(data, dict):
+                    data = {}
+            except (OSError, ValueError):
+                data = {}
+        return {"success": True, "data": data}
+
+    def save_history_json(self, payload):
+        """Atomically persist bounded signal/uptime history; credentials are never accepted."""
+        try:
+            data = json.loads(payload) if isinstance(payload, str) else payload
+            if not isinstance(data, dict):
+                raise ValueError("Format history harus berupa objek JSON.")
+            samples = data.get("signal_history", [])
+            daily = data.get("daily_uptime_history", [])
+            settings = data.get("smart_signal_settings", {})
+            quality_history = data.get("quality_score_history", [])
+            if not isinstance(samples, list) or not isinstance(daily, list) or not isinstance(settings, dict) or not isinstance(quality_history, list):
+                raise ValueError("Struktur history.json tidak valid.")
+            clean_samples = []
+            for item in samples[-15000:]:
+                if not isinstance(item, dict):
+                    continue
+                stamp = item.get("timestamp")
+                if isinstance(stamp, (int, float)) and stamp > 0:
+                    clean_samples.append({"timestamp": stamp, "rsrp": item.get("rsrp"), "rssi": item.get("rssi"),
+                        "rsrq": item.get("rsrq"), "sinr": item.get("sinr"), "pci": str(item.get("pci") or "")[:40]})
+            clean_daily = []
+            for item in daily[:14]:
+                if isinstance(item, dict) and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", str(item.get("day", ""))):
+                    clean_daily.append({"day": str(item["day"]), "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
+                        "down_ms": max(0, int(item.get("down_ms", 0) or 0)), "samples": max(0, int(item.get("samples", 0) or 0))})
+            clean_quality_history = []
+            for item in quality_history[-10080:]:
+                if isinstance(item, dict):
+                    stamp, score = item.get("timestamp"), item.get("score")
+                    try:
+                        stamp, score = float(stamp), float(score)
+                        if 0 < stamp < 1000000000000: stamp *= 1000
+                    except (TypeError, ValueError):
+                        stamp, score = 0, -1
+                    if stamp > 0 and 0 <= score <= 100:
+                        clean_quality_history.append({"timestamp": stamp, "score": int(round(score)),
+                            "reason": str(item.get("reason") or "snapshot")[:20]})
+            clean_settings = {"enabled": bool(settings.get("enabled", True)),
+                "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
+                "rsrq": max(-40, min(0, float(settings.get("rsrq", -18)))),
+                "snr": max(-20, min(50, float(settings.get("snr", 3))))}
+            clean = {"version": 1, "signal_history": clean_samples,
+                "quality_score_history": clean_quality_history,
+                "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
+            encoded = json.dumps(clean, ensure_ascii=False, indent=2)
+            if len(encoded) > 8 * 1024 * 1024:
+                raise ValueError("Ukuran history.json melebihi batas 8 MB.")
+            with self._history_lock:
+                self._history_file.parent.mkdir(parents=True, exist_ok=True)
+                temp = self._history_file.with_suffix(".tmp")
+                temp.write_text(encoded, encoding="utf-8")
+                os.replace(temp, self._history_file)
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def _read_aux_json(self, path):
+        with self._aux_json_lock:
+            try:
+                data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+                return data if isinstance(data, (dict, list)) else {}
+            except (OSError, ValueError):
+                return {}
+
+    def _save_aux_json(self, path, payload):
+        try:
+            data = json.loads(payload) if isinstance(payload, str) else payload
+            if not isinstance(data, dict):
+                raise ValueError("Struktur JSON tidak valid.")
+            encoded = json.dumps(data, ensure_ascii=False, indent=2)
+            if len(encoded.encode("utf-8")) > 4 * 1024 * 1024:
+                raise ValueError("Ukuran file melebihi batas 4 MB.")
+            with self._aux_json_lock:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                temp = path.with_suffix(".tmp")
+                temp.write_text(encoded, encoding="utf-8")
+                os.replace(temp, path)
+            return {"success": True}
+        except Exception as e:
+            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def get_device_json(self):
+        return {"success": True, "data": self._read_aux_json(self._device_file)}
+
+    def save_device_json(self, payload):
+        return self._save_aux_json(self._device_file, payload)
+
+    def get_keylog_json(self):
+        return {"success": True, "data": self._read_aux_json(self._keylog_file)}
+
+    def save_keylog_json(self, payload):
+        return self._save_aux_json(self._keylog_file, payload)
+
+    def get_data_usage_json(self):
+        return {"success": True, "data": self._read_aux_json(self._data_usage_file)}
+
+    def save_data_usage_json(self, payload):
+        return self._save_aux_json(self._data_usage_file, payload)
 
     def _diagnostic_environment(self):
         return {
@@ -5432,7 +5926,8 @@ class Api:
                 self._router_refresh_password = None
             with self._router_method_lock:
                 self._unsupported_router_methods.clear()
-            self._keylog_endpoint_disabled = False
+            with self._router_webtoken_lock:
+                self._router_webtoken = None
         return {"success": True, "ip": normalized, "configured": True}
 
     @_record_failures("router_config")
@@ -5457,14 +5952,34 @@ class Api:
         return {"success": False, "ip": target, "reachable": True,
                 "error": f"{target} dapat dihubungi, tetapi balasannya bukan dari router ZTE yang didukung."}
 
+    def _capture_router_webtoken(self, response):
+        """Capture the latest WebUI webtoken cookie without exposing it in logs."""
+        value = response.cookies.get("webtoken") if getattr(response, "cookies", None) is not None else None
+        if not value:
+            set_cookie = response.headers.get("Set-Cookie", "")
+            match = re.search(r'(?:^|[,;]\s*)webtoken=(?:"([^";]+)"|([^;,\s]+))', set_cookie, re.IGNORECASE)
+            if match:
+                value = match.group(1) or match.group(2)
+        if value:
+            with self._router_webtoken_lock:
+                self._router_webtoken = str(value).strip().strip('"')
+
+    def _current_router_webtoken(self):
+        with self._router_webtoken_lock:
+            return self._router_webtoken
+
     def _ubus_headers(self, ip, tag):
-        return {
+        headers = {
             "Content-Type": "application/json",
             "Referer": f"http://{ip}/index.html",
             "Origin": f"http://{ip}",
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/158.0.0.0 Safari/537.36",
             "z-mode": "0", "z-tag": tag, "X-Requested-With": "XMLHttpRequest",
         }
+        webtoken = self._current_router_webtoken()
+        if webtoken:
+            headers["Cookie"] = f'webtoken="{webtoken}"'
+        return headers
 
     @staticmethod
     def _ubus_result_object(item):
@@ -5489,6 +6004,7 @@ class Api:
             salt_resp = requests.post(url, json=salt_payload,
                 headers=self._ubus_headers(ip, "web_login_info"), timeout=8, verify=False)
             salt_resp.raise_for_status()
+            self._capture_router_webtoken(salt_resp)
             salt_items = salt_resp.json()
             salt_obj = self._ubus_result_object(salt_items[0] if isinstance(salt_items, list) and salt_items else salt_items)
             salt = (salt_obj or {}).get("zte_web_sault")
@@ -5501,13 +6017,19 @@ class Api:
             login_resp = requests.post(url, json=login_payload,
                 headers=self._ubus_headers(ip, "web_login"), timeout=8, verify=False)
             login_resp.raise_for_status()
+            self._capture_router_webtoken(login_resp)
             login_items = login_resp.json()
             login_obj = self._ubus_result_object(login_items[0] if isinstance(login_items, list) and login_items else login_items)
             if not login_obj or int(login_obj.get("result", -1)) != 0 or not login_obj.get("ubus_rpc_session"):
                 return {"success": False, "error": "Login ditolak router. Cek username/password atau status akun.",
                         "lock_left": (salt_obj or {}).get("login_fail_lock_lefttime", 0)}
             session_token = str(login_obj["ubus_rpc_session"])
-            timeout_s = max(60, int(login_obj.get("timeout", 300)))
+            try:
+                reported_timeout = int(login_obj.get("timeout", 300))
+            except (TypeError, ValueError, OverflowError):
+                reported_timeout = 300
+            # Session timeout is a duration in seconds, never an epoch timestamp.
+            timeout_s = reported_timeout if 60 <= reported_timeout <= 86400 else 300
             with self._router_session_lock:
                 self._router_session_token = session_token
                 self._router_session_expiry = time.monotonic() + timeout_s
@@ -5693,10 +6215,9 @@ class Api:
             elif any(term in lower for term in service_terms):
                 service_events.append({"timestamp": stamp, "type": "service_initialization",
                                        "confidence": "low", "description": message[:180]})
-        events = explicit[-20:]
-        if not explicit:
-            # Preserve service initializations as observations only; they are not reboot proof.
-            events = service_events[-20:]
+        # Keep both explicit boot markers and service initializations. Service events remain
+        # low-confidence observations and are never treated as proof of a device reboot.
+        events = sorted(explicit + service_events, key=lambda item: item["timestamp"])[-40:]
         return {
             "available": True,
             "line_count": len(lines),
@@ -5766,7 +6287,9 @@ class Api:
                 for call_id, (service, method) in public_calls.items()]
             resp = requests.post(url, json=public_payload,
                 headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
-            resp.raise_for_status(); absorb(resp.json(), public_calls)
+            resp.raise_for_status()
+            self._capture_router_webtoken(resp)
+            absorb(resp.json(), public_calls)
         except Exception as e:
             self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
                 dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
@@ -5796,6 +6319,7 @@ class Api:
                 116: ("zwrt_router.api", "router_wireless_access_list", {"start_id": 1, "end_id": 64}),
                 117: ("zwrt_router.api", "router_get_modified_lan_hostname", {}),
                 118: ("zwrt_router.api", "router_offline_list", {"start_id": 1, "end_id": 64}),
+                119: ("system", "info", {}),
             }
             with self._router_method_lock:
                 unsupported_methods = set(self._unsupported_router_methods)
@@ -5810,18 +6334,56 @@ class Api:
                 resp = requests.post(url, json=auth_payload,
                     headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
                 resp.raise_for_status()
+                self._capture_router_webtoken(resp)
                 absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()})
             except Exception as e:
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
 
-            # Key log is optional on this firmware. Stop retrying when WebUI explicitly rejects it.
-            if not self._keylog_endpoint_disabled:
+            # Read radio-specific UCI settings separately so duplicate keys (channel/maxassoc)
+            # remain distinct between 2.4 GHz and 5 GHz.
+            radio_calls = {
+                120: ("radio2", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio2"}),
+                121: ("radio5", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio5"}),
+            }
+            try:
+                radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                    "params": [token, service, method, params]}
+                    for call_id, (_, service, method, params) in radio_calls.items()]
+                radio_resp = requests.post(url, json=radio_payload,
+                    headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
+                radio_resp.raise_for_status()
+                self._capture_router_webtoken(radio_resp)
+                radio_items = radio_resp.json()
+                for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                    if not isinstance(item, dict):
+                        continue
+                    radio = radio_calls.get(item.get("id"), (None,))[0]
+                    obj = self._ubus_result_object(item)
+                    if radio and isinstance(obj, dict):
+                        for field in ("channel", "maxassoc"):
+                            if field in obj:
+                                key = "wifi_" + radio + "_" + field
+                                merged[key] = obj[field]
+                                field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
+            except Exception as e:
+                self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
+                    dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
+                    router_ip=ip, timeout_s=max(timeout, 8))
+
+            # Key log is served by the WebUI and authenticates with its rotating webtoken cookie.
+            webtoken = self._current_router_webtoken()
+            if webtoken:
                 try:
-                    log_headers = self._ubus_headers(ip, "keylog.type")
-                    log_headers.update({"Accept": "text/plain, */*", "Cookie": f"sysauth={token}; ubus_rpc_session={token}"})
-                    log_response = requests.get(f"http://{ip}/log/keylog/keylog.type",
+                    log_headers = {
+                        "Accept": "text/plain, */*",
+                        "Cookie": f'webtoken="{webtoken}"',
+                        "Referer": f"http://{ip}/index.html",
+                        "X-Requested-With": "XMLHttpRequest",
+                    }
+                    log_response = requests.get(
+                        f"http://{ip}/log/keylog/keylog.type?_={int(time.time() * 1000)}",
                         headers=log_headers, timeout=max(timeout, 8), verify=False)
                     log_response.raise_for_status()
                     if len(log_response.content) <= 2 * 1024 * 1024:
@@ -5829,11 +6391,11 @@ class Api:
                     else:
                         merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
                 except Exception as e:
-                    if getattr(getattr(e, "response", None), "status_code", None) == 405:
-                        self._keylog_endpoint_disabled = True
                     merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
                     self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
                         dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
+            elif token:
+                merged["_router_log_insights"] = {"available": False, "error": "Cookie WebUI webtoken belum diterima dari response /ubus/."}
 
         if not any(key in responses for key in (
             "zte_nwinfo_api.nwinfo_get_netinfo", "zwrt_router.api.router_get_status_no_auth",
