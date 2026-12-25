@@ -670,7 +670,7 @@ Channel: — · Max. Association: —</div></div>
                 <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Titik oranye menandai perubahan skor mendadak ≥10 poin.</p></div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
-                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 text-[8px] leading-relaxed text-slate-400">Min — · Max — · Avg —</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 text-[8px] leading-relaxed text-slate-400">Min — · Max — · Avg —</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 text-[8px] leading-relaxed text-slate-400">Min — · Max — · Avg —</div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 text-[8px] leading-relaxed text-slate-400">Min — · Max — · Avg —</div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
                     <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas></div></div>
@@ -1288,7 +1288,7 @@ Channel: — · Max. Association: —</div></div>
             const canvas=document.getElementById('insight-quality-history-chart');
             if(!canvas||typeof Chart==='undefined')return;
             if(!qualityScoreHistoryChart){
-                qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','');
+                qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','', 'quality');
                 if(qualityScoreHistoryChart){
                     qualityScoreHistoryChart.options.scales.y.min=0;
                     qualityScoreHistoryChart.options.scales.y.max=100;
@@ -3036,13 +3036,13 @@ Channel: — · Max. Association: —</div></div>
                     ctx.fillStyle='#cbd5e1';ctx.textAlign='left';ctx.textBaseline='top';ctx.fillText(timeLabel,boxX+8,boxY+5);
                     ctx.fillStyle='#fff';ctx.fillText(valueLabel,boxX+8,boxY+19);ctx.restore();
                 }
-                if(!signalHistoryAnimationPaused&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;if(chart.canvas?.isConnected&&!signalHistoryAnimationPaused)chart.draw();});}
+                if(!(chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused)&&!reducedMotion&&!chart.$signalHistoryFrame){chart.$signalHistoryFrame=requestAnimationFrame(()=>{chart.$signalHistoryFrame=0;const paused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused;if(chart.canvas?.isConnected&&!paused)chart.draw();});}
             }
         };
-        function createSignalHistoryChart(canvasId, color, metric, unit) {
+        function createSignalHistoryChart(canvasId, color, metric, unit, animationGroup='signal') {
             const canvas = document.getElementById(canvasId);
             if (!canvas || typeof Chart === 'undefined') return null;
-            return new Chart(canvas.getContext('2d'), {
+            const chart=new Chart(canvas.getContext('2d'), {
                 type: 'line',
                 data: { labels: [], datasets: [{ label: metric, data: [], borderColor: color, backgroundColor: color + '22', borderWidth: 2, fill: true, tension: 0.35, cubicInterpolationMode: 'monotone', pointRadius: 0, pointHitRadius: 8 }] },
                 plugins: [signalHistoryTracePlugin],
@@ -3057,6 +3057,8 @@ Channel: — · Max. Association: —</div></div>
                     }
                 }
             });
+            chart.$animationGroup=animationGroup;
+            return chart;
         }
         function ensureSignalHistoryCharts() {
             if (Object.keys(signalHistoryCharts).length) return;
@@ -3081,7 +3083,7 @@ Channel: — · Max. Association: —</div></div>
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
             const button = document.getElementById('signal-history-animation-toggle');
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
-            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
+            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
@@ -3093,8 +3095,8 @@ Channel: — · Max. Association: —</div></div>
             set('signal-history-rssi', last?.rssi !== null && last?.rssi !== undefined ? last.rssi + ' dBm' : null);
             set('signal-history-rsrq', last?.rsrq !== null && last?.rsrq !== undefined ? last.rsrq + ' dB' : null);
             set('signal-history-snr', last?.sinr !== null && last?.sinr !== undefined ? last.sinr + ' dB' : null);
- const setStats=(id,key,unit)=>{const values=items.map(sample=>sample[key]).filter(value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))).map(Number),target=document.getElementById(id);if(!target)return;if(!values.length){target.textContent='Min — · Max — · Avg —';return;}const min=Math.min(...values),max=Math.max(...values),avg=values.reduce((sum,value)=>sum+value,0)/values.length,fmt=value=>Number(value).toFixed(1);target.textContent='Min '+fmt(min)+' · Max '+fmt(max)+' · Avg '+fmt(avg)+' '+unit;};
- setStats('signal-history-rsrp-stats','rsrp','dBm');setStats('signal-history-rssi-stats','rssi','dBm');setStats('signal-history-rsrq-stats','rsrq','dB');setStats('signal-history-snr-stats','sinr','dB');
+ const setStats=(idKey,dataKey,unit)=>{const values=items.map(sample=>sample[dataKey]).filter(value=>value!==null&&value!==undefined&&value!==''&&Number.isFinite(Number(value))).map(Number),fmt=value=>Number(value).toFixed(1),min=values.length?fmt(Math.min(...values))+' '+unit:'—',max=values.length?fmt(Math.max(...values))+' '+unit:'—',avg=values.length?fmt(values.reduce((sum,value)=>sum+value,0)/values.length)+' '+unit:'—';for(const [kind,value] of [['min',min],['max',max],['avg',avg]]){const target=document.getElementById('signal-history-'+idKey+'-'+kind);if(target)target.textContent=value;}};
+ setStats('rsrp','rsrp','dBm');setStats('rssi','rssi','dBm');setStats('rsrq','rsrq','dB');setStats('snr','sinr','dB');
             ensureSignalHistoryCharts();
             updateSignalHistoryChart(signalHistoryCharts.rsrp, items, 'rsrp');
             updateSignalHistoryChart(signalHistoryCharts.rssi, items, 'rssi');
