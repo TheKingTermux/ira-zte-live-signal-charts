@@ -1312,9 +1312,9 @@ Channel: — · Max. Association: —</div></div>
             qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
             const dataset=qualityScoreHistoryChart.data.datasets[0];
             dataset.data=visible.map(item=>Number(item.score));
-            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?4:0);
+            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:(item.displayed?3:2));
             dataset.pointHoverRadius=5;
-            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
+            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':(item.displayed?'#34d399':'#6ee7b7'));
             qualityScoreHistoryChart.update();
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const status=document.getElementById('quality-score-history-status');
@@ -2121,7 +2121,9 @@ Channel: — · Max. Association: —</div></div>
             card.dataset.inputFallback = '1';
             const inside = (rect, x, y) => x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
             document.addEventListener('click', event => {
-                if (toggle.contains(event.target)) return;
+                // Jangan ambil alih interaksi apa pun yang memang terjadi di dalam kartu.
+                // Fallback hanya untuk kasus WebView melaporkan target overlay di luar tombol.
+                if (card.contains(event.target) || toggle.contains(event.target)) return;
                 const rect = toggle.getBoundingClientRect();
                 if (!inside(rect, event.clientX, event.clientY)) return;
                 event.preventDefault();
