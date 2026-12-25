@@ -832,7 +832,7 @@ Channel: — · Max. Association: —</div></div>
             </div>
 
             <div class="pt-3 flex justify-end border-t border-slate-800 mt-3 shrink-0 bg-slate-900">
-                <button onclick="animateButton(this); toggleSettingsModal()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold py-2.5 rounded-xl shadow-lg transition-all active:scale-95">Tutup</button>
+                <button onclick="animateButton(this); closeSettingsModal()" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold py-2.5 rounded-xl shadow-lg transition-all active:scale-95">Tutup</button>
             </div>
         </div>
     </div>
@@ -3042,12 +3042,12 @@ Channel: — · Max. Association: —</div></div>
         }
         function toggleSignalHistoryAnimation() {
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
-            safeStorage.setItem("signal_history_paused",String(signalHistoryAnimationPaused));
+            safeStorage.setItem("signal_history_paused",String(signalHistoryAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("signal_history_paused",String(signalHistoryAnimationPaused));}catch(_){}
             const button = document.getElementById('signal-history-animation-toggle');
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
             Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
-        function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
+        function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("quality_history_paused",String(qualityScoreAnimationPaused));}catch(_){}const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
         function toggleHistoryPointerDetails(){historyPointerDetailsHidden=!historyPointerDetailsHidden;safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}updateHistoryPointerButtons();Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
         function updateHistoryPointerButtons(){document.querySelectorAll('.history-pointer-toggle').forEach(button=>{button.textContent=historyPointerDetailsHidden?'Detail pointer: OFF':'Detail pointer: ON';button.setAttribute('aria-pressed',String(historyPointerDetailsHidden));});}
         function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','history_pointer_details_hidden'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';}
