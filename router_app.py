@@ -4554,12 +4554,52 @@ HTML_CONTENT = _embed_frontend_runtime(HTML_CONTENT, "/* LOCAL_CHART_RUNTIME */"
 
 HTML_CONTENT = HTML_CONTENT.replace("__APP_VERSION__", APP_VERSION)
 
+def _merge_legacy_config_dir(source, destination):
+    """Merge the former Roaming folder into LocalAppData without overwriting newer files."""
+    if not source.is_dir() or source.resolve() == destination.resolve():
+        return
+    import shutil
+    backup_root = destination / "migration-backup"
+    for item in source.rglob("*"):
+        if not item.is_file():
+            continue
+        relative = item.relative_to(source)
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if target.exists():
+            try:
+                if target.read_bytes() == item.read_bytes():
+                    item.unlink()
+                    continue
+            except OSError:
+                pass
+            backup = backup_root / relative
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            if backup.exists():
+                backup = backup.with_name(backup.name + ".roaming-legacy")
+            shutil.copy2(item, backup)
+            item.unlink()
+        else:
+            shutil.move(str(item), str(target))
+    for folder in sorted((p for p in source.rglob("*") if p.is_dir()), key=lambda p: len(p.parts), reverse=True):
+        try: folder.rmdir()
+        except OSError: pass
+    try: source.rmdir()
+    except OSError: pass
+
+
 def _user_config_dir():
-    """Folder konfigurasi per-pengguna (mis. %APPDATA%\\IRA ZTE Live Signal Charts di Windows)."""
+    """Use one LocalAppData folder for configuration, history, device data, and logs."""
     if os.name == "nt":
-        base = os.environ.get("APPDATA") or str(Path.home() / "AppData" / "Roaming")
-    else:
-        base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+        local_base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+        destination = _app_data_dir(local_base)
+        roaming_base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+        legacy = roaming_base / APP_DATA_DIR_NAME
+        _merge_legacy_config_dir(legacy, destination)
+        legacy_underscore = roaming_base / _LEGACY_APP_DATA_DIR_NAME
+        _merge_legacy_config_dir(legacy_underscore, destination)
+        return destination
+    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
     return _app_data_dir(base)
 
 
@@ -5488,6 +5528,7 @@ class Api:
         self._history_file = self._config_file.with_name("history.json")
         self._device_file = self._config_file.with_name("device.json")
         self._keylog_file = self._config_file.with_name("keylog.json")
+        self._data_usage_file = self._config_file.with_name("data_usage.json")
         self._history_lock = threading.Lock()
         self._aux_json_lock = threading.Lock()
         self._config = None
@@ -5636,6 +5677,12 @@ class Api:
 
     def save_keylog_json(self, payload):
         return self._save_aux_json(self._keylog_file, payload)
+
+    def get_data_usage_json(self):
+        return {"success": True, "data": self._read_aux_json(self._data_usage_file)}
+
+    def save_data_usage_json(self, payload):
+        return self._save_aux_json(self._data_usage_file, payload)
 
     def _diagnostic_environment(self):
         return {
