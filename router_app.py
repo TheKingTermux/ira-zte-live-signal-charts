@@ -665,7 +665,7 @@ Channel: — · Max. Association: —</div></div>
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
                 <section id="data-usage-history" class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
                     <div class="grid grid-cols-1 gap-3">
  <div class="rounded-xl border border-cyan-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-cyan-300">Kecepatan Saat Ini · Mbps</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-download" aria-label="Grafik kecepatan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-upload" aria-label="Grafik kecepatan upload"></canvas></div></div></div></div>
  <div class="rounded-xl border border-sky-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-sky-300">Pemakaian Hari Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-download" aria-label="Grafik pemakaian harian download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-upload" aria-label="Grafik pemakaian harian upload"></canvas></div></div></div></div>
@@ -3040,7 +3040,48 @@ historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDai
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
         const CHART_ANIMATION_CYCLE=20000;
-        function setChartAnimationPhase(key,paused,chart){const stored=Number(safeStorage.getItem(key+'_phase')||0)%CHART_ANIMATION_CYCLE,phase=paused&&chart?.$signalHistoryStartedAt?((performance.now()-chart.$signalHistoryStartedAt)%CHART_ANIMATION_CYCLE):stored;safeStorage.setItem(key+'_phase',String(phase));safeStorage.setItem(key,String(paused));try{window.AndroidBridge?.setChartPreference?.(key,String(paused));window.AndroidBridge?.setChartPreference?.(key+'_phase',String(phase));}catch(_){}if(chart){chart.$signalHistoryStartedAt=performance.now()-phase;chart.$usageStartedAt=performance.now()-phase;}}
+        // Shared animation epochs so all charts in a group start/pause/resume together.
+        const chartAnimEpoch = { signal: null, quality: null, usage: null };
+        function chartAnimPhaseKey(group){
+            return group === 'quality' ? 'quality_history_paused_phase'
+                : group === 'usage' ? 'usage_history_paused_phase'
+                : 'signal_history_paused_phase';
+        }
+        function ensureChartAnimEpoch(group){
+            if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
+            const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            chartAnimEpoch[group] = performance.now() - stored;
+            return chartAnimEpoch[group];
+        }
+        function currentChartAnimPhase(group, paused){
+            if (paused) return Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
+        }
+        function setChartAnimationPhase(group, paused, charts){
+            const key = group === 'quality' ? 'quality_history_paused'
+                : group === 'usage' ? 'usage_history_paused'
+                : 'signal_history_paused';
+            const phaseKey = chartAnimPhaseKey(group);
+            const list = (Array.isArray(charts) ? charts : [charts]).filter(Boolean);
+            let phase;
+            if (paused) {
+                phase = currentChartAnimPhase(group, false);
+            } else {
+                phase = Number(safeStorage.getItem(phaseKey) || 0) % CHART_ANIMATION_CYCLE;
+            }
+            safeStorage.setItem(phaseKey, String(phase));
+            safeStorage.setItem(key, String(!!paused));
+            try {
+                window.AndroidBridge?.setChartPreference?.(key, String(!!paused));
+                window.AndroidBridge?.setChartPreference?.(phaseKey, String(phase));
+            } catch (_) {}
+            chartAnimEpoch[group] = performance.now() - phase;
+            list.forEach(chart => {
+                chart.$signalHistoryStartedAt = chartAnimEpoch[group];
+                chart.$usageStartedAt = chartAnimEpoch[group];
+            });
+            return phase;
+        }
         let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
         const signalHistoryTracePlugin={
             id:'signalHistoryTrace',
@@ -3048,8 +3089,10 @@ historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDai
                 const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
                 if(!points.length)return;
                 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=performance.now();
-                if(!chart.$signalHistoryStartedAt){const key=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase';chart.$signalHistoryStartedAt=now-(Number(safeStorage.getItem(key)||0)%CHART_ANIMATION_CYCLE);}
-                const isPaused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused,phaseKey=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase',phase=isPaused?Number(safeStorage.getItem(phaseKey)||0)%CHART_ANIMATION_CYCLE:reducedMotion?20000:(now-chart.$signalHistoryStartedAt)%20000;
+                const animGroup=chart.$animationGroup==='quality'?'quality':'signal';
+                const isPaused=animGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused;
+                const phase=isPaused?currentChartAnimPhase(animGroup,true):(reducedMotion?20000:currentChartAnimPhase(animGroup,false));
+                chart.$signalHistoryStartedAt=ensureChartAnimEpoch(animGroup);
                 let progress=1,alpha=1,visible=true;
                 if(!reducedMotion){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500){progress=(phase-1500)/15000;}else if(phase<18000){progress=1;}else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
                 if(visible&&alpha>0){
@@ -3114,17 +3157,30 @@ historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDai
         }
         function toggleSignalHistoryAnimation() {
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
-            setChartAnimationPhase('signal_history_paused',signalHistoryAnimationPaused,Object.values(signalHistoryCharts).find(Boolean));
-            safeStorage.setItem("signal_history_paused",String(signalHistoryAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("signal_history_paused",String(signalHistoryAnimationPaused));}catch(_){}
+            setChartAnimationPhase('signal', signalHistoryAnimationPaused, Object.values(signalHistoryCharts));
             const button = document.getElementById('signal-history-animation-toggle');
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
             Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
-        function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;setChartAnimationPhase('quality_history_paused',qualityScoreAnimationPaused,qualityScoreHistoryChart);safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("quality_history_paused",String(qualityScoreAnimationPaused));}catch(_){}const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
-        function toggleHistoryPointerDetails(){historyPointerDetailsHidden=!historyPointerDetailsHidden;safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}updateHistoryPointerButtons();Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
+        function toggleQualityScoreAnimation(){
+            qualityScoreAnimationPaused=!qualityScoreAnimationPaused;
+            setChartAnimationPhase('quality', qualityScoreAnimationPaused, [qualityScoreHistoryChart]);
+            const button=document.getElementById('quality-score-animation-toggle');
+            if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';
+            if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
+        }
+        function toggleHistoryPointerDetails(){
+            historyPointerDetailsHidden=!historyPointerDetailsHidden;
+            safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));
+            try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}
+            updateHistoryPointerButtons();
+            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
+            if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
+            Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
+        }
         function updateHistoryPointerButtons(){document.querySelectorAll('.history-pointer-toggle').forEach(button=>{button.textContent=historyPointerDetailsHidden?'Detail pointer: OFF':'Detail pointer: ON';button.setAttribute('aria-pressed',String(historyPointerDetailsHidden));});}
         function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','usage_history_paused','history_pointer_details_hidden','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
-        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;const usageChart=Object.values(usageHistoryCharts).find(Boolean);setChartAnimationPhase('usage_history_paused',usageHistoryAnimationPaused,usageChart);const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
+        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;setChartAnimationPhase('usage',usageHistoryAnimationPaused,Object.values(usageHistoryCharts));const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
             const cutoff = period === 'all' ? 0 : Date.now() - Number(period);
@@ -3163,7 +3219,7 @@ historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDai
             const rsrq = parseFloat(data.nr5g_rsrq);
             const sample={timestamp:Date.now(),rsrp:rsrp,rssi:Number.isFinite(rssi)?rssi:null,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
             signalHistory.push(sample);if(signalHistory.length>15)signalHistory.shift();
-            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
+            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=10000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
         }
 
         function rankCauses(causeMap, score, summary, note) {
@@ -3924,9 +3980,12 @@ historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDai
         const USAGE_HISTORY_LIMITS={speed:720,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
         const usageTracePlugin={id:'usageHistoryTrace',afterDatasetsDraw(chart){
             const datasets=chart.data.datasets||[],ctx=chart.ctx,now=performance.now();if(!chart.$usageStartedAt)chart.$usageStartedAt=now;
-            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;if(!chart.$usageStartedAt)chart.$usageStartedAt=now-(Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE);const phase=paused?Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE:reduced?20000:(now-chart.$usageStartedAt)%CHART_ANIMATION_CYCLE;let progress=1,alpha=1,visible=true;
+            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;
+            const phase=paused?currentChartAnimPhase('usage',true):(reduced?20000:currentChartAnimPhase('usage',false));
+            chart.$usageStartedAt=ensureChartAnimEpoch('usage');
+            let progress=1,alpha=1,visible=true;
             if(!reduced){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500)progress=(phase-1500)/15000;else if(phase<18000)progress=1;else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
-            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);ctx.restore();});
+            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();if(!historyPointerDetailsHidden){const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);}ctx.restore();});
             if(!paused&&!reduced&&!chart.$usageFrame)chart.$usageFrame=requestAnimationFrame(()=>{chart.$usageFrame=0;if(chart.canvas?.isConnected&&!usageHistoryAnimationPaused)chart.draw();});
         }};
 
@@ -4030,7 +4089,7 @@ historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDai
             const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
             const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
             if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
-            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—') + ' · Wi-Fi: ' + wifiGlobal;
+            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—');
 
             const formatBytes = (raw) => {
                 const n = Number(raw);
