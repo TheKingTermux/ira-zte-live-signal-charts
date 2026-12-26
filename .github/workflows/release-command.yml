@@ -46,24 +46,24 @@ jobs:
                 owner, repo, issue_number: context.issue.number, per_page: 100
               });
               const existing = comments.find(comment => String(comment.body || '').includes(LOG_MARKER));
-              const entry = '- \`' + buildVersion + '\` — **Sedang berjalan** · Sumber: [PR #' + context.issue.number + '](' + prUrl + ') · [Build](' + runUrl + ')\\n<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->';
+              const entry = '- `' + buildVersion + '` — **Sedang berjalan** · Sumber: [PR #' + context.issue.number + '](' + prUrl + ') · [Build](' + runUrl + ')\n<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->';
               let comment;
               if (existing) {
                 let body = String(existing.body || '');
-                if (!body.includes('<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->')) body += '\\n' + entry;
+                if (!body.includes('<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->')) body += '\n' + entry;
                 comment = await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
               } else {
-                const body = '## Riwayat Build PR #' + context.issue.number + '\\n\\n' + entry + '\\n\\n' + LOG_MARKER;
+                const body = '## Riwayat Build PR #' + context.issue.number + '\n\n' + entry + '\n\n' + LOG_MARKER;
                 comment = await github.rest.issues.createComment({ owner, repo, issue_number: context.issue.number, body });
               }
               const commentUrl = comment.data.html_url || (existing && existing.html_url);
               const pr = await github.rest.pulls.get({ owner, repo, pull_number: context.issue.number });
-              const section = '### Riwayat build uji\\nSemua build di PR ini: [lihat riwayat build](' + commentUrl + ')';
+              const section = '### Riwayat build uji\nSemua build di PR ini: [lihat riwayat build](' + commentUrl + ')';
               let prBody = String(pr.data.body || '');
               if (prBody.includes('### Riwayat build uji')) {
-                prBody = prBody.replace(/### Riwayat build uji[\\s\\S]*?(?=\\n### |$)/, section);
+                prBody = prBody.replace(/### Riwayat build uji[\s\S]*?(?=\n### |$)/, section);
               } else {
-                prBody = (prBody ? prBody.trimEnd() + '\\n\\n' : '') + section;
+                prBody = (prBody ? prBody.trimEnd() + '\n\n' : '') + section;
               }
               await github.rest.pulls.update({ owner, repo, pull_number: context.issue.number, body: prBody });
               core.info('Riwayat build PR diperbarui: ' + commentUrl);
@@ -182,7 +182,7 @@ jobs:
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number: prNumber, per_page: 100
               });
-              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\.build-(\\d+)\\s*-->');
+              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\.build-(\d+)\s*-->');
               const previousNumbers = comments
                 .map(comment => String(comment.body || '').match(markerPattern))
                 .filter(Boolean)
@@ -752,14 +752,14 @@ jobs:
               });
               const log = comments.find(comment => String(comment.body || '').includes('<!-- ira-zte-pr-build-log -->'));
               if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
-              const lines = String(log.body || '').split('\\n');
+              const lines = String(log.body || '').split('\n');
               const version = process.env.BUILD_VERSION;
               const index = lines.findIndex(line => line.includes('`' + version + '`'));
               if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
-              lines[index] = lines[index].replace(/\\*\\*Sedang berjalan\\*\\*/, '**Gagal**');
-              await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\\n') });
+              lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Gagal**');
+              await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\n') });
             } else {
-              const BOT_MARKER = '\\n\\n<!-- ira-zte-release-bot -->';
+              const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';
               await github.rest.issues.createComment({
                 owner, repo, issue_number: context.issue.number,
                 body: '❌ **Build gagal.** Rilis belum berhasil diterbitkan. Periksa log workflow GitHub Actions untuk melihat penyebabnya; setelah diperbaiki, perintah build dapat dicoba kembali.' + BOT_MARKER
@@ -914,12 +914,12 @@ jobs:
             const log = comments.find(comment => String(comment.body || '').includes(marker));
             if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
             const version = process.env.BUILD_VERSION;
-            const lines = String(log.body || '').split('\\n');
+            const lines = String(log.body || '').split('\n');
             const index = lines.findIndex(line => line.includes('`' + version + '`'));
             if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
-            lines[index] = lines[index].replace(/\\*\\*Sedang berjalan\\*\\*/, '**Berhasil**')
-              .replace(/\\[Build\\]\\([^)]*\\)/, '[Build](' + runUrl + ')');
-            await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\\n') });
+            lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Berhasil**')
+              .replace(/\[Build\]\([^)]*\)/, '[Build](' + runUrl + ')');
+            await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\n') });
 
   push-main:
     name: Sync main with dev
