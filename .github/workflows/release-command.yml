@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   announce:
+    needs: prepare
     if: >-
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
       github.event.comment.user.login == github.repository_owner &&
@@ -24,8 +25,12 @@ jobs:
         with:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          permission-issues: write
+          permission-pull-requests: write
       - name: Announce build start
         uses: actions/github-script@v7
+        env:
+          BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
         with:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
@@ -34,12 +39,42 @@ jobs:
             const command = context.payload.comment.body.trim();
             const mode = command === '/build stable' ? 'rilis stabil' : 'rilis beta';
             const isPrBuild = command !== '/build stable' && !!(context.payload.issue && context.payload.issue.pull_request);
-            await github.rest.issues.createComment({
-              owner, repo, issue_number: context.issue.number,
-              body: (isPrBuild
-                ? '⏳ **Build uji PR #' + context.issue.number + ' sedang dilakukan.** Bot menggabungkan PR ini dengan `dev` HANYA di branch sementara (PR dan `dev` tidak diubah), membangun EXE dan APK, tetapi TIDAK merilis. Hasilnya tersedia sebagai artifact dan saya akan membalas lagi setelah selesai.'
-                : '⏳ **' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' sedang dilakukan.** Bot sedang menyiapkan versi, membangun EXE dan APK, lalu menerbitkan release. Saya akan membalas lagi setelah proses selesai.') + BOT_MARKER
-            });
+            const buildVersion = process.env.BUILD_VERSION || '';
+            if (isPrBuild) {
+              const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
+              const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
+              const LOG_MARKER = '<!-- ira-zte-pr-build-log -->';
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: context.issue.number, per_page: 100
+              });
+              const existing = comments.find(comment => String(comment.body || '').includes(LOG_MARKER));
+              const entry = '- `' + buildVersion + '` — **Sedang berjalan** · Sumber: [PR #' + context.issue.number + '](' + prUrl + ') · [Build](' + runUrl + ')\n<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->';
+              let comment;
+              if (existing) {
+                let body = String(existing.body || '');
+                if (!body.includes('<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->')) body += '\n' + entry;
+                comment = await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
+              } else {
+                const body = '## Riwayat Build PR #' + context.issue.number + '\n\n' + entry + '\n\n' + LOG_MARKER;
+                comment = await github.rest.issues.createComment({ owner, repo, issue_number: context.issue.number, body });
+              }
+              const commentUrl = comment.data.html_url || (existing && existing.html_url);
+              const pr = await github.rest.pulls.get({ owner, repo, pull_number: context.issue.number });
+              const section = '### Riwayat build uji\nSemua build di PR ini: [lihat riwayat build](' + commentUrl + ')';
+              let prBody = String(pr.data.body || '');
+              if (prBody.includes('### Riwayat build uji')) {
+                prBody = prBody.replace(/### Riwayat build uji[\s\S]*?(?=\n### |$)/, section);
+              } else {
+                prBody = (prBody ? prBody.trimEnd() + '\n\n' : '') + section;
+              }
+              await github.rest.pulls.update({ owner, repo, pull_number: context.issue.number, body: prBody });
+              core.info('Riwayat build PR diperbarui: ' + commentUrl);
+            } else {
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: context.issue.number,
+                body: '⏳ **' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' sedang dilakukan.** Bot sedang menyiapkan versi, membangun EXE dan APK, lalu menerbitkan release. Saya akan membalas lagi setelah proses selesai.' + BOT_MARKER
+              });
+            }
 
   prepare:
     # Hanya untuk perintah build dari pemilik repo (sebelumnya berjalan, lalu gagal, untuk SETIAP komentar pemilik).
@@ -141,8 +176,24 @@ jobs:
             }
 
             // Create an isolated, version-stamped source branch. Never mutate main/dev.
-            // Build PR memakai label berakhiran -pr<nomor> (mis. 1.1-dev.13-pr7); tidak ada tag/rilis yang dibuat.
-            const buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
+            // Build PR memakai nomor urut permanen per PR: -pr<nomor>.build-N (tanpa tag/rilis).
+            let buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
+            if (isPrBuild) {
+              // Hitung reservasi build terdahulu dari komentar bot. Komentar yang di-minimize tetap tercatat di API.
+              // Nomor dinaikkan saat build mulai, sehingga build yang gagal pun tidak memakai ulang nomor yang sama.
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: prNumber, per_page: 100
+              });
+              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\.build-(\d+)\s*-->');
+              const previousNumbers = comments
+                .map(comment => String(comment.body || '').match(markerPattern))
+                .filter(Boolean)
+                .map(match => Number(match[1]))
+                .filter(Number.isSafeInteger);
+              const nextBuildNumber = previousNumbers.reduce((max, number) => Math.max(max, number), 0) + 1;
+              buildTag += '.build-' + nextBuildNumber;
+              core.info('PR #' + prNumber + ' build sequence: ' + nextBuildNumber);
+            }
             const buildBranch = 'automation/build-' + buildTag.replace(/[^A-Za-z0-9._-]/g, '-') + '-' + context.runId;
             await github.rest.git.createRef({
               owner, repo, ref: 'refs/heads/' + buildBranch, sha: sourceSha
@@ -687,17 +738,35 @@ jobs:
         with:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-      - name: Reply that build failed
+      - name: Update build history or report failure
         uses: actions/github-script@v7
+        env:
+          IS_PR_BUILD: ${{ needs.prepare.outputs.is_pr_build }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
         with:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
-            const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
-            await github.rest.issues.createComment({
-              owner, repo, issue_number: context.issue.number,
-              body: '❌ **Build gagal.** Rilis belum berhasil diterbitkan. Periksa log workflow GitHub Actions untuk melihat penyebabnya; setelah diperbaiki, perintah build dapat dicoba kembali.' + BOT_MARKER
-            });
+            const isPrBuild = process.env.IS_PR_BUILD === 'true' && !!process.env.BUILD_VERSION;
+            if (isPrBuild) {
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: context.issue.number, per_page: 100
+              });
+              const log = comments.find(comment => String(comment.body || '').includes('<!-- ira-zte-pr-build-log -->'));
+              if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
+              const lines = String(log.body || '').split('\n');
+              const version = process.env.BUILD_VERSION;
+              const index = lines.findIndex(line => line.includes('`' + version + '`'));
+              if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
+              lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Gagal**');
+              await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\n') });
+            } else {
+              const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';
+              await github.rest.issues.createComment({
+                owner, repo, issue_number: context.issue.number,
+                body: '❌ **Build gagal.** Rilis belum berhasil diterbitkan. Periksa log workflow GitHub Actions untuk melihat penyebabnya; setelah diperbaiki, perintah build dapat dicoba kembali.' + BOT_MARKER
+              });
+            }
 
   help:
     if: >-
@@ -773,6 +842,8 @@ jobs:
             const isReleaseBotComment = (comment) => {
               if (!isBot(comment)) return false;
               const body = String(comment.body || '');
+              // Riwayat build PR adalah komentar permanen dan tidak boleh di-minimize.
+              if (body.includes('<!-- ira-zte-pr-build-log -->')) return false;
               return body.includes(MARKER)
                 || (body.startsWith('⏳ **') && body.includes('sedang dilakukan.**'))
                 || body.startsWith('✅ **Build sudah selesai!**')
@@ -837,20 +908,20 @@ jobs:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
-            const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
             const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
-            const lines = [
-              '✅ **Build uji PR #' + process.env.PR_NUMBER + ' selesai (tidak dirilis).** Versi build: `' + process.env.BUILD_VERSION + '`.',
-              '',
-              'PR digabung dengan `dev` hanya di branch sementara; **PR dan `dev` tidak diubah** dan tidak ada rilis yang dibuat.',
-              process.env.PR_SUMMARY ? 'Ringkasan penumpukan: ' + process.env.PR_SUMMARY + '.' : '',
-              '',
-              'Unduh EXE dan APK dari bagian **Artifacts** pada [run ini](' + runUrl + ') (tersimpan 14 hari).'
-            ].filter((line, index, all) => line !== '' || (all[index - 1] !== '' && index < all.length - 1));
-            await github.rest.issues.createComment({
-              owner, repo, issue_number: context.issue.number,
-              body: lines.join('\n') + BOT_MARKER
+            const marker = '<!-- ira-zte-pr-build-log -->';
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              owner, repo, issue_number: context.issue.number, per_page: 100
             });
+            const log = comments.find(comment => String(comment.body || '').includes(marker));
+            if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
+            const version = process.env.BUILD_VERSION;
+            const lines = String(log.body || '').split('\n');
+            const index = lines.findIndex(line => line.includes('`' + version + '`'));
+            if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
+            lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Berhasil**')
+              .replace(/\[Build\]\([^)]*\)/, '[Build](' + runUrl + ')');
+            await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\n') });
 
   push-main:
     name: Sync main with dev
