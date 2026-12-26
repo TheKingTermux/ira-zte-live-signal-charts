@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   announce:
-    needs: prepare:
+    needs: prepare
     if: >-
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
       github.event.comment.user.login == github.repository_owner &&
@@ -28,17 +28,17 @@ jobs:
       - name: Announce build start
         uses: actions/github-script@v7
         env:
-          BUILD_VERSION: \${{ needs.prepare.outputs.tag }}
+          BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
         with:
-          github-token: \${{ steps.get_bug_bot_token.outputs.token }}
+          github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
-            const BOT_MARKER = '\\n\\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
+            const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
             const command = context.payload.comment.body.trim();
             const mode = command === '/build stable' ? 'rilis stabil' : 'rilis beta';
             const isPrBuild = command !== '/build stable' && !!(context.payload.issue && context.payload.issue.pull_request);
             const buildVersion = process.env.BUILD_VERSION || '';
-            const prBuildMarker = isPrBuild ? '\\n\\n<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->' : '';
+            const prBuildMarker = isPrBuild ? '\n\n<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->' : '';
             await github.rest.issues.createComment({
               owner, repo, issue_number: context.issue.number,
               body: (isPrBuild
