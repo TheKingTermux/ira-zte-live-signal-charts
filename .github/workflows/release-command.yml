@@ -906,7 +906,6 @@ jobs:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
-            const { owner, repo } = context.repo;
             const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
             const marker = '<!-- ira-zte-pr-build-log -->';
             const comments = await github.paginate(github.rest.issues.listComments, {
