@@ -9,6 +9,7 @@ permissions:
 
 jobs:
   announce:
+    needs: prepare:
     if: >-
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
       github.event.comment.user.login == github.repository_owner &&
@@ -26,19 +27,23 @@ jobs:
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
       - name: Announce build start
         uses: actions/github-script@v7
+        env:
+          BUILD_VERSION: \${{ needs.prepare.outputs.tag }}
         with:
-          github-token: ${{ steps.get_bug_bot_token.outputs.token }}
+          github-token: \${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
-            const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
+            const BOT_MARKER = '\\n\\n<!-- ira-zte-release-bot -->';   // penanda tak terlihat: dipakai tidy-comments
             const command = context.payload.comment.body.trim();
             const mode = command === '/build stable' ? 'rilis stabil' : 'rilis beta';
             const isPrBuild = command !== '/build stable' && !!(context.payload.issue && context.payload.issue.pull_request);
+            const buildVersion = process.env.BUILD_VERSION || '';
+            const prBuildMarker = isPrBuild ? '\\n\\n<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->' : '';
             await github.rest.issues.createComment({
               owner, repo, issue_number: context.issue.number,
               body: (isPrBuild
-                ? '⏳ **Build uji PR #' + context.issue.number + ' sedang dilakukan.** Bot menggabungkan PR ini dengan `dev` HANYA di branch sementara (PR dan `dev` tidak diubah), membangun EXE dan APK, tetapi TIDAK merilis. Hasilnya tersedia sebagai artifact dan saya akan membalas lagi setelah selesai.'
-                : '⏳ **' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' sedang dilakukan.** Bot sedang menyiapkan versi, membangun EXE dan APK, lalu menerbitkan release. Saya akan membalas lagi setelah proses selesai.') + BOT_MARKER
+                ? '⏳ **Build uji PR #' + context.issue.number + ' (' + buildVersion + ') sedang dilakukan.** Bot menggabungkan PR ini dengan dev HANYA di branch sementara (PR dan dev tidak diubah), membangun EXE dan APK, tetapi TIDAK merilis. Hasilnya tersedia sebagai artifact dan saya akan membalas lagi setelah selesai.'
+                : '⏳ **' + mode.charAt(0).toUpperCase() + mode.slice(1) + ' sedang dilakukan.** Bot sedang menyiapkan versi, membangun EXE dan APK, lalu menerbitkan release. Saya akan membalas lagi setelah proses selesai.') + prBuildMarker + BOT_MARKER
             });
 
   prepare:
@@ -141,8 +146,24 @@ jobs:
             }
 
             // Create an isolated, version-stamped source branch. Never mutate main/dev.
-            // Build PR memakai label berakhiran -pr<nomor> (mis. 1.1-dev.13-pr7); tidak ada tag/rilis yang dibuat.
-            const buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
+            // Build PR memakai nomor urut permanen per PR: -pr<nomor>.build-N (tanpa tag/rilis).
+            let buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
+            if (isPrBuild) {
+              // Hitung reservasi build terdahulu dari komentar bot. Komentar yang di-minimize tetap tercatat di API.
+              // Nomor dinaikkan saat build mulai, sehingga build yang gagal pun tidak memakai ulang nomor yang sama.
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner, repo, issue_number: prNumber, per_page: 100
+              });
+              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\.build-(\\d+)\\s*-->');
+              const previousNumbers = comments
+                .map(comment => String(comment.body || '').match(markerPattern))
+                .filter(Boolean)
+                .map(match => Number(match[1]))
+                .filter(Number.isSafeInteger);
+              const nextBuildNumber = previousNumbers.reduce((max, number) => Math.max(max, number), 0) + 1;
+              buildTag += '.build-' + nextBuildNumber;
+              core.info('PR #' + prNumber + ' build sequence: ' + nextBuildNumber);
+            }
             const buildBranch = 'automation/build-' + buildTag.replace(/[^A-Za-z0-9._-]/g, '-') + '-' + context.runId;
             await github.rest.git.createRef({
               owner, repo, ref: 'refs/heads/' + buildBranch, sha: sourceSha
