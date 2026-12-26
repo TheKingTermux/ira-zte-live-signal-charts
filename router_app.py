@@ -47,6 +47,17 @@ HTML_CONTENT = """
         /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
         #settingsBox { height:92vh; max-height:92vh; min-height:0; display:flex; flex-direction:column; }
                 #settingsModal { overscroll-behavior: contain; }
+        /* Closed settings must never intercept clicks/focus under the dashboard. */
+        #settingsModal.pointer-events-none,
+        #settingsModal.pointer-events-none * {
+            pointer-events: none !important;
+        }
+        #settingsModal.pointer-events-none {
+            visibility: hidden;
+        }
+        #settingsModal:not(.pointer-events-none) {
+            visibility: visible;
+        }
         #settingsBox { overscroll-behavior: contain; }
         #settingsContent, #settingsContent > .tab-pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
@@ -220,15 +231,9 @@ HTML_CONTENT = """
         *::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); border: 2px solid var(--app-scroll-track); border-radius: 999px; }
         #dashboard-main.dashboard-scrollable { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
-        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
-        #router-additional-data { position:relative; z-index:30; isolation:isolate; pointer-events:auto; }
-        #router-additional-toggle { position:relative; z-index:31; width:100%; min-height:38px; pointer-events:auto; touch-action:pan-y; }
-        #router-additional-content { position:relative; z-index:1; pointer-events:auto; }
-        #router-additional-data { overflow:visible !important; }
-        #router-additional-content.open { position:relative; z-index:35; max-height:10000px; overflow:visible !important; pointer-events:auto; }
-        #router-additional-content.open .overflow-x-auto { position:relative; z-index:36; overflow-x:auto; overflow-y:visible; touch-action:pan-y; pointer-events:auto; }
-        #router-additional-content.open button, #router-additional-content.open input, #router-additional-content.open select { pointer-events:auto; }
-        #router-additional-data .overflow-x-auto { touch-action:pan-y; }
+        /* Data Router Tambahan uses the same simple accordion pattern as Kriteria Sinyal 5G. */
+        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+        #router-additional-content.open { max-height: 1400px; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
@@ -444,9 +449,9 @@ HTML_CONTENT = """
         
 
         <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="relative z-20 isolate w-full min-h-[38px] p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors cursor-pointer pointer-events-auto">
-                <span class="pointer-events-none flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
-                <span id="router-additional-arrow" class="pointer-events-none text-slate-400 transition-transform duration-300">▼</span>
+            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
+                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
             </button>
             <div id="router-additional-content" class="accordion-content router-details-content px-3 pb-3">
                 <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
@@ -542,7 +547,7 @@ Channel: — · Max. Association: —</div></div>
     </main>
 
     <!-- Settings & Ping Tool Modal (Animated Open/Close + Clean Tab Transitions) -->
-    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
+    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true" inert>
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
                 <h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3>
@@ -660,7 +665,7 @@ Channel: — · Max. Association: —</div></div>
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
                 <section id="data-usage-history" class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
                     <div class="grid grid-cols-1 gap-3">
  <div class="rounded-xl border border-cyan-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-cyan-300">Kecepatan Saat Ini · Mbps</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-download" aria-label="Grafik kecepatan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-upload" aria-label="Grafik kecepatan upload"></canvas></div></div></div></div>
  <div class="rounded-xl border border-sky-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-sky-300">Pemakaian Hari Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-download" aria-label="Grafik pemakaian harian download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-upload" aria-label="Grafik pemakaian harian upload"></canvas></div></div></div></div>
@@ -1303,24 +1308,55 @@ Channel: — · Max. Association: —</div></div>
                         const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
                         return 'Quality Score: '+context.parsed.y+'/100'+(sample?.reason==='sudden'?' · Perubahan mendadak':'');
                     };
+                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.title=context=>{
+                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context[0]?.dataIndex];
+                        return sample?new Date(sample.timestamp).toLocaleString('id-ID'):'';
+                    };
                 }
             }
             if(!qualityScoreHistoryChart)return;
-            const period=document.getElementById('quality-score-history-period')?.value||'86400000';
+            const period=document.getElementById('quality-score-history-period')?.value||'all';
             const cutoff=period==='all'?0:Date.now()-Number(period);
-            const source=persistedQualityScoreHistory.filter(item=>Number(item.timestamp)>=cutoff&&Number.isFinite(Number(item.score)));
+            // Normalize + keep every valid record (old and new), sorted ascending.
+            const normalized=persistedQualityScoreHistory.map(item=>{
+                let ts=Number(item?.timestamp);
+                const score=Number(item?.score);
+                if(ts>0&&ts<1e12)ts*=1000;
+                if(!Number.isFinite(ts)||ts<=0||!Number.isFinite(score))return null;
+                return {score:Math.max(0,Math.min(100,Math.round(score))),timestamp:ts,reason:String(item.reason||'snapshot')};
+            }).filter(Boolean).sort((a,b)=>a.timestamp-b.timestamp);
+            // Deduplicate by timestamp (prefer later definition already sorted).
+            const dedup=new Map();
+            normalized.forEach(item=>dedup.set(item.timestamp,item));
+            const all=[...dedup.values()].sort((a,b)=>a.timestamp-b.timestamp);
+            persistedQualityScoreHistory=all.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+            const source=persistedQualityScoreHistory.filter(item=>item.timestamp>=cutoff);
             const visible=source;
             qualityScoreHistoryChart.$qualityVisible=visible;
-            qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
+            const spanMs=visible.length>=2?(visible[visible.length-1].timestamp-visible[0].timestamp):0;
+            const multiDay=spanMs>=36e5*20; // ~20 hours → show date on labels
+            qualityScoreHistoryChart.data.labels=visible.map(item=>{
+                const d=new Date(item.timestamp);
+                return multiDay
+                    ? d.toLocaleString('id-ID',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+                    : d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+            });
             const dataset=qualityScoreHistoryChart.data.datasets[0];
             dataset.data=visible.map(item=>Number(item.score));
             dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:3);
             dataset.pointHoverRadius=5;
             dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
-            qualityScoreHistoryChart.update();
+            qualityScoreHistoryChart.update(visible.length>80?'none':undefined);
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const status=document.getElementById('quality-score-history-status');
-            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID'):'Belum ada histori kualitas jaringan.';
+            if(status){
+                if(!persistedQualityScoreHistory.length){
+                    status.textContent='Belum ada histori kualitas jaringan.';
+                }else{
+                    status.textContent='Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID')
+                        +' · '+visible.length+' titik ditampilkan / '+persistedQualityScoreHistory.length+' total tersimpan';
+                }
+            }
         }
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
@@ -2962,7 +2998,41 @@ Channel: — · Max. Association: —</div></div>
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
         function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
-        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];persistedQualityScoreHistory=merge(qualityFileRecords,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);const score=Number(item?.score);if(timestamp>0&&timestamp<1000000000000)timestamp*=1000;return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();
+// Cache first, then file — file wins on the same timestamp key.
+[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{
+    const v=normalize(item);
+    if(!v)return;
+    const key=Math.round(Number(v.timestamp));
+    if(!Number.isFinite(key)||key<=0)return;
+    map.set(key,{...v,timestamp:key});
+});
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
+const qualityCache=readLocalHistory('ira_network_quality_history_v1');
+// Prefer file as source of truth for long-lived history; cache only fills gaps.
+persistedQualityScoreHistory=merge(qualityFileRecords,qualityCache,QUALITY_SCORE_HISTORY_LIMIT,item=>{
+    let timestamp=Number(item?.timestamp);
+    const score=Number(item?.score??item?.quality_score??item?.value);
+    if(timestamp>0&&timestamp<1e12)timestamp*=1000;
+    timestamp=Math.round(timestamp);
+    return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)
+        ?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||item.cause||'snapshot').slice(0,20)}
+        :null;
+});
+// If file had records but merge somehow emptied them, fall back to file-only normalized list.
+if((Array.isArray(qualityFileRecords)&&qualityFileRecords.length)&&!persistedQualityScoreHistory.length){
+    const recovered=[];
+    qualityFileRecords.forEach(item=>{
+        let timestamp=Number(item?.timestamp);const score=Number(item?.score??item?.quality_score??item?.value);
+        if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);
+        if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
+            recovered.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot').slice(0,20)});
+    });
+    recovered.sort((a,b)=>a.timestamp-b.timestamp);
+    persistedQualityScoreHistory=recovered.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+}
+try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(_){}
+historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
@@ -2970,7 +3040,48 @@ Channel: — · Max. Association: —</div></div>
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
         const CHART_ANIMATION_CYCLE=20000;
-        function setChartAnimationPhase(key,paused,chart){const stored=Number(safeStorage.getItem(key+'_phase')||0)%CHART_ANIMATION_CYCLE,phase=paused&&chart?.$signalHistoryStartedAt?((performance.now()-chart.$signalHistoryStartedAt)%CHART_ANIMATION_CYCLE):stored;safeStorage.setItem(key+'_phase',String(phase));safeStorage.setItem(key,String(paused));try{window.AndroidBridge?.setChartPreference?.(key,String(paused));window.AndroidBridge?.setChartPreference?.(key+'_phase',String(phase));}catch(_){}if(chart){chart.$signalHistoryStartedAt=performance.now()-phase;chart.$usageStartedAt=performance.now()-phase;}}
+        // Shared animation epochs so all charts in a group start/pause/resume together.
+        const chartAnimEpoch = { signal: null, quality: null, usage: null };
+        function chartAnimPhaseKey(group){
+            return group === 'quality' ? 'quality_history_paused_phase'
+                : group === 'usage' ? 'usage_history_paused_phase'
+                : 'signal_history_paused_phase';
+        }
+        function ensureChartAnimEpoch(group){
+            if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
+            const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            chartAnimEpoch[group] = performance.now() - stored;
+            return chartAnimEpoch[group];
+        }
+        function currentChartAnimPhase(group, paused){
+            if (paused) return Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
+        }
+        function setChartAnimationPhase(group, paused, charts){
+            const key = group === 'quality' ? 'quality_history_paused'
+                : group === 'usage' ? 'usage_history_paused'
+                : 'signal_history_paused';
+            const phaseKey = chartAnimPhaseKey(group);
+            const list = (Array.isArray(charts) ? charts : [charts]).filter(Boolean);
+            let phase;
+            if (paused) {
+                phase = currentChartAnimPhase(group, false);
+            } else {
+                phase = Number(safeStorage.getItem(phaseKey) || 0) % CHART_ANIMATION_CYCLE;
+            }
+            safeStorage.setItem(phaseKey, String(phase));
+            safeStorage.setItem(key, String(!!paused));
+            try {
+                window.AndroidBridge?.setChartPreference?.(key, String(!!paused));
+                window.AndroidBridge?.setChartPreference?.(phaseKey, String(phase));
+            } catch (_) {}
+            chartAnimEpoch[group] = performance.now() - phase;
+            list.forEach(chart => {
+                chart.$signalHistoryStartedAt = chartAnimEpoch[group];
+                chart.$usageStartedAt = chartAnimEpoch[group];
+            });
+            return phase;
+        }
         let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
         const signalHistoryTracePlugin={
             id:'signalHistoryTrace',
@@ -2978,8 +3089,10 @@ Channel: — · Max. Association: —</div></div>
                 const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
                 if(!points.length)return;
                 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=performance.now();
-                if(!chart.$signalHistoryStartedAt){const key=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase';chart.$signalHistoryStartedAt=now-(Number(safeStorage.getItem(key)||0)%CHART_ANIMATION_CYCLE);}
-                const isPaused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused,phaseKey=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase',phase=isPaused?Number(safeStorage.getItem(phaseKey)||0)%CHART_ANIMATION_CYCLE:reducedMotion?20000:(now-chart.$signalHistoryStartedAt)%20000;
+                const animGroup=chart.$animationGroup==='quality'?'quality':'signal';
+                const isPaused=animGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused;
+                const phase=isPaused?currentChartAnimPhase(animGroup,true):(reducedMotion?20000:currentChartAnimPhase(animGroup,false));
+                chart.$signalHistoryStartedAt=ensureChartAnimEpoch(animGroup);
                 let progress=1,alpha=1,visible=true;
                 if(!reducedMotion){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500){progress=(phase-1500)/15000;}else if(phase<18000){progress=1;}else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
                 if(visible&&alpha>0){
@@ -3044,17 +3157,30 @@ Channel: — · Max. Association: —</div></div>
         }
         function toggleSignalHistoryAnimation() {
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
-            setChartAnimationPhase('signal_history_paused',signalHistoryAnimationPaused,Object.values(signalHistoryCharts).find(Boolean));
-            safeStorage.setItem("signal_history_paused",String(signalHistoryAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("signal_history_paused",String(signalHistoryAnimationPaused));}catch(_){}
+            setChartAnimationPhase('signal', signalHistoryAnimationPaused, Object.values(signalHistoryCharts));
             const button = document.getElementById('signal-history-animation-toggle');
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
             Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
-        function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;setChartAnimationPhase('quality_history_paused',qualityScoreAnimationPaused,qualityScoreHistoryChart);safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("quality_history_paused",String(qualityScoreAnimationPaused));}catch(_){}const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
-        function toggleHistoryPointerDetails(){historyPointerDetailsHidden=!historyPointerDetailsHidden;safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}updateHistoryPointerButtons();Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
+        function toggleQualityScoreAnimation(){
+            qualityScoreAnimationPaused=!qualityScoreAnimationPaused;
+            setChartAnimationPhase('quality', qualityScoreAnimationPaused, [qualityScoreHistoryChart]);
+            const button=document.getElementById('quality-score-animation-toggle');
+            if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';
+            if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
+        }
+        function toggleHistoryPointerDetails(){
+            historyPointerDetailsHidden=!historyPointerDetailsHidden;
+            safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));
+            try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}
+            updateHistoryPointerButtons();
+            Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
+            if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
+            Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
+        }
         function updateHistoryPointerButtons(){document.querySelectorAll('.history-pointer-toggle').forEach(button=>{button.textContent=historyPointerDetailsHidden?'Detail pointer: OFF':'Detail pointer: ON';button.setAttribute('aria-pressed',String(historyPointerDetailsHidden));});}
         function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','usage_history_paused','history_pointer_details_hidden','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
-        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;const usageChart=Object.values(usageHistoryCharts).find(Boolean);setChartAnimationPhase('usage_history_paused',usageHistoryAnimationPaused,usageChart);const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
+        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;setChartAnimationPhase('usage',usageHistoryAnimationPaused,Object.values(usageHistoryCharts));const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
             const cutoff = period === 'all' ? 0 : Date.now() - Number(period);
@@ -3093,7 +3219,7 @@ Channel: — · Max. Association: —</div></div>
             const rsrq = parseFloat(data.nr5g_rsrq);
             const sample={timestamp:Date.now(),rsrp:rsrp,rssi:Number.isFinite(rssi)?rssi:null,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
             signalHistory.push(sample);if(signalHistory.length>15)signalHistory.shift();
-            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
+            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=10000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
         }
 
         function rankCauses(causeMap, score, summary, note) {
@@ -3267,6 +3393,8 @@ Channel: — · Max. Association: —</div></div>
             const modal = document.getElementById('settingsModal');
             if (!modal || !modal.classList.contains('pointer-events-none')) return;
             resizeSettingsContent(activeSettingsTab, false);
+            modal.setAttribute('aria-hidden', 'false');
+            try { modal.inert = false; } catch (_) {}
             openModal('settingsModal', 'settingsBox');
         }
         function closeSettingsModal() {
@@ -3274,6 +3402,12 @@ Channel: — · Max. Association: —</div></div>
             if (!modal || modal.classList.contains('pointer-events-none')) return;
             clearPingToolHistory();
             closeModal('settingsModal', 'settingsBox');
+            modal.setAttribute('aria-hidden', 'true');
+            try { modal.inert = true; } catch (_) {}
+            // Blur any focused control that belonged to the closed modal.
+            if (modal.contains(document.activeElement)) {
+                try { document.activeElement.blur(); } catch (_) {}
+            }
         }
 
         function toggleHistoryModal() {
@@ -3846,9 +3980,12 @@ Channel: — · Max. Association: —</div></div>
         const USAGE_HISTORY_LIMITS={speed:720,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
         const usageTracePlugin={id:'usageHistoryTrace',afterDatasetsDraw(chart){
             const datasets=chart.data.datasets||[],ctx=chart.ctx,now=performance.now();if(!chart.$usageStartedAt)chart.$usageStartedAt=now;
-            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;if(!chart.$usageStartedAt)chart.$usageStartedAt=now-(Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE);const phase=paused?Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE:reduced?20000:(now-chart.$usageStartedAt)%CHART_ANIMATION_CYCLE;let progress=1,alpha=1,visible=true;
+            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;
+            const phase=paused?currentChartAnimPhase('usage',true):(reduced?20000:currentChartAnimPhase('usage',false));
+            chart.$usageStartedAt=ensureChartAnimEpoch('usage');
+            let progress=1,alpha=1,visible=true;
             if(!reduced){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500)progress=(phase-1500)/15000;else if(phase<18000)progress=1;else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
-            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);ctx.restore();});
+            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();if(!historyPointerDetailsHidden){const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);}ctx.restore();});
             if(!paused&&!reduced&&!chart.$usageFrame)chart.$usageFrame=requestAnimationFrame(()=>{chart.$usageFrame=0;if(chart.canvas?.isConnected&&!usageHistoryAnimationPaused)chart.draw();});
         }};
 
@@ -3952,7 +4089,7 @@ Channel: — · Max. Association: —</div></div>
             const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
             const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
             if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
-            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—') + ' · Wi-Fi: ' + wifiGlobal;
+            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—');
 
             const formatBytes = (raw) => {
                 const n = Number(raw);
