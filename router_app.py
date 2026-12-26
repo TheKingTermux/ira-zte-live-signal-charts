@@ -47,6 +47,17 @@ HTML_CONTENT = """
         /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
         #settingsBox { height:92vh; max-height:92vh; min-height:0; display:flex; flex-direction:column; }
                 #settingsModal { overscroll-behavior: contain; }
+        /* Closed settings must never intercept clicks/focus under the dashboard. */
+        #settingsModal.pointer-events-none,
+        #settingsModal.pointer-events-none * {
+            pointer-events: none !important;
+        }
+        #settingsModal.pointer-events-none {
+            visibility: hidden;
+        }
+        #settingsModal:not(.pointer-events-none) {
+            visibility: visible;
+        }
         #settingsBox { overscroll-behavior: contain; }
         #settingsContent, #settingsContent > .tab-pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
@@ -220,15 +231,9 @@ HTML_CONTENT = """
         *::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); border: 2px solid var(--app-scroll-track); border-radius: 999px; }
         #dashboard-main.dashboard-scrollable { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
-        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
-        #router-additional-data { position:relative; z-index:30; isolation:isolate; pointer-events:auto; }
-        #router-additional-toggle { position:relative; z-index:31; width:100%; min-height:38px; pointer-events:auto; touch-action:pan-y; }
-        #router-additional-content { position:relative; z-index:1; pointer-events:auto; }
-        #router-additional-data { overflow:visible !important; }
-        #router-additional-content.open { position:relative; z-index:35; max-height:10000px; overflow:visible !important; pointer-events:auto; }
-        #router-additional-content.open .overflow-x-auto { position:relative; z-index:36; overflow-x:auto; overflow-y:visible; touch-action:pan-y; pointer-events:auto; }
-        #router-additional-content.open button, #router-additional-content.open input, #router-additional-content.open select { pointer-events:auto; }
-        #router-additional-data .overflow-x-auto { touch-action:pan-y; }
+        /* Data Router Tambahan uses the same simple accordion pattern as Kriteria Sinyal 5G. */
+        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+        #router-additional-content.open { max-height: 1400px; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
@@ -444,9 +449,9 @@ HTML_CONTENT = """
         
 
         <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="relative z-20 isolate w-full min-h-[38px] p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors cursor-pointer pointer-events-auto">
-                <span class="pointer-events-none flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
-                <span id="router-additional-arrow" class="pointer-events-none text-slate-400 transition-transform duration-300">▼</span>
+            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
+                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
             </button>
             <div id="router-additional-content" class="accordion-content router-details-content px-3 pb-3">
                 <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
@@ -542,7 +547,7 @@ Channel: — · Max. Association: —</div></div>
     </main>
 
     <!-- Settings & Ping Tool Modal (Animated Open/Close + Clean Tab Transitions) -->
-    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
+    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true" inert>
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
                 <h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3>
@@ -1303,24 +1308,55 @@ Channel: — · Max. Association: —</div></div>
                         const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
                         return 'Quality Score: '+context.parsed.y+'/100'+(sample?.reason==='sudden'?' · Perubahan mendadak':'');
                     };
+                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.title=context=>{
+                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context[0]?.dataIndex];
+                        return sample?new Date(sample.timestamp).toLocaleString('id-ID'):'';
+                    };
                 }
             }
             if(!qualityScoreHistoryChart)return;
-            const period=document.getElementById('quality-score-history-period')?.value||'86400000';
+            const period=document.getElementById('quality-score-history-period')?.value||'all';
             const cutoff=period==='all'?0:Date.now()-Number(period);
-            const source=persistedQualityScoreHistory.filter(item=>Number(item.timestamp)>=cutoff&&Number.isFinite(Number(item.score)));
+            // Normalize + keep every valid record (old and new), sorted ascending.
+            const normalized=persistedQualityScoreHistory.map(item=>{
+                let ts=Number(item?.timestamp);
+                const score=Number(item?.score);
+                if(ts>0&&ts<1e12)ts*=1000;
+                if(!Number.isFinite(ts)||ts<=0||!Number.isFinite(score))return null;
+                return {score:Math.max(0,Math.min(100,Math.round(score))),timestamp:ts,reason:String(item.reason||'snapshot')};
+            }).filter(Boolean).sort((a,b)=>a.timestamp-b.timestamp);
+            // Deduplicate by timestamp (prefer later definition already sorted).
+            const dedup=new Map();
+            normalized.forEach(item=>dedup.set(item.timestamp,item));
+            const all=[...dedup.values()].sort((a,b)=>a.timestamp-b.timestamp);
+            persistedQualityScoreHistory=all.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+            const source=persistedQualityScoreHistory.filter(item=>item.timestamp>=cutoff);
             const visible=source;
             qualityScoreHistoryChart.$qualityVisible=visible;
-            qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
+            const spanMs=visible.length>=2?(visible[visible.length-1].timestamp-visible[0].timestamp):0;
+            const multiDay=spanMs>=36e5*20; // ~20 hours → show date on labels
+            qualityScoreHistoryChart.data.labels=visible.map(item=>{
+                const d=new Date(item.timestamp);
+                return multiDay
+                    ? d.toLocaleString('id-ID',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+                    : d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+            });
             const dataset=qualityScoreHistoryChart.data.datasets[0];
             dataset.data=visible.map(item=>Number(item.score));
             dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:3);
             dataset.pointHoverRadius=5;
             dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
-            qualityScoreHistoryChart.update();
+            qualityScoreHistoryChart.update(visible.length>80?'none':undefined);
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const status=document.getElementById('quality-score-history-status');
-            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID'):'Belum ada histori kualitas jaringan.';
+            if(status){
+                if(!persistedQualityScoreHistory.length){
+                    status.textContent='Belum ada histori kualitas jaringan.';
+                }else{
+                    status.textContent='Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID')
+                        +' · '+visible.length+' titik ditampilkan / '+persistedQualityScoreHistory.length+' total tersimpan';
+                }
+            }
         }
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
@@ -2962,7 +2998,41 @@ Channel: — · Max. Association: —</div></div>
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
         function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
-        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];persistedQualityScoreHistory=merge(qualityFileRecords,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);const score=Number(item?.score);if(timestamp>0&&timestamp<1000000000000)timestamp*=1000;return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();
+// Cache first, then file — file wins on the same timestamp key.
+[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{
+    const v=normalize(item);
+    if(!v)return;
+    const key=Math.round(Number(v.timestamp));
+    if(!Number.isFinite(key)||key<=0)return;
+    map.set(key,{...v,timestamp:key});
+});
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
+const qualityCache=readLocalHistory('ira_network_quality_history_v1');
+// Prefer file as source of truth for long-lived history; cache only fills gaps.
+persistedQualityScoreHistory=merge(qualityFileRecords,qualityCache,QUALITY_SCORE_HISTORY_LIMIT,item=>{
+    let timestamp=Number(item?.timestamp);
+    const score=Number(item?.score??item?.quality_score??item?.value);
+    if(timestamp>0&&timestamp<1e12)timestamp*=1000;
+    timestamp=Math.round(timestamp);
+    return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)
+        ?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||item.cause||'snapshot').slice(0,20)}
+        :null;
+});
+// If file had records but merge somehow emptied them, fall back to file-only normalized list.
+if((Array.isArray(qualityFileRecords)&&qualityFileRecords.length)&&!persistedQualityScoreHistory.length){
+    const recovered=[];
+    qualityFileRecords.forEach(item=>{
+        let timestamp=Number(item?.timestamp);const score=Number(item?.score??item?.quality_score??item?.value);
+        if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);
+        if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
+            recovered.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot').slice(0,20)});
+    });
+    recovered.sort((a,b)=>a.timestamp-b.timestamp);
+    persistedQualityScoreHistory=recovered.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+}
+try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(_){}
+historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
@@ -3267,6 +3337,8 @@ Channel: — · Max. Association: —</div></div>
             const modal = document.getElementById('settingsModal');
             if (!modal || !modal.classList.contains('pointer-events-none')) return;
             resizeSettingsContent(activeSettingsTab, false);
+            modal.setAttribute('aria-hidden', 'false');
+            try { modal.inert = false; } catch (_) {}
             openModal('settingsModal', 'settingsBox');
         }
         function closeSettingsModal() {
@@ -3274,6 +3346,12 @@ Channel: — · Max. Association: —</div></div>
             if (!modal || modal.classList.contains('pointer-events-none')) return;
             clearPingToolHistory();
             closeModal('settingsModal', 'settingsBox');
+            modal.setAttribute('aria-hidden', 'true');
+            try { modal.inert = true; } catch (_) {}
+            // Blur any focused control that belonged to the closed modal.
+            if (modal.contains(document.activeElement)) {
+                try { document.activeElement.blur(); } catch (_) {}
+            }
         }
 
         function toggleHistoryModal() {
