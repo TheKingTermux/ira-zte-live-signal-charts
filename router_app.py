@@ -1297,7 +1297,7 @@ Channel: — · Max. Association: —</div></div>
         let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,reason,...item})=>({score:item.score,timestamp:item.timestamp}));
         // Quality history follows the same load-before-write lifecycle as Data Usage History,
         // but its durable source remains history.json (quality_score_history).
-        let pendingQualityScoreHistory=[],qualityHistoryLoadedFromFile=false;
+        let pendingQualityScoreHistory=[];
         let qualityScoreHistoryChart=null;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
@@ -3088,7 +3088,6 @@ if((Array.isArray(qualityFileRecords)&&qualityFileRecords.length)&&!persistedQua
     persistedQualityScoreHistory=recovered.slice(-QUALITY_SCORE_HISTORY_LIMIT);
 }
 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(_){}
-qualityHistoryLoadedFromFile=true;
 historyFileLoaded=true;
 if(pendingQualityScoreHistory.length){pendingQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);pendingQualityScoreHistory.forEach(appendQualityScoreHistory);pendingQualityScoreHistory=[];}
 loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
