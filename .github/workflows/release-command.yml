@@ -31,6 +31,7 @@ jobs:
         uses: actions/github-script@v7
         env:
           BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
+          PR_SUMMARY: ${{ needs.prepare.outputs.pr_summary }}
         with:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
@@ -40,6 +41,25 @@ jobs:
             const mode = command === '/build stable' ? 'rilis stabil' : 'rilis beta';
             const isPrBuild = command !== '/build stable' && !!(context.payload.issue && context.payload.issue.pull_request);
             const buildVersion = process.env.BUILD_VERSION || '';
+            const summaryBlock = (status) => {
+              const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
+              const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
+              const lead = status === 'success'
+                ? '✅ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') selesai (tidak dirilis).**'
+                : status === 'failure'
+                  ? '❌ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') gagal (tidak dirilis).**'
+                  : '⏳ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') sedang berjalan (tidak dirilis).**';
+              return '<!-- ira-zte-pr-build-summary -->\n' + lead + ' Versi build: \`' + buildVersion + '\`.'
+                + '\n\nPR digabung dengan \`dev\` hanya di branch sementara; **PR dan \`dev\` tidak diubah** dan tidak ada rilis yang dibuat.'
+                + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
+            };
+            const updateSummary = (body, status) => {
+              const block = summaryBlock(status);
+              const pattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
+              if (pattern.test(body)) return body.replace(pattern, block);
+              const heading = '## Riwayat Build PR #' + context.issue.number;
+              return body.includes(heading) ? body.replace(heading, block + '\n\n---\n\n' + heading) : block + '\n\n---\n\n' + body;
+            };
             if (isPrBuild) {
               const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
               const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
@@ -53,9 +73,10 @@ jobs:
               if (existing) {
                 let body = String(existing.body || '');
                 if (!body.includes('<!-- ira-zte-pr-build:' + context.issue.number + ':' + buildVersion + ' -->')) body += '\n' + entry;
+                body = updateSummary(body, 'running');
                 comment = await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
               } else {
-                const body = '## Riwayat Build PR #' + context.issue.number + '\n\n' + entry + '\n\n' + LOG_MARKER;
+                const body = summaryBlock('running') + '\n\n---\n\n## Riwayat Build PR #' + context.issue.number + '\n\n' + entry + '\n\n' + LOG_MARKER;
                 comment = await github.rest.issues.createComment({ owner, repo, issue_number: context.issue.number, body });
               }
               const commentUrl = comment.data.html_url || (existing && existing.html_url);
@@ -743,6 +764,7 @@ jobs:
         env:
           IS_PR_BUILD: ${{ needs.prepare.outputs.is_pr_build }}
           BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
+          PR_SUMMARY: ${{ needs.prepare.outputs.pr_summary }}
         with:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
@@ -759,7 +781,15 @@ jobs:
               const index = lines.findIndex(line => line.includes('`' + version + '`'));
               if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
               lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Gagal**');
-              await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\n') });
+              const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
+              const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
+              const summary = '<!-- ira-zte-pr-build-summary -->\n❌ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') gagal (tidak dirilis).** Versi build: \`' + version + '\`.'
+                + '\n\nPR digabung dengan \`dev\` hanya di branch sementara; **PR dan \`dev\` tidak diubah** dan tidak ada rilis yang dibuat.'
+                + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
+              let body = lines.join('\n');
+              const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
+              body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\n\n---\n\n' + body;
+              await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body });
             } else {
               const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';
               await github.rest.issues.createComment({
@@ -916,12 +946,20 @@ jobs:
             const log = comments.find(comment => String(comment.body || '').includes(marker));
             if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
             const version = process.env.BUILD_VERSION;
+            const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
+            const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
+            const summary = '<!-- ira-zte-pr-build-summary -->\n✅ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') selesai (tidak dirilis).** Versi build: \`' + version + '\`.'
+              + '\n\nPR digabung dengan \`dev\` hanya di branch sementara; **PR dan \`dev\` tidak diubah** dan tidak ada rilis yang dibuat.'
+              + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
             const lines = String(log.body || '').split('\n');
             const index = lines.findIndex(line => line.includes('`' + version + '`'));
             if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
             lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Berhasil**')
               .replace(/\[Build\]\([^)]*\)/, '[Build](' + runUrl + ')');
-            await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body: lines.join('\n') });
+            let body = lines.join('\n');
+            const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
+            body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\n\n---\n\n' + body;
+            await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body });
 
   push-main:
     name: Sync main with dev
