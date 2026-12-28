@@ -2989,13 +2989,39 @@ Channel: — · Max. Association: —</div></div>
 
         // PR A monitoring: persistent signal samples, configurable alerts and daily uptime accounting.
         const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=15000;
-        let historyFileLoaded=false,historyFileSaveTimer=null;
+        let historyFileLoaded=false,historyFileSaveTimer=null,historyFileSaveQueue=Promise.resolve();
+        let historyFileSavePending=false;
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
         function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),quality_score_history:persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
-        function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
+        function persistHistoryFile(immediate=false){
+            if(!historyFileLoaded)return;
+            clearTimeout(historyFileSaveTimer);
+            const save=()=>{
+                historyFileSavePending=false;
+                const payload=JSON.stringify(currentHistoryFilePayload());
+                historyPersistenceDebug.save_attempts++;
+                const write=async()=>{
+                    if(window.pywebview?.api?.save_history_json){
+                        const result=await window.pywebview.api.save_history_json(payload);
+                        if(!result?.success)throw new Error(result?.error||'Backend tidak mengonfirmasi penyimpanan history.json');
+                    }else if(window.AndroidBridge?.saveHistoryJson){
+                        const ok=window.AndroidBridge.saveHistoryJson(payload);
+                        if(!ok)throw new Error('AndroidBridge.saveHistoryJson returned false');
+                    }else throw new Error('History bridge tidak tersedia');
+                    markHistoryFileSave(true,null);
+                };
+                // Serialize writes so an older async save can never overwrite a newer snapshot.
+                historyFileSaveQueue=historyFileSaveQueue.catch(()=>{}).then(write).catch(error=>markHistoryFileSave(false,error));
+            };
+            if(immediate)save();
+            else{historyFileSavePending=true;historyFileSaveTimer=setTimeout(save,180);}
+        }
+        // Flush pending history when the app is backgrounded or the WebView is closing.
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&historyFileSavePending)persistHistoryFile(true);});
+        window.addEventListener('pagehide',()=>{if(historyFileSavePending)persistHistoryFile(true);});
         async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();
 // Cache first, then file — file wins on the same timestamp key.
 [...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{
@@ -4225,9 +4251,21 @@ reconcileUsageCounters({
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
             const lanDisplay=lan.length?lan:persistedLanDevices;
             if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(v.hostname||'Unknown')+'\\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\\n\\n'):'');
-            const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
-            add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
-            const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
+            // Ignore absent/blank router fields: Number(null) and Number('') are 0,
+            // which previously produced false Quality Scores (often 100/100) for missing metrics.
+            const scores=[];
+            const add=(raw,min,max)=>{
+                if(raw===null||raw===undefined||String(raw).trim()==='')return;
+                const value=Number(raw);
+                if(!Number.isFinite(value))return;
+                const normalized=Math.max(0,Math.min(1,(value-min)/(max-min)));
+                scores.push(Math.round(normalized*100));
+            };
+            add(data?.signalbar,0,5);
+            add(data?.nr5g_rsrp,-120,-80);
+            add(data?.nr5g_rsrq,-20,-8);
+            add(data?.nr5g_snr,0,30);
+            const q=scores.length?Math.max(0,Math.min(100,Math.round(scores.reduce((a,b)=>a+b,0)/scores.length))):null;
             const category=q===null?'Belum tersedia':q>=80?'Sangat Baik':q>=65?'Baik':q>=45?'Cukup':'Buruk';
             if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
             if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi';
