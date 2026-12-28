@@ -1295,6 +1295,9 @@ Channel: — · Max. Association: —</div></div>
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
         let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,reason,...item})=>({score:item.score,timestamp:item.timestamp}));
+        // Quality history follows the same load-before-write lifecycle as Data Usage History,
+        // but its durable source remains history.json (quality_score_history).
+        let pendingQualityScoreHistory=[],qualityHistoryLoadedFromFile=false;
         let qualityScoreHistoryChart=null;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
@@ -1358,16 +1361,45 @@ Channel: — · Max. Association: —</div></div>
                 }
             }
         }
+        function appendQualityScoreHistory(sample){
+            const timestamp=Number(sample?.timestamp),score=Number(sample?.score);
+            if(!Number.isFinite(timestamp)||timestamp<=0||!Number.isFinite(score))return false;
+            const normalized={timestamp:Math.round(timestamp),score:Math.max(0,Math.min(100,Math.round(score)))};
+            const existing=persistedQualityScoreHistory.findIndex(item=>Number(item.timestamp)===normalized.timestamp);
+            if(existing>=0)persistedQualityScoreHistory[existing]=normalized;
+            else persistedQualityScoreHistory.push(normalized);
+            persistedQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);
+            if(persistedQualityScoreHistory.length>QUALITY_SCORE_HISTORY_LIMIT)
+                persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+            return true;
+        }
+        function saveQualityScoreHistory(){
+            // history.json is the durable source; localStorage is retained only as a
+            // compatibility/recovery cache for installations with older app versions.
+            try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}
+            catch(error){console.warn('Quality score compatibility cache:',error);}
+            persistHistoryFile();
+        }
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
-            if(score===null||!Number.isFinite(score)){if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';else renderNetworkQualityHistory();return;}
+            if(score===null||!Number.isFinite(score)){
+                if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';
+                else renderNetworkQualityHistory();
+                return;
+            }
             const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
             if(snapshotDue){
-                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now});
-                persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
-                try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality score cache:',error);}
-                persistHistoryFile();
+                const sample={score:Math.max(0,Math.min(100,Math.round(score))),timestamp:now};
+                // Do not write before history.json has finished loading; queue the sample
+                // so a late startup read can never overwrite a new observation.
+                if(!historyFileLoaded){
+                    pendingQualityScoreHistory.push(sample);
+                    if(pendingQualityScoreHistory.length>QUALITY_SCORE_HISTORY_LIMIT)
+                        pendingQualityScoreHistory=pendingQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+                }else if(appendQualityScoreHistory(sample)){
+                    saveQualityScoreHistory();
+                }
             }
             renderNetworkQualityHistory();
         }
@@ -3056,7 +3088,10 @@ if((Array.isArray(qualityFileRecords)&&qualityFileRecords.length)&&!persistedQua
     persistedQualityScoreHistory=recovered.slice(-QUALITY_SCORE_HISTORY_LIMIT);
 }
 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(_){}
-historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+qualityHistoryLoadedFromFile=true;
+historyFileLoaded=true;
+if(pendingQualityScoreHistory.length){pendingQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);pendingQualityScoreHistory.forEach(appendQualityScoreHistory);pendingQualityScoreHistory=[];}
+loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
