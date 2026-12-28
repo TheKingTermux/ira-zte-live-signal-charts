@@ -679,10 +679,10 @@ Channel: — · Max. Association: —</div></div>
                     <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
                     
                 </div>
-                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Titik oranye menandai perubahan skor mendadak ≥10 poin.</p></div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Semua sampel skor ditampilkan; data dari history.json digabung dengan live.</p></div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
-                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
                     <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas></div></div>
@@ -1294,7 +1294,7 @@ Channel: — · Max. Association: —</div></div>
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
-        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,...item})=>({...item,reason:item.reason||'legacy'}));
+        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,reason,...item})=>({score:item.score,timestamp:item.timestamp}));
         let qualityScoreHistoryChart=null;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
@@ -1306,7 +1306,7 @@ Channel: — · Max. Association: —</div></div>
                     qualityScoreHistoryChart.options.scales.y.max=100;
                     qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>{
                         const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
-                        return 'Quality Score: '+context.parsed.y+'/100'+(sample?.reason==='sudden'?' · Perubahan mendadak':'');
+                        return 'Quality Score: '+context.parsed.y+'/100';
                     };
                     qualityScoreHistoryChart.options.plugins.tooltip.callbacks.title=context=>{
                         const sample=qualityScoreHistoryChart.$qualityVisible?.[context[0]?.dataIndex];
@@ -1323,7 +1323,7 @@ Channel: — · Max. Association: —</div></div>
                 const score=Number(item?.score);
                 if(ts>0&&ts<1e12)ts*=1000;
                 if(!Number.isFinite(ts)||ts<=0||!Number.isFinite(score))return null;
-                return {score:Math.max(0,Math.min(100,Math.round(score))),timestamp:ts,reason:String(item.reason||'snapshot')};
+                return {score:Math.max(0,Math.min(100,Math.round(score))),timestamp:ts};
             }).filter(Boolean).sort((a,b)=>a.timestamp-b.timestamp);
             // Deduplicate by timestamp (prefer later definition already sorted).
             const dedup=new Map();
@@ -1343,9 +1343,9 @@ Channel: — · Max. Association: —</div></div>
             });
             const dataset=qualityScoreHistoryChart.data.datasets[0];
             dataset.data=visible.map(item=>Number(item.score));
-            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:3);
+            dataset.pointRadius=3;
             dataset.pointHoverRadius=5;
-            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
+            dataset.pointBackgroundColor='#34d399';
             qualityScoreHistoryChart.update(visible.length>80?'none':undefined);
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const status=document.getElementById('quality-score-history-status');
@@ -1361,12 +1361,10 @@ Channel: — · Max. Association: —</div></div>
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
             if(score===null||!Number.isFinite(score)){if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';else renderNetworkQualityHistory();return;}
-            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1],lastInterval=[...persistedQualityScoreHistory].reverse().find(item=>item.reason==='interval'||item.reason==='sudden');
-            const sudden=!!lastSnapshot&&Math.abs(Number(lastSnapshot.score)-score)>=QUALITY_SCORE_SUDDEN_DELTA;
+            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
-            const displayDue=!lastInterval||now-Number(lastInterval.timestamp||0)>=QUALITY_SCORE_DISPLAY_INTERVAL;
-            if(snapshotDue||sudden){
-                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now,reason:sudden?'sudden':(displayDue?'interval':'snapshot')});
+            if(snapshotDue){
+                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now});
                 persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
                 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality score cache:',error);}
                 persistHistoryFile();
@@ -3007,7 +3005,7 @@ Channel: — · Max. Association: —</div></div>
     if(!Number.isFinite(key)||key<=0)return;
     map.set(key,{...v,timestamp:key});
 });
-return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
 const qualityCache=readLocalHistory('ira_network_quality_history_v1');
 // Prefer file as source of truth for long-lived history; cache only fills gaps.
 persistedQualityScoreHistory=merge(qualityFileRecords,qualityCache,QUALITY_SCORE_HISTORY_LIMIT,item=>{
@@ -3016,7 +3014,7 @@ persistedQualityScoreHistory=merge(qualityFileRecords,qualityCache,QUALITY_SCORE
     if(timestamp>0&&timestamp<1e12)timestamp*=1000;
     timestamp=Math.round(timestamp);
     return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)
-        ?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||item.cause||'snapshot').slice(0,20)}
+        ?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp}
         :null;
 });
 // If file had records but merge somehow emptied them, fall back to file-only normalized list.
@@ -3026,7 +3024,7 @@ if((Array.isArray(qualityFileRecords)&&qualityFileRecords.length)&&!persistedQua
         let timestamp=Number(item?.timestamp);const score=Number(item?.score??item?.quality_score??item?.value);
         if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);
         if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
-            recovered.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot').slice(0,20)});
+            recovered.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp});
     });
     recovered.sort((a,b)=>a.timestamp-b.timestamp);
     persistedQualityScoreHistory=recovered.slice(-QUALITY_SCORE_HISTORY_LIMIT);
@@ -5763,18 +5761,33 @@ class Api:
                     except (TypeError, ValueError):
                         stamp, score = 0, -1
                     if stamp > 0 and 0 <= score <= 100:
-                        clean_quality_history.append({"timestamp": stamp, "score": int(round(score)),
-                            "reason": str(item.get("reason") or "snapshot")[:20]})
+                        clean_quality_history.append({"timestamp": int(stamp) if stamp == int(stamp) else stamp,
+                            "score": int(round(score))})
             clean_settings = {"enabled": bool(settings.get("enabled", True)),
                 "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
                 "rsrq": max(-40, min(0, float(settings.get("rsrq", -18)))),
                 "snr": max(-20, min(50, float(settings.get("snr", 3))))}
-            clean = {"version": 1, "signal_history": clean_samples,
-                "quality_score_history": clean_quality_history,
-                "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
-            encoded = json.dumps(clean, ensure_ascii=False, indent=2)
-            if len(encoded) > 8 * 1024 * 1024:
-                raise ValueError("Ukuran history.json melebihi batas 8 MB.")
+            # Cap history.json at 5 MB by dropping oldest signal/quality samples first.
+            HISTORY_MAX_BYTES = 5 * 1024 * 1024
+            def _encode(sig, qual):
+                payload = {"version": 1, "signal_history": sig,
+                    "quality_score_history": qual,
+                    "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
+                return json.dumps(payload, ensure_ascii=False, indent=2), payload
+            encoded, clean = _encode(clean_samples, clean_quality_history)
+            while len(encoded) > HISTORY_MAX_BYTES and (clean_samples or clean_quality_history):
+                # Drop ~5% oldest from the larger series first so both stay usable.
+                if len(clean_samples) >= len(clean_quality_history) and clean_samples:
+                    drop = max(1, len(clean_samples) // 20)
+                    clean_samples = clean_samples[drop:]
+                elif clean_quality_history:
+                    drop = max(1, len(clean_quality_history) // 20)
+                    clean_quality_history = clean_quality_history[drop:]
+                else:
+                    break
+                encoded, clean = _encode(clean_samples, clean_quality_history)
+            if len(encoded) > HISTORY_MAX_BYTES:
+                raise ValueError("Ukuran history.json melebihi batas 5 MB setelah pemangkasan.")
             with self._history_lock:
                 self._history_file.parent.mkdir(parents=True, exist_ok=True)
                 temp = self._history_file.with_suffix(".tmp")
