@@ -4371,36 +4371,51 @@ reconcileUsageCounters({
         let persistedDeviceHistory = {};
         let persistedLanDevices = [];
         let persistedKeylogEvents = [];
-        let monitoringFilesLoaded = false;
+        const monitoringFileWritable = { device: false, keylog: false };
         function saveMonitoringFile(kind, payload) {
-            if (!monitoringFilesLoaded) return;
+            if (!monitoringFileWritable[kind]) return;
             const json = JSON.stringify(payload);
             try {
                 if (window.pywebview?.api) {
                     const fn = kind === 'device' ? window.pywebview.api.save_device_json : window.pywebview.api.save_keylog_json;
-                    if (typeof fn === 'function') Promise.resolve(fn(json)).catch(error => console.warn('Gagal menyimpan ' + kind + '.json:', error));
+                    if (typeof fn === 'function') Promise.resolve(fn(json)).then(result => {
+                        if (!result?.success) console.warn('Penyimpanan ' + kind + '.json gagal:', result?.error || 'hasil tidak tersedia');
+                    }).catch(error => console.warn('Gagal menyimpan ' + kind + '.json:', error));
                 } else if (window.AndroidBridge) {
                     const fn = kind === 'device' ? window.AndroidBridge.saveDeviceJson : window.AndroidBridge.saveKeylogJson;
-                    if (typeof fn === 'function') fn.call(window.AndroidBridge, json);
+                    if (typeof fn === 'function' && fn.call(window.AndroidBridge, json) === false) console.warn('Gagal menyimpan ' + kind + '.json');
                 }
             } catch (error) { console.warn('Gagal menyimpan ' + kind + '.json:', error); }
         }
         async function loadMonitoringFiles() {
+            let devices = {}, keylog = {};
             try {
-                let devices = {}, keylog = {};
                 if (window.pywebview?.api) {
                     const [d, k] = await Promise.all([window.pywebview.api.get_device_json?.(), window.pywebview.api.get_keylog_json?.()]);
-                    devices = d?.success ? d.data || {} : {};
-                    keylog = k?.success ? k.data || {} : {};
+                    if (d?.success && d.data && typeof d.data === 'object') {
+                        devices = d.data;
+                        monitoringFileWritable.device = true;
+                    } else {
+                        console.warn('device.json tidak dapat dibaca; penulisan ditunda agar data lama tidak tertimpa:', d?.error || 'hasil baca tidak valid');
+                    }
+                    if (k?.success && k.data && typeof k.data === 'object') {
+                        keylog = k.data;
+                        monitoringFileWritable.keylog = true;
+                    } else {
+                        console.warn('keylog.json tidak dapat dibaca; penulisan ditunda agar data lama tidak tertimpa:', k?.error || 'hasil baca tidak valid');
+                    }
                 } else if (window.AndroidBridge) {
-                    devices = JSON.parse(window.AndroidBridge.getDeviceJson?.() || '{}');
-                    keylog = JSON.parse(window.AndroidBridge.getKeylogJson?.() || '{}');
+                    const deviceRaw = window.AndroidBridge.getDeviceJson?.();
+                    const keylogRaw = window.AndroidBridge.getKeylogJson?.();
+                    if (typeof deviceRaw === 'string') { devices = JSON.parse(deviceRaw || '{}'); monitoringFileWritable.device = true; }
+                    if (typeof keylogRaw === 'string') { keylog = JSON.parse(keylogRaw || '{}'); monitoringFileWritable.keylog = true; }
                 }
-                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' ? devices.devices : {};
+                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' && !Array.isArray(devices.devices) ? devices.devices : {};
                 persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
                 persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
-            } catch (error) { console.warn('Gagal memuat device.json/keylog.json:', error); }
-            monitoringFilesLoaded = true;
+            } catch (error) {
+                console.warn('Gagal memuat device.json/keylog.json; penulisan file yang belum tervalidasi ditunda:', error);
+            }
         }
 
         function renderRouterInsights(data){
@@ -4452,11 +4467,34 @@ reconcileUsageCounters({
             const onlineRoot=r['zwrt_router.api.router_wireless_access_list']||{};
             const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
             const lanRoot=r['zwrt_router.api.router_get_modified_lan_hostname']||{};
-            const rows=(value,keys)=>{
-                if(Array.isArray(value))return value.filter(v=>v&&typeof v==='object');
-                if(!value||typeof value!=='object')return [];
-                for(const name of keys)if(Array.isArray(value[name]))return value[name].filter(v=>v&&typeof v==='object');
-                return [];
+            const rows=(input,keys)=>{
+                const wrappers=[...keys,'data','result','response','records','items','entries','hosts','host_list','clients','list'];
+                const seen=new Set();
+                const visit=(value,depth=0)=>{
+                    if(depth>6||value===null||value===undefined)return [];
+                    if(typeof value==='string'){
+                        const raw=value.trim();
+                        if(!raw||(!raw.startsWith('{')&&!raw.startsWith('[')))return [];
+                        try{return visit(JSON.parse(raw),depth+1);}catch(_){return [];}
+                    }
+                    if(typeof value!=='object'||seen.has(value))return [];
+                    seen.add(value);
+                    if(Array.isArray(value)){
+                        const direct=value.filter(v=>v&&typeof v==='object'&&!Array.isArray(v));
+                        if(direct.length)return direct;
+                        return value.flatMap(v=>visit(v,depth+1));
+                    }
+                    const looksLikeDevice=['mac_address','mac','macaddr','mac_addr','device_mac','station_mac','ip_address','ip','ipv4','ipaddr','hostname','host_name','device_name','client_name']
+                        .some(key=>value[key]!==undefined&&value[key]!==null);
+                    if(looksLikeDevice)return [value];
+                    for(const name of wrappers){
+                        if(value[name]===undefined||value[name]===null)continue;
+                        const found=visit(value[name],depth+1);
+                        if(found.length)return found;
+                    }
+                    return [];
+                };
+                return visit(input);
             };
             const online=rows(onlineRoot.wireless_access_list_info||onlineRoot,['wireless_access_list_info','devices','list','clients']);
             const offline=rows(offlineRoot.offline_list_info||offlineRoot,['offline_list_info','devices','list','clients']);
@@ -4480,20 +4518,26 @@ reconcileUsageCounters({
             const current=new Map();
             const mergeCurrent=(v,status,source)=>{
                 let id=key(v);if(!id)return;
+                const incomingMac=macOf(v),ip=ipOf(v);
                 let previous=current.get(id),previousId=id;
-                const ip=ipOf(v);
                 if(!previous&&ip){
                     for(const [candidateId,candidate] of current){
-                        if(ipOf(candidate)===ip){previous=candidate;previousId=candidateId;break;}
+                        const candidateMac=macOf(candidate);
+                        // IP may bridge a MAC-less record to a MAC identity, but must never
+                        // collapse two different devices that happen to share/reuse an IP.
+                        const compatible=!incomingMac||!candidateMac||incomingMac===candidateMac;
+                        if(compatible&&ipOf(candidate)===ip){previous=candidate;previousId=candidateId;break;}
                     }
                 }
                 if(previous&&previousId!==id)current.delete(previousId);
-                if(previous&&!macOf(v))id=previousId;
+                if(previous&&!incomingMac)id=previousId;
+                const mergedMac=incomingMac||macOf(previous||{})||'';
+                if(mergedMac)id='mac:'+mergedMac;
                 current.set(id,{...previous,...v,
-                    mac_address:macOf(v)||previous?.mac_address||'',
+                    mac_address:mergedMac,
                     ip_address:ip||previous?.ip_address||'',
                     hostname:nameOf(v)||previous?.hostname||'',
-                    _status:status==='online'||previous?._status!=='online'?status:previous._status,
+                    _status:previous?._status==='online'||status==='online'?'online':status,
                     _source:source});
             };
             offline.forEach(v=>mergeCurrent(v,'offline','ZTE Wi-Fi offline list'));
@@ -4513,7 +4557,17 @@ reconcileUsageCounters({
             }
             const nowMs=Date.now(),now=new Date(nowMs).toISOString();
             for(const [id,v] of current){
-                const old=history[id]||{},access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
+                let oldId=id,old=history[id];
+                if(!old){
+                    for(const [candidateId,candidate] of Object.entries(history)){
+                        const candidateMac=macOf(candidate);
+                        const compatible=v.mac_address?(!candidateMac||candidateMac===v.mac_address):!candidateMac;
+                        if(compatible&&v.ip_address&&ipOf(candidate)===v.ip_address){oldId=candidateId;old=candidate;break;}
+                    }
+                    if(old){history[id]=old;if(oldId!==id)delete history[oldId];}
+                }
+                old=old||{};
+                const access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
                 const validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
                 const hostname=(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device';
                 const names=Array.isArray(old.name_history)?old.name_history.slice(-19):[];
@@ -6374,22 +6428,26 @@ class Api:
                 except OSError:
                     pass
 
-    def _read_aux_json(self, path):
+    def _read_aux_json_result(self, path):
         with self._aux_json_lock:
             try:
                 if not path.is_file():
                     data = {}
                     self._record_json_io(path, "read", "missing", data=data, default_initialized=True)
-                    return data
+                    return {"success": True, "data": data, "missing": True}
                 raw_text = path.read_text(encoding="utf-8")
                 data = json.loads(raw_text)
                 if not isinstance(data, (dict, list)):
                     raise ValueError("Root JSON harus berupa objek atau array.")
                 self._record_json_io(path, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
-                return data
+                return {"success": True, "data": data}
             except (OSError, ValueError) as e:
                 self._record_json_io(path, "read", "error", error=e)
-                return {}
+                return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def _read_aux_json(self, path):
+        result = self._read_aux_json_result(path)
+        return result.get("data", {}) if result.get("success") else {}
 
     def _save_aux_json(self, path, payload):
         try:
@@ -6411,13 +6469,13 @@ class Api:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def get_device_json(self):
-        return {"success": True, "data": self._read_aux_json(self._device_file)}
+        return self._read_aux_json_result(self._device_file)
 
     def save_device_json(self, payload):
         return self._save_aux_json(self._device_file, payload)
 
     def get_keylog_json(self):
-        return {"success": True, "data": self._read_aux_json(self._keylog_file)}
+        return self._read_aux_json_result(self._keylog_file)
 
     def save_keylog_json(self, payload):
         return self._save_aux_json(self._keylog_file, payload)
