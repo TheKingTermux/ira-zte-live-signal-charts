@@ -4628,7 +4628,7 @@ reconcileUsageCounters({
                     if(!wasWanConnected&&wanSuccessCount>=3){
                         wasWanConnected=true;
                         addHistoryLog('WAN Kembali Normal',nowTime);
-                        if(rawInternetOk&&wanOutageStartedAt)recordWanReconnect();
+                        if(rawInternetOk&&wasInternetOk===true&&wanOutageStartedAt)recordWanReconnect();
                     }
                 }else{
                     wanFailCount++;wanSuccessCount=0;
@@ -4664,7 +4664,7 @@ reconcileUsageCounters({
                 if (!wasConnected) {
                     towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
                     notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
-                } else if (!wasInternetOk) {
+                } else if (!wasInternetOk && rawWanConnected !== false) {
                     internetIssueNotified = true; recordWanOutageStart('Tower tersambung, internet gagal');
                     notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower tersambung, akses internet gagal.');
                 }
