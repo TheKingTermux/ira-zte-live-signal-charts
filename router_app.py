@@ -7184,7 +7184,7 @@ class Api:
                 elif "error" in item:
                     error = item.get("error")
                     self._record_api_monitor(label, False, latency_ms, http_status=http_status, ubus_error=error)
-                    responses[label] = {"_error": {"code": error.get("code")} if isinstance(error, dict) else None}
+                    responses[label] = {"_error": error}
                     if isinstance(error, dict):
                         error_message = str(error.get("message", "")).lower()
                         if error.get("code") == -32000 and "object not found" in error_message:
