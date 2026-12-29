@@ -4584,7 +4584,7 @@ reconcileUsageCounters({
                 const mac=macOf(v),ip=ipOf(v);
                 let oldEntry=history[id]? [id,history[id]] : null;
                 if(!oldEntry&&mac)oldEntry=Object.entries(history).find(([,item])=>macOf(item)===mac)||null;
-                if(!oldEntry&&ip)oldEntry=Object.entries(history).find(([,item])=>ipOf(item)===ip)||null;
+                if(!oldEntry&&ip)oldEntry=Object.entries(history).find(([,item])=>ipOf(item)===ip&&(!mac||!macOf(item)))||null;
                 const old=oldEntry?.[1]||{};
                 const canonicalId=mac?'mac:'+mac:(macOf(old)?'mac:'+macOf(old):id);
                 if(oldEntry&&oldEntry[0]!==canonicalId)delete history[oldEntry[0]];
