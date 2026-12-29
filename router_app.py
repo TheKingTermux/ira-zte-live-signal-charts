@@ -4798,7 +4798,7 @@ def _embed_frontend_runtime(html, marker, filename):
             "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
             "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';"
             "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
-            "<\\\\/script>');"
+            "<\\/script>');"
             "window.__iraFrontendRuntimeStatus.chartFallbackReason='Aset lokal gagal dibaca: " + detail + "';"
             "</script>"
         )
@@ -4815,7 +4815,7 @@ def _embed_frontend_runtime(html, marker, filename):
             "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
             "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';"
             "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
-            "<\\\\/script>');};</script>"
+            "<\\/script>');};</script>"
         )
         # Keep real newline characters here. Literal backslash-n makes the entire UMD bundle invalid JavaScript.
         bundle_script = (
