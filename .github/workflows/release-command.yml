@@ -41,25 +41,6 @@ jobs:
             const mode = command === '/build stable' ? 'rilis stabil' : 'rilis beta';
             const isPrBuild = command !== '/build stable' && !!(context.payload.issue && context.payload.issue.pull_request);
             const buildVersion = process.env.BUILD_VERSION || '';
-            const summaryBlock = (status) => {
-              const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
-              const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
-              const lead = status === 'success'
-                ? '✅ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') selesai (tidak dirilis).**'
-                : status === 'failure'
-                  ? '❌ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') gagal (tidak dirilis).**'
-                  : '⏳ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') sedang berjalan (tidak dirilis).**';
-              return '<!-- ira-zte-pr-build-summary -->\n' + lead + ' Versi build: \`' + buildVersion + '\`.'
-                + '\n\nPR digabung dengan \`dev\` hanya di branch sementara; **PR dan \`dev\` tidak diubah** dan tidak ada rilis yang dibuat.'
-                + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
-            };
-            const updateSummary = (body, status) => {
-              const block = summaryBlock(status);
-              const pattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
-              if (pattern.test(body)) return body.replace(pattern, block);
-              const heading = '## Riwayat Build PR #' + context.issue.number;
-              return body.includes(heading) ? body.replace(heading, block + '\n\n---\n\n' + heading) : block + '\n\n---\n\n' + body;
-            };
             if (isPrBuild) {
               const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
               const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
@@ -746,7 +727,7 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
       (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure')
-    needs: [prepare, build-exe, build-apk, publish]
+    needs: [prepare, announce, build-exe, build-apk, publish]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -906,7 +887,7 @@ jobs:
 
   report-pr-build:
     name: Report PR build
-    needs: [prepare, build-exe, build-apk]
+    needs: [prepare, announce, build-exe, build-apk]
     # Build uji PR: hasilnya hanya berupa artifact pada run ini (tidak ada tag/rilis); pemilik diberi tahu lewat komentar.
     if: >-
       needs.prepare.outputs.is_pr_build == 'true' &&
