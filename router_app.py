@@ -4242,12 +4242,15 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             const sameDay=!!prev&&prev.dayKey===date,sameMonth=!!prev&&prev.monthKey===month;
             const raw={day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}};
             const effective={day:{},month:{},total:{}},resetReasons=[];
-            const prevEffective=(group,direction)=>{
-                const saved=Number(prev?.effective?.[group]?.[direction]);
-                if(Number.isFinite(saved))return saved;
-                const oldRaw=Number(prev?.[group]?.[direction]);
-                return Number.isFinite(oldRaw)?oldRaw+Number(offsets[group][direction]||0):0;
-            };
+            const previousEffective={day:{},month:{},total:{}};
+            for(const group of ['day','month','total']){
+                for(const direction of ['rx','tx']){
+                    const saved=Number(prev?.effective?.[group]?.[direction]),oldRaw=Number(prev?.[group]?.[direction]);
+                    previousEffective[group][direction]=Number.isFinite(saved)?saved:
+                        Number.isFinite(oldRaw)?oldRaw+Number(offsets[group][direction]||0):0;
+                }
+            }
+            const prevEffective=(group,direction)=>previousEffective[group][direction];
             for(const group of ['day','month','total']){
                 const samePeriod=group==='day'?sameDay:group==='month'?sameMonth:!!prev;
                 for(const direction of ['rx','tx']){
