@@ -4779,7 +4779,7 @@ def _embed_frontend_css(html, marker, filename):
 
 
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed local Chart.js first; use a parser-blocking CDN fallback before app code executes."""
+    """Embed local Chart.js first; block parsing for CDN fallback before app code executes."""
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
@@ -4787,19 +4787,16 @@ def _embed_frontend_runtime(html, marker, filename):
         source = _load_frontend_runtime_asset(filename)
         if not source.strip():
             raise RuntimeError(f"Aset {runtime_name} lokal kosong.")
-    except Exception as error:
+    except Exception:
         if runtime_name != "chart":
             raise
-        detail = str(error).replace("\\", "\\\\").replace("'", "\\'")
         replacement = (
             "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
             "window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
             "window.__iraFrontendRuntimeStatus.chartSource='CDN';"
-            "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
-            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
-            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
-            "<\\/script>');"
-            "window.__iraFrontendRuntimeStatus.chartFallbackReason='Aset lokal gagal dibaca: " + detail + "';"
+            "document.write(\\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
+            "onload='window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\\\/script>\\");"
             "</script>"
         )
         return html.replace(marker, replacement, 1)
@@ -4812,12 +4809,10 @@ def _embed_frontend_runtime(html, marker, filename):
             "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
             "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;st.chartFallbackReason=String(reason||'');"
             "st.chartSource='CDN';"
-            "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
-            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
-            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
-            "<\\/script>');};</script>"
+            "document.write(\\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
+            "onload='window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\\\/script>\\");};</script>"
         )
-        # Keep real newline characters here. Literal backslash-n makes the entire UMD bundle invalid JavaScript.
         bundle_script = (
             "<script>(function(exports, module, define){\n" + source +
             "\n}).call(window, undefined, undefined, undefined);"
