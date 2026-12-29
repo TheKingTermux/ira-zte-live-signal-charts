@@ -81,6 +81,20 @@ Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data ta
 - Banner status, suara peringatan, dan riwayat kejadian tetap dapat digunakan secara terpisah dari preferensi pop-up.
 - Pemeriksaan ulang koneksi internet dapat dilakukan dari pop-up gangguan.
 
+#### Batasan telemetry ketika aplikasi tidak berjalan
+
+Aplikasi mengambil telemetry router secara berkala hanya selama proses aplikasi aktif. Aplikasi desktop tidak menjalankan service/daemon pemantauan jaringan di latar belakang setelah jendela aplikasi ditutup atau prosesnya dihentikan. Karena itu, **tidak ada pengambilan sampel kontinu ketika aplikasi tidak berjalan**.
+
+Dampaknya terhadap histori dan diagnostik:
+
+- **Signal History dan Network Quality Score History:** tidak memiliki sampel baru selama aplikasi ditutup. Grafik akan menampilkan jeda waktu; aplikasi tidak mengisi atau menginterpolasi data yang tidak pernah diterima.
+- **WAN outage / Auto Reconnect Detection:** deteksi bergantung pada polling telemetry saat aplikasi aktif. Gangguan yang mulai dan pulih sepenuhnya ketika aplikasi tertutup tidak dapat dideteksi atau direkonstruksi secara akurat. Jika aplikasi ditutup ketika outage yang sudah terdeteksi masih berlangsung, penanda outage yang tersimpan dapat dilanjutkan ketika aplikasi dibuka kembali, tetapi waktu mulai/pulih dan durasinya tetap merupakan perkiraan berdasarkan observasi terakhir dan observasi berikutnya—bukan catatan kejadian kontinu dari router.
+- **Network Uptime:** waktu ketika aplikasi tidak berjalan tidak dihitung sebagai uptime yang diamati aplikasi. Nilai uptime WAN yang dilaporkan router tetap mengikuti counter/telemetry router, sehingga dapat berbeda dari durasi pemantauan aplikasi.
+- **Connected Device History, Data Usage, dan API Monitor:** perubahan perangkat, counter pemakaian, serta kegagalan endpoint yang terjadi selama aplikasi tertutup tidak direkam sebagai rangkaian event oleh aplikasi. Data kumulatif yang masih disediakan router dapat dibaca kembali saat aplikasi berjalan, tetapi detail perubahan di antara dua sesi polling tidak selalu dapat dipulihkan.
+- **Timestamp dan durasi event:** menunjukkan waktu observasi aplikasi atau nilai yang dilaporkan router. Keduanya tidak boleh dianggap sebagai audit log real-time yang lengkap ketika terdapat jeda pemantauan.
+
+Untuk pemantauan tanpa jeda, aplikasi harus tetap berjalan dan terhubung ke router. Histori yang tersimpan bersifat **best-effort berdasarkan telemetry yang berhasil diterima**, bukan pengganti logging atau monitoring yang berjalan langsung di router.
+
 ### 3. Ping Tools
 
 - Ping manual ke hostname atau alamat IP yang dimasukkan pengguna.
