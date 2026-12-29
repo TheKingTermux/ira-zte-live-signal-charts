@@ -35,7 +35,7 @@
             status.chartSource = 'CDN';
             // document.write inserts a parser-blocking script here, before the main app script
             // can execute any "new Chart(...)" statements.
-            document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" onload="window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;"><\\/script>');
+            document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" onload="window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;"><\/script>');
         };
         window.addEventListener('load', function() {
             setTimeout(function() {
