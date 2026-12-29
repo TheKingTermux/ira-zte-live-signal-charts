@@ -4386,6 +4386,7 @@ reconcileUsageCounters({
             } catch (error) { console.warn('Gagal menyimpan ' + kind + '.json:', error); }
         }
         async function loadMonitoringFiles() {
+            let deviceReadOk = false, keylogReadOk = false;
             try {
                 let devices = {}, keylog = {};
                 if (window.pywebview?.api) {
@@ -4393,34 +4394,40 @@ reconcileUsageCounters({
                         window.pywebview.api.get_device_json?.(),
                         window.pywebview.api.get_keylog_json?.()
                     ]);
-                    // Missing files are valid empty archives; unreadable/corrupt files are not.
-                    // Keep writes disabled until both existing archives have been read safely.
-                    if (d?.success !== true || k?.success !== true) {
-                        monitoringFilesLoaded = false;
-                        console.warn('device.json/keylog.json gagal dibaca; histori dipertahankan dan penulisan ditunda.',
-                            {deviceError: d?.error, keylogError: k?.error});
-                        const status = document.getElementById('insight-device-count');
-                        if (status) status.textContent = 'Histori perangkat dipertahankan; pembacaan file perlu diperiksa.';
-                        return false;
-                    }
-                    devices = d.data || {};
-                    keylog = k.data || {};
+                    // A missing file is a valid empty archive; an unreadable file is not.
+                    deviceReadOk = d?.success === true;
+                    keylogReadOk = k?.success === true;
+                    if (deviceReadOk) devices = d.data || {};
+                    if (keylogReadOk) keylog = k.data || {};
                 } else if (window.AndroidBridge) {
                     devices = JSON.parse(window.AndroidBridge.getDeviceJson?.() || '{}');
                     keylog = JSON.parse(window.AndroidBridge.getKeylogJson?.() || '{}');
+                    deviceReadOk = keylogReadOk = true;
                 } else {
                     monitoringFilesLoaded = false;
                     return false;
                 }
-                if (!devices || typeof devices !== 'object' || Array.isArray(devices) ||
-                    !keylog || typeof keylog !== 'object' || Array.isArray(keylog)) {
-                    throw new Error('Root device.json/keylog.json bukan objek.');
+                if (deviceReadOk && (!devices || typeof devices !== 'object' || Array.isArray(devices)))
+                    throw new Error('Root device.json bukan objek.');
+                if (keylogReadOk && (!keylog || typeof keylog !== 'object' || Array.isArray(keylog)))
+                    throw new Error('Root keylog.json bukan objek.');
+                // Keep whichever archive was read successfully available for display.
+                // Writes remain disabled until both archives have been read safely.
+                if (deviceReadOk) {
+                    persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' && !Array.isArray(devices.devices)
+                        ? devices.devices : {};
+                    persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
                 }
-                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' && !Array.isArray(devices.devices)
-                    ? devices.devices : {};
-                persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
-                persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
-                monitoringFilesLoaded = true;
+                if (keylogReadOk)
+                    persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
+                monitoringFilesLoaded = deviceReadOk && keylogReadOk;
+                if (!monitoringFilesLoaded) {
+                    console.warn('device.json/keylog.json gagal dibaca; histori yang terbaca dipertahankan dan penulisan ditunda.',
+                        {deviceReadOk, keylogReadOk});
+                    const status = document.getElementById('insight-device-count');
+                    if (status) status.textContent = 'Histori monitoring dipertahankan; pembacaan file perlu diperiksa.';
+                    return false;
+                }
                 return true;
             } catch (error) {
                 monitoringFilesLoaded = false;
@@ -4484,6 +4491,13 @@ reconcileUsageCounters({
                     if(node===null||node===undefined||depth>7)return [];
                     if(Array.isArray(node)){
                         const objects=node.filter(v=>v&&typeof v==='object'&&!Array.isArray(v));
+                        // Some firmware wraps the client array in a one-item response array.
+                        for(const child of objects){
+                            if(keys.some(name=>Object.prototype.hasOwnProperty.call(child,name))){
+                                const found=walk(child,depth+1);
+                                if(found.length)return found;
+                            }
+                        }
                         if(objects.length)return objects;
                         for(const child of node){const found=walk(child,depth+1);if(found.length)return found;}
                         return [];
@@ -4510,11 +4524,11 @@ reconcileUsageCounters({
             const online=rows(onlineRoot.wireless_access_list_info||onlineRoot,['wireless_access_list_info','devices','list','clients']);
             const offline=rows(offlineRoot.offline_list_info||offlineRoot,['offline_list_info','devices','list','clients']);
             const lan=rows(lanRoot.devices||lanRoot,['devices','list','clients']);
-            const pick=(v,names)=>{for(const name of names){const value=v?.[name];if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';};
+            const pick=(v,names)=>{for(const name of names){let value=v?.[name];if(value!==undefined&&value!==null&&typeof value==='object'&&!Array.isArray(value))value=value.value??value.address??value.name??value.mac??value.ip??'';if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';};
             const macOf=v=>{
                 const raw=String(pick(v,['mac_address','mac','macaddr','mac_addr','device_mac','station_mac'])||'').trim().toUpperCase();
-                if(!/^[0-9A-F]{2}([:-]?[0-9A-F]{2}){5}$/.test(raw))return '';
-                const compact=raw.replace(/[:-]/g,'');
+                const compact=raw.replace(/[.:-]/g,'');
+                if(!/^[0-9A-F]{12}$/.test(compact))return '';
                 if(compact==='000000000000'||compact==='FFFFFFFFFFFF')return '';
                 return compact.match(/.{2}/g).join(':');
             };
