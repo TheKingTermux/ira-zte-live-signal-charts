@@ -4590,7 +4590,7 @@ reconcileUsageCounters({
 
         function normalizeWanConnectivity(value) {
             const raw=value&&typeof value==='object'?(value.value??value.address??value.status??value.state??''):value;
-            const text=String(raw??'').trim().toLowerCase().replace(/[\\s-]+/g,'_');
+            const text=String(raw??'').trim().toLowerCase().replace(/[\s-]+/g,'_');
             if(!text)return null;
             if(/^(0|false|down|offline|disconnected|not_connected)$/.test(text)||
                 /disconnect|offline|no_connection|not_connected|wan_down|link_down/.test(text))return false;
