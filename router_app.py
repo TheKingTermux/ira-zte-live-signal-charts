@@ -1304,7 +1304,8 @@ Channel: — · Max. Association: —</div></div>
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
-        let persistedQualityScoreHistory=[];
+        // Keep the previous local cache available while history.json is being read or recovered.
+        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,...item})=>({...item,reason:item.reason||'legacy'}));
         // Quality history follows the same load-before-write lifecycle as Data Usage History,
         // but its durable source remains history.json (quality_score_history).
         let pendingQualityScoreHistory=[];
@@ -1418,9 +1419,9 @@ Channel: — · Max. Association: —</div></div>
             persistHistoryFile();
         }
         function recordNetworkQualityHistory(score){
-            const target=document.getElementById('insight-quality-history');
+            const target=document.getElementById('quality-score-history-status');
             if(score===null||!Number.isFinite(score)){
-                if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';
+                if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup untuk membuat sampel.';
                 else renderNetworkQualityHistory();
                 return;
             }
@@ -1428,14 +1429,20 @@ Channel: — · Max. Association: —</div></div>
             const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
             if(snapshotDue){
                 const sample={score:Math.max(0,Math.min(100,Math.round(score))),timestamp:now};
-                // Do not write before history.json has finished loading; queue the sample
-                // so a late startup read can never overwrite a new observation.
-                if(!historyFileLoaded){
-                    pendingQualityScoreHistory.push(sample);
-                    if(pendingQualityScoreHistory.length>QUALITY_SCORE_HISTORY_LIMIT)
-                        pendingQualityScoreHistory=pendingQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
-                }else if(appendQualityScoreHistory(sample)){
+                // Update memory + compatibility cache immediately, even if history.json
+                // cannot be read yet. This keeps the 1-minute sampler and chart alive.
+                // The queued copy is merged into history.json after a successful read.
+                if(appendQualityScoreHistory(sample)){
+                    if(!historyFileLoaded){
+                        pendingQualityScoreHistory.push(sample);
+                        if(pendingQualityScoreHistory.length>QUALITY_SCORE_HISTORY_LIMIT)
+                            pendingQualityScoreHistory=pendingQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+                    }
                     saveQualityScoreHistory();
+                    if(window.__iraReportStartup)window.__iraReportStartup('quality_history_sampled',
+                        'score='+sample.score+'; timestamp='+sample.timestamp+
+                        '; history_file_loaded='+historyFileLoaded+
+                        '; records='+persistedQualityScoreHistory.length);
                 }
             }
             renderNetworkQualityHistory();
@@ -3058,7 +3065,7 @@ Channel: — · Max. Association: —</div></div>
 
         // PR A monitoring: persistent signal samples, configurable alerts and daily uptime accounting.
         const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=15000;
-        let historyFileLoaded=false,historyFileSaveTimer=null,historyFileSaveQueue=Promise.resolve();
+        let historyFileLoaded=false,historyFileSaveTimer=null,historyFileSaveQueue=Promise.resolve(),historyFileLoadRetryTimer=null;
         let historyFileSavePending=false;
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
@@ -3102,31 +3109,34 @@ Channel: — · Max. Association: —</div></div>
     if(!Number.isFinite(key)||key<=0)return;
     map.set(key,{...v,timestamp:key});
 });
-return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));// Quality Score History is read exclusively from history.json.
-// Each persisted record has exactly two fields: timestamp and score.
-const qualityFileRecords=Array.isArray(stored.quality_score_history)?stored.quality_score_history:[];
-const qualityByTimestamp=new Map();
-qualityFileRecords.forEach(item=>{
-    if(!item||typeof item!=='object'||Array.isArray(item))return;
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));// Merge the durable file, the legacy cache, and observations made while the file was loading.
+// history.json wins on duplicate timestamps; queued live samples are retained if file loading was delayed.
+const qualityFileRecords=Array.isArray(stored.quality_score_history)?stored.quality_score_history:
+    Array.isArray(stored.network_quality_history)?stored.network_quality_history:
+    Array.isArray(stored.quality_history)?stored.quality_history:[];
+const qualityCacheRecords=readLocalHistory('ira_network_quality_history_v1');
+persistedQualityScoreHistory=merge(qualityFileRecords,[...qualityCacheRecords,...pendingQualityScoreHistory],QUALITY_SCORE_HISTORY_LIMIT,item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))return null;
     let timestamp=Number(item.timestamp);
     const score=Number(item.score);
     if(timestamp>0&&timestamp<1e12)timestamp*=1000;
     timestamp=Math.round(timestamp);
-    if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
-        qualityByTimestamp.set(timestamp,{timestamp,score:Math.max(0,Math.min(100,Math.round(score)))});
+    if(!Number.isFinite(timestamp)||timestamp<=0||!Number.isFinite(score))return null;
+    return {timestamp,score:Math.max(0,Math.min(100,Math.round(score))),reason:String(item.reason||'legacy')};
 });
-persistedQualityScoreHistory=[...qualityByTimestamp.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-QUALITY_SCORE_HISTORY_LIMIT);
 if(window.__iraReportStartup)window.__iraReportStartup('quality_history_loaded',
-    'source=history.json; raw_records='+qualityFileRecords.length+
+    'source=history.json+cache; file_records='+qualityFileRecords.length+
+    '; cache_records='+qualityCacheRecords.length+
     '; normalized_records='+persistedQualityScoreHistory.length+
+    '; pending_live='+pendingQualityScoreHistory.length+
     '; first_timestamp='+(persistedQualityScoreHistory[0]?.timestamp||'none')+
     '; last_timestamp='+(persistedQualityScoreHistory[persistedQualityScoreHistory.length-1]?.timestamp||'none')
 );
-// Keep a compatibility mirror for older app versions; never use it as the source on startup.
 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
 historyFileLoaded=true;
+if(historyFileLoadRetryTimer){clearTimeout(historyFileLoadRetryTimer);historyFileLoadRetryTimer=null;}
 if(pendingQualityScoreHistory.length){pendingQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);pendingQualityScoreHistory.forEach(appendQualityScoreHistory);pendingQualityScoreHistory=[];}
-loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; histori lama tidak akan ditimpa:',error);if(!historyFileLoadRetryTimer){historyFileLoadRetryTimer=setTimeout(()=>{historyFileLoadRetryTimer=null;loadPersistentHistoryFile();},30000);}}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
