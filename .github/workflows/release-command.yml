@@ -205,7 +205,7 @@ jobs:
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number: prNumber, per_page: 100
               });
-              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\\\.build-(\\\\d+)\\\\s*-->');
+              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\.build-(\\d+)\\s*-->');
               const previousNumbers = comments
                 .map(comment => String(comment.body || '').match(markerPattern))
                 .filter(Boolean)
