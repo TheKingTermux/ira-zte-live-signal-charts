@@ -5883,6 +5883,8 @@ class Api:
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
+        # Catat lokasi absolut file persisten sejak startup agar folder aktif EXE jelas.
+        self._log_storage_file_locations()
         # Router login state is memory-only: never persisted to config or diagnostic files.
         self._router_session_token = None
         self._router_session_expiry = 0.0
@@ -5896,6 +5898,34 @@ class Api:
         self._router_webtoken_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
+
+    def _storage_file_paths(self):
+        return {
+            "config.json": str(self._config_file.resolve()),
+            "history.json": str(self._history_file.resolve()),
+            "device.json": str(self._device_file.resolve()),
+            "keylog.json": str(self._keylog_file.resolve()),
+            "data_usage.json": str(self._data_usage_file.resolve()),
+            "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
+        }
+
+    def _log_storage_file_locations(self):
+        paths = self._storage_file_paths()
+        for name, file_path in paths.items():
+            path = Path(file_path)
+            try:
+                exists = path.is_file()
+                stat = path.stat() if exists else None
+                size = stat.st_size if stat else None
+                modified = datetime.fromtimestamp(stat.st_mtime, timezone.utc).astimezone().isoformat(timespec="seconds") if stat else None
+            except OSError:
+                exists, size, modified = False, None, None
+            self._errors.add(
+                "storage_paths", "resolved", f"Lokasi file {name}",
+                dedupe_key=("storage_paths", name, file_path), level="info",
+                file=name, file_path=file_path, exists=exists, size_bytes=size, modified_at=modified,
+            )
+        _write_startup_log("storage_paths", json.dumps(paths, ensure_ascii=False))
 
     def log_startup_event(self, event, detail=""):
         _write_startup_log(str(event)[:100], str(detail)[:1800])
@@ -5958,7 +5988,7 @@ class Api:
         self._errors.add(
             "json", f"{file_name}:{operation}", message,
             dedupe_key=dedupe_key, level=level,
-            file=file_name, file_operation=operation, status=status, **summary,
+            file=file_name, file_path=str(Path(path).resolve()), file_operation=operation, status=status, **summary,
         )
 
     def get_history_json(self):
@@ -6140,6 +6170,7 @@ class Api:
             "frozen": bool(getattr(sys, "frozen", False)), "router_ip": self._router_ip(),
             "speed_test_endpoint": SPEED_TEST_ENDPOINT,
             "speed_test_fallbacks": list(SpeedTestEngine.FALLBACK_DOWNLOADS),
+            "data_file_paths": self._storage_file_paths(),
         }
 
     @_record_failures("export", skip_params=("payload",))
