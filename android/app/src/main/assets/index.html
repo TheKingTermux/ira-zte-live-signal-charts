@@ -4,9 +4,75 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <title>IRA ZTE MC8501 5G LIVE SIGNAL CHARTS</title>
-    <script src="vendor/tailwindcss-3.4.17.js"></script>
+    <script>
+        window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {};
+        window.__iraLoadTailwindFallback = function(reason) {
+            var status = window.__iraFrontendRuntimeStatus;
+            if (status.tailwindFallbackStarted) return;
+            status.tailwindFallbackStarted = true;
+            var script = document.createElement('script');
+            script.src = 'https://cdn.tailwindcss.com/3.4.17';
+            script.onload = function() {
+                status.tailwindRuntimeSource = 'CDN';
+                status.tailwindFallbackLoaded = true;
+                setTimeout(function() {
+                    var probe = document.querySelector('.flex');
+                    status.tailwindStylesReady = !!probe && getComputedStyle(probe).display === 'flex';
+                    if (!status.tailwindStylesReady) console.error('[IRA frontend] Tailwind CDN termuat tetapi utility CSS belum aktif.');
+                }, 1200);
+            };
+            script.onerror = function() {
+                status.tailwindFallbackLoaded = false;
+                console.error('[IRA frontend] Gagal memuat Tailwind lokal maupun CDN:', reason || '');
+            };
+            document.head.appendChild(script);
+        };
+        window.__iraLoadChartFallback = function(reason) {
+            var status = window.__iraFrontendRuntimeStatus;
+            if (status.chartFallbackStarted) return;
+            status.chartFallbackStarted = true;
+            var script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js';
+            script.onload = function() {
+                status.chartGlobalAvailable = typeof window.Chart === 'function';
+                if (!status.chartGlobalAvailable) {
+                    console.error('[IRA frontend] Chart.js CDN termuat tetapi window.Chart tidak tersedia.');
+                    return;
+                }
+                status.chartSource = 'CDN';
+                status.chartFallbackLoaded = true;
+                window.Chart.defaults.color = '#64748b';
+                window.Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
+                try {
+                    if (typeof ensureSignalHistoryCharts === 'function') {
+                        ensureSignalHistoryCharts();
+                        renderSignalHistory();
+                    }
+                    if (typeof renderNetworkQualityHistory === 'function') renderNetworkQualityHistory();
+                } catch (error) { console.error('[IRA frontend] Gagal menginisialisasi ulang grafik:', error); }
+            };
+            script.onerror = function() {
+                status.chartFallbackLoaded = false;
+                console.error('[IRA frontend] Gagal memuat Chart.js lokal maupun CDN:', reason || '');
+            };
+            document.head.appendChild(script);
+        };
+        window.addEventListener('load', function() {
+            setTimeout(function() {
+                var probe = document.querySelector('.flex');
+                var ready = !!probe && getComputedStyle(probe).display === 'flex';
+                window.__iraFrontendRuntimeStatus.tailwindStylesReady = ready;
+                if (!ready) window.__iraLoadTailwindFallback('Utility .flex tidak aktif dari Tailwind lokal.');
+            }, 1400);
+        });
+    </script>
+    <script src="vendor/tailwindcss-3.4.17.js"
+            onload="window.__iraFrontendRuntimeStatus.tailwindRuntimeSource='local';"
+            onerror="window.__iraLoadTailwindFallback('File Tailwind lokal gagal dimuat.');"></script>
     <!-- Chart.js local asset -->
-    <script src="vendor/chart.umd.min.js"></script>
+    <script src="vendor/chart.umd.min.js"
+            onload="if(typeof window.Chart==='function'){window.__iraFrontendRuntimeStatus.chartSource='local';window.__iraFrontendRuntimeStatus.chartGlobalAvailable=true;}else{window.__iraLoadChartFallback('File Chart.js lokal termuat tetapi window.Chart tidak tersedia.');}"
+            onerror="window.__iraLoadChartFallback('File Chart.js lokal gagal dimuat.');"></script>
     <style>
         /* Subtle dropdown interaction; native option menus remain OS-rendered. */
         select { transform-origin: top center; transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease, background-color 180ms ease; }
@@ -1050,7 +1116,10 @@ Channel: — · Max. Association: —</div></div>
             Chart.defaults.color = '#64748b';
             Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
         } else {
-            console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
+            console.error('Chart.js lokal tidak tersedia; mencoba CDN fallback.');
+            if (typeof window.__iraLoadChartFallback === 'function') {
+                window.__iraLoadChartFallback('Chart.js belum tersedia saat inisialisasi aplikasi.');
+            }
         }
 
         const CHART_ANIMATE = false;   // Android: tanpa animasi agar ringan di HP
