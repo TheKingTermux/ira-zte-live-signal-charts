@@ -3065,27 +3065,21 @@ Channel: — · Max. Association: —</div></div>
     if(!Number.isFinite(key)||key<=0)return;
     map.set(key,{...v,timestamp:key});
 });
-return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFieldPresent=Array.isArray(stored.quality_score_history)||Array.isArray(stored.network_quality_history)||Array.isArray(stored.quality_history);
-const qualityFileRecords=Array.isArray(stored.quality_score_history)?stored.quality_score_history:
-    (Array.isArray(stored.network_quality_history)?stored.network_quality_history:
-    (Array.isArray(stored.quality_history)?stored.quality_history:[]));
-// history.json is authoritative. Use localStorage only once as a migration source
-// for older files that do not yet contain any Quality Score history field.
-const qualitySource=qualityFieldPresent?qualityFileRecords:readLocalHistory('ira_network_quality_history_v1');
-const normalizedQuality=[];
-qualitySource.forEach(item=>{
-    let timestamp=Number(item?.timestamp);
-    const score=Number(item?.score??item?.quality_score??item?.value);
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));// Quality Score History is read exclusively from history.json.
+// Each persisted record has exactly two fields: timestamp and score.
+const qualityFileRecords=Array.isArray(stored.quality_score_history)?stored.quality_score_history:[];
+const qualityByTimestamp=new Map();
+qualityFileRecords.forEach(item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))return;
+    let timestamp=Number(item.timestamp);
+    const score=Number(item.score);
     if(timestamp>0&&timestamp<1e12)timestamp*=1000;
     timestamp=Math.round(timestamp);
     if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
-        normalizedQuality.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp});
+        qualityByTimestamp.set(timestamp,{timestamp,score:Math.max(0,Math.min(100,Math.round(score)))});
 });
-const qualityByTimestamp=new Map();
-normalizedQuality.forEach(item=>qualityByTimestamp.set(item.timestamp,item));
 persistedQualityScoreHistory=[...qualityByTimestamp.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-QUALITY_SCORE_HISTORY_LIMIT);
-// Mirror the successfully loaded file state into localStorage; it is not merged
-// back over an existing quality_score_history array on subsequent startups.
+// Keep a compatibility mirror for older app versions; never use it as the source on startup.
 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
 historyFileLoaded=true;
 if(pendingQualityScoreHistory.length){pendingQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);pendingQualityScoreHistory.forEach(appendQualityScoreHistory);pendingQualityScoreHistory=[];}
@@ -5830,10 +5824,38 @@ class Api:
                     self._record_json_io(self._history_file, "read", "missing", data=data, default_initialized=True)
                 else:
                     raw_text = self._history_file.read_text(encoding="utf-8")
-                    data = json.loads(raw_text)
+                    recovered = False
+                    try:
+                        data = json.loads(raw_text)
+                    except json.JSONDecodeError:
+                        # Recover only the unambiguous JSON trailing-comma case.
+                        # Keep the original bytes in a timestamped backup before replacing it.
+                        repaired_text = re.sub(r",([\\s]*[}\\]])", r"\\1", raw_text)
+                        if repaired_text == raw_text:
+                            raise
+                        data = json.loads(repaired_text)
+                        backup_path = self._history_file.with_name(
+                            self._history_file.name + f".corrupt-{time.time_ns()}.bak"
+                        )
+                        backup_path.write_text(raw_text, encoding="utf-8")
+                        temp_path = self._history_file.with_name(self._history_file.name + ".recovered.tmp")
+                        try:
+                            temp_path.write_text(repaired_text, encoding="utf-8")
+                            os.replace(temp_path, self._history_file)
+                        finally:
+                            try:
+                                temp_path.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+                        raw_text = repaired_text
+                        recovered = True
                     if not isinstance(data, dict):
                         raise ValueError("Root history.json harus berupa objek JSON.")
-                    self._record_json_io(self._history_file, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
+                    self._record_json_io(
+                        self._history_file, "read", "recovered" if recovered else "loaded",
+                        data=data, size_bytes=len(raw_text.encode("utf-8")),
+                        backup=backup_path.name if recovered else None,
+                    )
             except (OSError, ValueError) as e:
                 self._record_json_io(self._history_file, "read", "error", error=e)
                 return {"success": False, "error": f"{type(e).__name__}: {e}"}
