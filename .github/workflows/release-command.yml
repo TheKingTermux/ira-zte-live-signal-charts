@@ -221,15 +221,32 @@ jobs:
                 }
 
                 let current = 0;
+                let counterExists = false;
                 try {
                   const response = await github.rest.repos.getContent({ owner, repo, path: counterPath, ref: counterBranch });
                   if (!Array.isArray(response.data) && response.data.content) {
                     const parsedCounter = JSON.parse(Buffer.from(response.data.content, 'base64').toString('utf8'));
                     current = Number.isSafeInteger(parsedCounter.last_build) && parsedCounter.last_build >= 0
                       ? parsedCounter.last_build : 0;
+                    counterExists = true;
                   }
                 } catch (error) {
                   if (error.status !== 404) throw error;
+                }
+                // Migrasi sekali dari riwayat komentar lama agar counter baru tidak mengulang build-1/build-2.
+                if (!counterExists) {
+                  const comments = await github.paginate(github.rest.issues.listComments, {
+                    owner, repo, issue_number: prNumber, per_page: 100
+                  });
+                  const markerPrefix = '<!-- ira-zte-pr-build:' + prNumber + ':';
+                  for (const comment of comments) {
+                    const body = String(comment.body || '');
+                    if (!body.includes(markerPrefix)) continue;
+                    for (const match of body.matchAll(/\\.build-(\\d+)\\s*-->/g)) {
+                      const number = Number(match[1]);
+                      if (Number.isSafeInteger(number)) current = Math.max(current, number);
+                    }
+                  }
                 }
 
                 const candidate = current + 1;
@@ -795,8 +812,8 @@ jobs:
       always() &&
       github.event.comment.user.login == github.repository_owner &&
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
-      (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure')
-    needs: [prepare, build-exe, build-apk, publish]
+      (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure' || needs.announce.result == 'failure')
+    needs: [prepare, build-exe, build-apk, publish, announce]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -970,12 +987,13 @@ jobs:
 
   report-pr-build:
     name: Report PR build
-    needs: [prepare, build-exe, build-apk]
+    needs: [prepare, build-exe, build-apk, announce]
     # Build uji PR: hasilnya hanya berupa artifact pada run ini (tidak ada tag/rilis); pemilik diberi tahu lewat komentar.
     if: >-
       needs.prepare.outputs.is_pr_build == 'true' &&
       needs.build-exe.result == 'success' &&
-      needs.build-apk.result == 'success'
+      needs.build-apk.result == 'success' &&
+      needs.announce.result == 'success'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
