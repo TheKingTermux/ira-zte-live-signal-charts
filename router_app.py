@@ -5830,7 +5830,7 @@ class Api:
                     except json.JSONDecodeError:
                         # Recover only the unambiguous JSON trailing-comma case.
                         # Keep the original bytes in a timestamped backup before replacing it.
-                        repaired_text = re.sub(r",([\\s]*[}\\]])", r"\\1", raw_text)
+                        repaired_text = re.sub(r",(\s*[}\]])", r"\1", raw_text)
                         if repaired_text == raw_text:
                             raise
                         data = json.loads(repaired_text)
