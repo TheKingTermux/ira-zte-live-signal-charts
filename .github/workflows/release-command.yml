@@ -15,6 +15,10 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       github.event.comment.user.type != 'Bot' &&
       !endsWith(github.event.comment.user.login, '[bot]')
+    # Serialkan pembuatan entri awal dengan finalizer pada PR yang sama agar update komentar tidak saling menimpa.
+    concurrency:
+      group: pr-build-status-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     # Semua API dan komentar memakai token bot pribadi (GitHub App); GITHUB_TOKEN tidak diberi izin apa pun.
     permissions: {}
