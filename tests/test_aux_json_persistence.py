@@ -1,0 +1,61 @@
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+import router_app
+
+
+class AuxiliaryJsonPersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        root = Path(self.temp_dir.name)
+        self.api = router_app.Api.__new__(router_app.Api)
+        self.api._aux_json_lock = threading.Lock()
+        self.api._errors = router_app.ErrorLog()
+        self.api._device_file = root / "device.json"
+        self.api._keylog_file = root / "keylog.json"
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_missing_files_are_valid_empty_archives(self):
+        device = self.api.get_device_json()
+        keylog = self.api.get_keylog_json()
+        self.assertTrue(device["success"])
+        self.assertTrue(device["missing"])
+        self.assertEqual(device["data"], {})
+        self.assertTrue(keylog["success"])
+        self.assertTrue(keylog["missing"])
+        self.assertEqual(keylog["data"], {})
+
+    def test_device_and_keylog_round_trip(self):
+        device_payload = {
+            "version": 2,
+            "devices": {"mac:AA:BB:CC:DD:EE:FF": {"mac_address": "AA:BB:CC:DD:EE:FF"}},
+            "lan_devices": [{"hostname": "router-client"}],
+        }
+        keylog_payload = {"version": 1, "events": [{"type": "explicit_boot_marker"}]}
+        self.assertTrue(self.api.save_device_json(json.dumps(device_payload))["success"])
+        self.assertTrue(self.api.save_keylog_json(json.dumps(keylog_payload))["success"])
+        self.assertEqual(self.api.get_device_json()["data"], device_payload)
+        self.assertEqual(self.api.get_keylog_json()["data"], keylog_payload)
+
+    def test_corrupt_archive_reports_failure_and_preserves_original_bytes(self):
+        original = b'{"devices": ['
+        self.api._device_file.write_bytes(original)
+        result = self.api.get_device_json()
+        self.assertFalse(result["success"])
+        self.assertIn("JSONDecodeError", result["error"])
+        self.assertEqual(self.api._device_file.read_bytes(), original)
+
+    def test_failed_read_is_not_reported_as_an_empty_success(self):
+        self.api._keylog_file.mkdir()
+        result = self.api.get_keylog_json()
+        self.assertFalse(result["success"])
+        self.assertIn("IsADirectoryError", result["error"])
+
+
+if __name__ == "__main__":
+    unittest.main()
