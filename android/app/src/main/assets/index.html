@@ -31,31 +31,11 @@
             var status = window.__iraFrontendRuntimeStatus;
             if (status.chartFallbackStarted) return;
             status.chartFallbackStarted = true;
-            var script = document.createElement('script');
-            script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js';
-            script.onload = function() {
-                status.chartGlobalAvailable = typeof window.Chart === 'function';
-                if (!status.chartGlobalAvailable) {
-                    console.error('[IRA frontend] Chart.js CDN termuat tetapi window.Chart tidak tersedia.');
-                    return;
-                }
-                status.chartSource = 'CDN';
-                status.chartFallbackLoaded = true;
-                window.Chart.defaults.color = '#64748b';
-                window.Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
-                try {
-                    if (typeof ensureSignalHistoryCharts === 'function') {
-                        ensureSignalHistoryCharts();
-                        renderSignalHistory();
-                    }
-                    if (typeof renderNetworkQualityHistory === 'function') renderNetworkQualityHistory();
-                } catch (error) { console.error('[IRA frontend] Gagal menginisialisasi ulang grafik:', error); }
-            };
-            script.onerror = function() {
-                status.chartFallbackLoaded = false;
-                console.error('[IRA frontend] Gagal memuat Chart.js lokal maupun CDN:', reason || '');
-            };
-            document.head.appendChild(script);
+            status.chartFallbackReason = String(reason || '');
+            status.chartSource = 'CDN';
+            // document.write inserts a parser-blocking script here, before the main app script
+            // can execute any "new Chart(...)" statements.
+            document.write('<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js" onload="window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;"><\\/script>');
         };
         window.addEventListener('load', function() {
             setTimeout(function() {
