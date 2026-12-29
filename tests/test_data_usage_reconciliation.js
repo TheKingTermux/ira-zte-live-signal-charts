@@ -109,3 +109,36 @@ restored.reconcileUsageCounters(snapshot(null, 0, 50, 20, 80, 35));
 assert.equal(JSON.stringify(restored.dataUsageState.last_snapshot), before);
 
 process.stdout.write('B2 data usage reconciliation tests passed.\\n');
+
+const chartStart = source.indexOf('        const CHART_ANIMATION_CYCLE=20000;');
+const chartEnd = source.indexOf('        let signalHistoryAnimationPaused', chartStart);
+assert.ok(chartStart >= 0 && chartEnd > chartStart, 'chart animation controls must be present');
+let clock = 1000;
+const preferenceStore = new Map();
+const chartContext = {
+  safeStorage: {
+    getItem: key => preferenceStore.has(key) ? preferenceStore.get(key) : null,
+    setItem: (key, value) => preferenceStore.set(key, String(value)),
+  },
+  performance: { now: () => clock },
+  window: {},
+  Array,
+  Number,
+  String,
+};
+vm.runInNewContext(source.slice(chartStart, chartEnd), chartContext);
+chartContext.setChartAnimationPhase('usage', false, []);
+clock += 5000;
+chartContext.setChartAnimationPhase('usage', true, []);
+const pausedPhase = Number(preferenceStore.get('usage_history_paused_phase'));
+assert.equal(pausedPhase, 5000);
+clock += 10000;
+assert.equal(chartContext.currentChartAnimPhase('usage', true), pausedPhase);
+chartContext.setChartAnimationPhase('usage', false, []);
+clock += 2000;
+assert.equal(chartContext.currentChartAnimPhase('usage', false), pausedPhase + 2000);
+preferenceStore.set('usage_history_paused_phase', 'not-a-number');
+assert.equal(chartContext.currentChartAnimPhase('usage', true), 0);
+
+process.stdout.write('B2 Pause/Play phase tests passed.\\n');
+
