@@ -4794,9 +4794,9 @@ def _embed_frontend_runtime(html, marker, filename):
             "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
             "window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
             "window.__iraFrontendRuntimeStatus.chartSource='CDN';"
-            "document.write(\\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
+            "document.write(\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
             "onload='window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
-            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\\\/script>\\");"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\/script>\");"
             "</script>"
         )
         return html.replace(marker, replacement, 1)
@@ -4809,9 +4809,9 @@ def _embed_frontend_runtime(html, marker, filename):
             "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
             "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;st.chartFallbackReason=String(reason||'');"
             "st.chartSource='CDN';"
-            "document.write(\\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
+            "document.write(\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
             "onload='window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
-            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\\\/script>\\");};</script>"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\/script>\");};</script>"
         )
         bundle_script = (
             "<script>(function(exports, module, define){\n" + source +
