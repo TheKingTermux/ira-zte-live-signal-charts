@@ -4259,7 +4259,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
         function reconcileUsageCounters(input){
             if(!dataUsageFileLoaded){pendingUsageSnapshot=input;return;}
             const fields=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'];
-            const vals=fields.map(key=>Number(input?.[key]));
+            const vals=fields.map(key=>{const raw=input?.[key];if(raw===null||raw===undefined||raw===''||typeof raw==='boolean')return NaN;return Number(raw);});
             if(vals.some(value=>!Number.isFinite(value)||value<0))return;
             const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=vals;
             const now=Date.now(),date=usageDateKey(now),month=date.slice(0,7);
