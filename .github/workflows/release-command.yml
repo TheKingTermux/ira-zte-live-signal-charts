@@ -828,27 +828,27 @@ jobs:
               const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
               const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
               const lead = '❌ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') gagal (tidak dirilis).**';
-              const summary = '<!-- ira-zte-pr-build-summary -->\\n' + lead
+              const summary = '<!-- ira-zte-pr-build-summary -->\n' + lead
                 + (version ? ' Versi build: `' + version + '`.' : ' Nomor build belum berhasil disiapkan.')
-                + '\\n\\nPR digabung dengan `dev` hanya di branch sementara; **PR dan `dev` tidak diubah** dan tidak ada rilis yang dibuat.'
-                + '\\nRingkasan penumpukan: ' + details + '.\\n<!-- /ira-zte-pr-build-summary -->';
+                + '\n\nPR digabung dengan `dev` hanya di branch sementara; **PR dan `dev` tidak diubah** dan tidak ada rilis yang dibuat.'
+                + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
               if (!log) {
                 await github.rest.issues.createComment({
-                  owner, repo, issue_number: context.issue.number, body: summary + '\\n\\n' + marker
+                  owner, repo, issue_number: context.issue.number, body: summary + '\n\n' + marker
                 });
               } else {
                 let body = String(log.body || '');
                 if (version) {
-                  const lines = body.split('\\n');
+                  const lines = body.split('\n');
                   const index = lines.findIndex(line => line.includes('`' + version + '`'));
-                  if (index >= 0) lines[index] = lines[index].replace(/\\*\\*Sedang berjalan\\*\\*/, '**Gagal**');
-                  body = lines.join('\\n');
+                  if (index >= 0) lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Gagal**');
+                  body = lines.join('\n');
                 }
-                const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\\s\\S]*?<!-- \\/ira-zte-pr-build-summary -->/;
-                body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\\n\\n---\\n\\n' + body;
+                const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
+                body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\n\n---\n\n' + body;
                 await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body });
               }
-            } else {            } else {
+            } else {
               const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';
               await github.rest.issues.createComment({
                 owner, repo, issue_number: context.issue.number,
