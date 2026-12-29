@@ -7083,10 +7083,11 @@ class Api:
             return "unsupported"
         if http_status in (401, 403) or any(x in lowered for x in ("access denied", "permission denied", "forbidden", "unauthorized")):
             return "access_denied"
-        if isinstance(error, requests.exceptions.ConnectionError) or isinstance(error, requests.exceptions.RequestException):
-            return "network_error"
+        # HTTP responses with error status are server/protocol failures, not network outages.
         if http_status is not None and int(http_status) >= 400:
             return "http_error"
+        if isinstance(error, requests.exceptions.ConnectionError) or isinstance(error, requests.exceptions.RequestException):
+            return "network_error"
         return "ubus_error"
 
     def _record_api_monitor(self, endpoint, success, latency_ms, http_status=None,
