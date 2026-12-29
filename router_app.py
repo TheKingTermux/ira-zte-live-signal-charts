@@ -7206,7 +7206,7 @@ class Api:
                     if isinstance(error, dict):
                         error_message = str(error.get("message", "")).lower()
                         if (error.get("code") in (-32000, -32601) and
-                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601):
+                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601)): 
                             with self._router_method_lock:
                                 self._unsupported_router_methods.add(label)
                         if self._is_invalid_router_session_error(error):
@@ -7293,7 +7293,8 @@ class Api:
                 elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
                 for _, (service, method, _) in authenticated_calls.items():
                     self._record_api_monitor(f"{service}.{method}", False, elapsed,
-                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e,
+                        latency_scope="batch")
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
