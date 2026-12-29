@@ -4556,7 +4556,7 @@ reconcileUsageCounters({
             setWanText('insight-wan-diagnostic-ip',wanIp);
             setWanText('insight-wan-diagnostic-dns',(dnsPrimary||'—')+' / '+(dnsBackup||'—'));
             setWanText('insight-wan-diagnostic-interface',interfaceName);
-            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':wanState==='disconnected'?'Router melaporkan WAN terputus.':wanState==='unknown'?'Status WAN tidak dikenali; belum cukup bukti untuk menyatakan WAN normal atau terputus.':wanIp==='—'||wanIp==='0.0.0.0'?'Router melaporkan WAN tersambung, tetapi alamat IP WAN belum valid/tersedia.':!signalTelemetryAvailable?'WAN dilaporkan tersambung, tetapi telemetry tower tidak tersedia pada observasi ini.':!towerAvailable?'WAN dilaporkan tersambung, tetapi signalbar menunjukkan tower tidak terdeteksi.':!internetKnown?'WAN dan tower terdeteksi, tetapi hasil pemeriksaan internet belum tersedia.':!internetAvailable?'WAN dan tower terdeteksi, tetapi pemeriksaan internet gagal.':'WAN, tower, IP, dan pemeriksaan internet terpantau normal.';
+            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':wanState==='disconnected'?(internetAvailable?'Router melaporkan WAN terputus, tetapi pemeriksaan internet berhasil; status router dan probe tidak konsisten.':'Router melaporkan WAN terputus.'):wanState==='unknown'?'Status WAN tidak dikenali; belum cukup bukti untuk menyatakan WAN normal atau terputus.':wanIp==='—'||wanIp==='0.0.0.0'?'Router melaporkan WAN tersambung, tetapi alamat IP WAN belum valid/tersedia.':interfaceName==='—'?'WAN dilaporkan tersambung, tetapi interface WAN tidak tersedia.':!signalTelemetryAvailable?'WAN dilaporkan tersambung, tetapi telemetry tower tidak tersedia pada observasi ini.':!towerAvailable?'WAN dilaporkan tersambung, tetapi signalbar menunjukkan tower tidak terdeteksi.':!internetKnown?'WAN dan tower terdeteksi, tetapi hasil pemeriksaan internet belum tersedia.':!internetAvailable?'WAN dan tower terdeteksi, tetapi pemeriksaan internet gagal.':'WAN, tower, IP, interface, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
             setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
@@ -4757,6 +4757,11 @@ reconcileUsageCounters({
             const signalTelemetryAvailable = data._signal_telemetry_available === true && Number.isFinite(parsedSignalBar);
             const rawTowerConnected = signalTelemetryAvailable && parsedSignalBar > 0;
             const rawInternetOk = data.internet_ok === true;
+            const wanReportedDown = data._wan_state === 'disconnected';
+            const internetOutageReason = wanReportedDown ? 'WAN router terputus' : 'Internet bermasalah';
+            const internetOutageMessage = wanReportedDown
+                ? '⚠️ GANGGUAN WAN: router melaporkan koneksi WAN terputus.'
+                : '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.';
             if (rawTowerConnected) recordSignalSample(data);
 
             const towerStatusEl = document.getElementById('tower-status-val');
@@ -4784,8 +4789,8 @@ reconcileUsageCounters({
                         towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
                         notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
                     } else if (!wasInternetOk) {
-                        internetIssueNotified = true; recordWanOutageStart('Tower tersambung, internet gagal');
-                        notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower tersambung, akses internet gagal.');
+                        internetIssueNotified = true; recordWanOutageStart(internetOutageReason);
+                        notifyIssue('internet', internetOutageMessage);
                     }
                 } else {
                     // Require repeated readings before changing state; this prevents transient request
@@ -4842,9 +4847,9 @@ reconcileUsageCounters({
                         if (internetFailCount >= 3 && !internetIssueNotified) {
                             wasInternetOk = false;
                             internetIssueNotified = true;
-                            addHistoryLog('Internet Bermasalah', nowTime, issueNote('internet'));
-                            recordWanOutageStart('Internet bermasalah');
-                            notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.');
+                            addHistoryLog(wanReportedDown ? 'WAN Terputus' : 'Internet Bermasalah', nowTime, issueNote('internet'));
+                            recordWanOutageStart(internetOutageReason);
+                            notifyIssue('internet', internetOutageMessage);
                         }
                     }
                 }
