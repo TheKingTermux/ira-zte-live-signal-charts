@@ -199,7 +199,7 @@ Aplikasi Android menggunakan implementasi native Kotlin untuk fungsi yang membut
 
 - Windows 10/11 (64-bit direkomendasikan untuk paket EXE).
 - Router ZTE MC8501 yang dapat diakses dari komputer tempat aplikasi dijalankan.
-- Koneksi internet untuk memeriksa pembaruan, menjalankan Speed Test, dan memuat pustaka antarmuka dari CDN eksternal.
+- Koneksi internet untuk memeriksa pembaruan dan menjalankan Speed Test. Tailwind CSS dan Chart.js diprioritaskan dari asset lokal yang dibundel bersama aplikasi; akses CDN hanya menjadi fallback jika asset lokal tidak tersedia.
 - Untuk menjalankan kode sumber: Python 3.9 atau lebih baru (versi yang digunakan workflow build dapat lebih baru).
 
 Paket Python utama:
