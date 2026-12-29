@@ -6693,16 +6693,16 @@ class Api:
                 if not path.is_file():
                     data = {}
                     self._record_json_io(path, "read", "missing", data=data, default_initialized=True)
-                    return data
+                    return {"success": True, "data": data, "missing": True}
                 raw_text = path.read_text(encoding="utf-8")
                 data = json.loads(raw_text)
                 if not isinstance(data, (dict, list)):
                     raise ValueError("Root JSON harus berupa objek atau array.")
                 self._record_json_io(path, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
-                return data
+                return {"success": True, "data": data, "missing": False}
             except (OSError, ValueError) as e:
                 self._record_json_io(path, "read", "error", error=e)
-                return None
+                return {"success": False, "data": {}, "missing": False, "error": f"{type(e).__name__}: {e}"}
 
     def _save_aux_json(self, path, payload):
         try:
@@ -6724,15 +6724,13 @@ class Api:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def get_device_json(self):
-        data = self._read_aux_json(self._device_file)
-        return {"success": data is not None, "data": data if data is not None else {}}
+        return self._read_aux_json(self._device_file)
 
     def save_device_json(self, payload):
         return self._save_aux_json(self._device_file, payload)
 
     def get_keylog_json(self):
-        data = self._read_aux_json(self._keylog_file)
-        return {"success": data is not None, "data": data if data is not None else {}}
+        return self._read_aux_json(self._keylog_file)
 
     def save_keylog_json(self, payload):
         return self._save_aux_json(self._keylog_file, payload)
@@ -7669,27 +7667,55 @@ class Api:
         merged["_authenticated"] = bool(token)
         return merged
 
+    @staticmethod
+    def _classify_wan_status(value):
+        """Normalize explicit WAN state strings; transitional/unknown values stay unknown."""
+        if value is None:
+            return "unknown"
+        text = str(value).strip().lower().replace("-", "_").replace(" ", "_")
+        connected = {"connected", "ipv4_connected", "ipv6_connected", "up", "wan_up", "online"}
+        disconnected = {"disconnected", "wan_down", "down", "offline", "not_connected"}
+        if text in connected or text.endswith("_connected"):
+            return "connected"
+        if text in disconnected or text.endswith("_disconnected") or text.endswith("_down"):
+            return "disconnected"
+        return "unknown"
+
     def get_router_data(self):
         data = {}
-        internet_ok = False
         try:
             data = self._router_request(self._router_ip())
+            if not isinstance(data, dict):
+                data = {}
         except Exception as e:
             print(f"[ERROR TOWER] {e}")
             self._errors.add("router", "get_router_data", f"{type(e).__name__}: {e}",
                              dedupe_key=("router", type(e).__name__, str(e)[:100]), router_ip=self._router_ip(), timeout_s=3)
 
-        # Do not report internet as normal if router telemetry/tower signal is unavailable.
-        try:
-            signal_bar = int(str(data.get("signalbar", "0")).strip())
-        except (TypeError, ValueError):
-            signal_bar = 0
+        wan_value = data.get("current_wan_status", data.get("wan_status", data.get("wanstate")))
+        wan_state = self._classify_wan_status(wan_value)
+        signal_keys = ("signalbar", "rsrp", "rsrq", "sinr", "rssi")
+        signal_available = any(key in data and data.get(key) is not None and str(data.get(key)).strip() != ""
+                               for key in signal_keys)
+        data["_signal_telemetry_available"] = signal_available
+        data["_wan_state"] = wan_state
 
-        if signal_bar > 0:
-            internet_ok = self._internet_state()
-        else:
+        signal_bar = None
+        if "signalbar" in data and data.get("signalbar") is not None:
+            try:
+                signal_bar = int(str(data.get("signalbar")).strip())
+            except (TypeError, ValueError):
+                signal_bar = None
+
+        # No signal telemetry is not evidence of a tower outage. Avoid probing/resetting
+        # internet state from an absent field, while preserving explicit signalbar=0.
+        if not signal_available:
+            internet_ok = None
+        elif signal_bar == 0:
             internet_ok = False
             self._reset_internet_cache()
+        else:
+            internet_ok = self._internet_state()
 
         data["internet_ok"] = internet_ok
         return data
