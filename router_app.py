@@ -1294,7 +1294,7 @@ Channel: — · Max. Association: —</div></div>
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
-        let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,reason,...item})=>({score:item.score,timestamp:item.timestamp}));
+        let persistedQualityScoreHistory=[];
         // Quality history follows the same load-before-write lifecycle as Data Usage History,
         // but its durable source remains history.json (quality_score_history).
         let pendingQualityScoreHistory=[];
@@ -3051,9 +3051,11 @@ Channel: — · Max. Association: —</div></div>
             if(immediate)save();
             else{historyFileSavePending=true;historyFileSaveTimer=setTimeout(save,180);}
         }
-        // Flush pending history when the app is backgrounded or the WebView is closing.
-        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&historyFileSavePending)persistHistoryFile(true);});
-        window.addEventListener('pagehide',()=>{if(historyFileSavePending)persistHistoryFile(true);});
+        // Flush the latest local working state whenever the WebView is backgrounded or exits.
+        function flushHistoryFileOnExit(){if(historyFileLoaded)persistHistoryFile(true);}
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushHistoryFileOnExit();});
+        window.addEventListener('pagehide',flushHistoryFileOnExit);
+        window.addEventListener('beforeunload',flushHistoryFileOnExit);
         async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();
 // Cache first, then file — file wins on the same timestamp key.
 [...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{
@@ -3063,31 +3065,28 @@ Channel: — · Max. Association: —</div></div>
     if(!Number.isFinite(key)||key<=0)return;
     map.set(key,{...v,timestamp:key});
 });
-return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
-const qualityCache=readLocalHistory('ira_network_quality_history_v1');
-// Prefer file as source of truth for long-lived history; cache only fills gaps.
-persistedQualityScoreHistory=merge(qualityFileRecords,qualityCache,QUALITY_SCORE_HISTORY_LIMIT,item=>{
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFieldPresent=Array.isArray(stored.quality_score_history)||Array.isArray(stored.network_quality_history)||Array.isArray(stored.quality_history);
+const qualityFileRecords=Array.isArray(stored.quality_score_history)?stored.quality_score_history:
+    (Array.isArray(stored.network_quality_history)?stored.network_quality_history:
+    (Array.isArray(stored.quality_history)?stored.quality_history:[]));
+// history.json is authoritative. Use localStorage only once as a migration source
+// for older files that do not yet contain any Quality Score history field.
+const qualitySource=qualityFieldPresent?qualityFileRecords:readLocalHistory('ira_network_quality_history_v1');
+const normalizedQuality=[];
+qualitySource.forEach(item=>{
     let timestamp=Number(item?.timestamp);
     const score=Number(item?.score??item?.quality_score??item?.value);
     if(timestamp>0&&timestamp<1e12)timestamp*=1000;
     timestamp=Math.round(timestamp);
-    return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)
-        ?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp}
-        :null;
+    if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
+        normalizedQuality.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp});
 });
-// If file had records but merge somehow emptied them, fall back to file-only normalized list.
-if((Array.isArray(qualityFileRecords)&&qualityFileRecords.length)&&!persistedQualityScoreHistory.length){
-    const recovered=[];
-    qualityFileRecords.forEach(item=>{
-        let timestamp=Number(item?.timestamp);const score=Number(item?.score??item?.quality_score??item?.value);
-        if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);
-        if(Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score))
-            recovered.push({score:Math.max(0,Math.min(100,Math.round(score))),timestamp});
-    });
-    recovered.sort((a,b)=>a.timestamp-b.timestamp);
-    persistedQualityScoreHistory=recovered.slice(-QUALITY_SCORE_HISTORY_LIMIT);
-}
-try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(_){}
+const qualityByTimestamp=new Map();
+normalizedQuality.forEach(item=>qualityByTimestamp.set(item.timestamp,item));
+persistedQualityScoreHistory=[...qualityByTimestamp.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-QUALITY_SCORE_HISTORY_LIMIT);
+// Mirror the successfully loaded file state into localStorage; it is not merged
+// back over an existing quality_score_history array on subsequent startups.
+try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
 historyFileLoaded=true;
 if(pendingQualityScoreHistory.length){pendingQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);pendingQualityScoreHistory.forEach(appendQualityScoreHistory);pendingQualityScoreHistory=[];}
 loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
@@ -5791,11 +5790,14 @@ class Api:
         """Read non-sensitive signal history and alert preferences from beside config.json."""
         with self._history_lock:
             try:
-                data = json.loads(self._history_file.read_text(encoding="utf-8")) if self._history_file.is_file() else {}
-                if not isinstance(data, dict):
+                if not self._history_file.is_file():
                     data = {}
-            except (OSError, ValueError):
-                data = {}
+                else:
+                    data = json.loads(self._history_file.read_text(encoding="utf-8"))
+                    if not isinstance(data, dict):
+                        raise ValueError("Root history.json harus berupa objek JSON.")
+            except (OSError, ValueError) as e:
+                return {"success": False, "error": f"{type(e).__name__}: {e}"}
         return {"success": True, "data": data}
 
     def save_history_json(self, payload):
