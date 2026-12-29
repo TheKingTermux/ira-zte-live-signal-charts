@@ -1041,6 +1041,19 @@ Channel: — · Max. Association: —</div></div>
                         window.__iraReportStartup('chart_global_missing',
                             'Chart.js lokal tidak menghasilkan global window.Chart. Error awal: ' +
                             (window.__iraFrontendRuntimeErrors || []).join(' || ').slice(0, 1200));
+                    } else if (status.chartGlobalAvailable) {
+                        // Retry charts created too early while the Chart.js runtime was unavailable.
+                        try {
+                            if (typeof ensureSignalHistoryCharts === 'function') {
+                                ensureSignalHistoryCharts();
+                                renderSignalHistory();
+                            }
+                            if (typeof renderNetworkQualityHistory === 'function') renderNetworkQualityHistory();
+                        } catch (error) {
+                            if (window.__iraReportStartup) window.__iraReportStartup(
+                                'history_chart_runtime_retry_error', error?.stack || error?.message || error
+                            );
+                        }
                     }
                 } catch (error) {
                     if (window.__iraReportStartup) window.__iraReportStartup('frontend_runtime_check_error', error?.stack || error?.message || error);
@@ -1299,25 +1312,41 @@ Channel: — · Max. Association: —</div></div>
         // but its durable source remains history.json (quality_score_history).
         let pendingQualityScoreHistory=[];
         let qualityScoreHistoryChart=null;
+        let qualityHistoryRenderDiagnosticSent=false;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
-            if(!canvas||typeof Chart==='undefined')return;
+            const status=document.getElementById('quality-score-history-status');
+            if(!canvas){
+                if(status)status.textContent='Canvas Quality Score History tidak ditemukan.';
+                if(window.__iraReportStartup)window.__iraReportStartup('quality_history_canvas_missing','Elemen #insight-quality-history-chart tidak ditemukan.');
+                return;
+            }
+            if(typeof Chart!=='function'){
+                if(status)status.textContent='Menunggu runtime Chart.js untuk menampilkan histori…';
+                return;
+            }
             if(!qualityScoreHistoryChart){
-                qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','', 'quality');
-                if(qualityScoreHistoryChart){
-                    qualityScoreHistoryChart.options.scales.y.min=0;
-                    qualityScoreHistoryChart.options.scales.y.max=100;
-                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>{
-                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
-                        return 'Quality Score: '+context.parsed.y+'/100';
-                    };
-                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.title=context=>{
-                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context[0]?.dataIndex];
-                        return sample?new Date(sample.timestamp).toLocaleString('id-ID'):'';
-                    };
+                try{
+                    qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','', 'quality');
+                    if(qualityScoreHistoryChart){
+                        qualityScoreHistoryChart.options.scales.y.min=0;
+                        qualityScoreHistoryChart.options.scales.y.max=100;
+                        qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>'Quality Score: '+context.parsed.y+'/100';
+                        qualityScoreHistoryChart.options.plugins.tooltip.callbacks.title=context=>{
+                            const sample=qualityScoreHistoryChart.$qualityVisible?.[context[0]?.dataIndex];
+                            return sample?new Date(sample.timestamp).toLocaleString('id-ID'):'';
+                        };
+                    }
+                }catch(error){
+                    if(status)status.textContent='Gagal membuat grafik Quality Score: '+(error?.message||error);
+                    if(window.__iraReportStartup)window.__iraReportStartup('quality_history_chart_create_error',error?.stack||error?.message||error);
+                    return;
                 }
             }
-            if(!qualityScoreHistoryChart)return;
+            if(!qualityScoreHistoryChart){
+                if(status)status.textContent='Grafik Quality Score belum berhasil diinisialisasi.';
+                return;
+            }
             const period=document.getElementById('quality-score-history-period')?.value||'all';
             const cutoff=period==='all'?0:Date.now()-Number(period);
             // Normalize + keep every valid record (old and new), sorted ascending.
@@ -1349,9 +1378,20 @@ Channel: — · Max. Association: —</div></div>
             dataset.pointRadius=3;
             dataset.pointHoverRadius=5;
             dataset.pointBackgroundColor='#34d399';
-            qualityScoreHistoryChart.update(visible.length>80?'none':undefined);
+            try{
+                qualityScoreHistoryChart.update(visible.length>80?'none':undefined);
+            }catch(error){
+                if(status)status.textContent='Gagal memperbarui grafik Quality Score: '+(error?.message||error);
+                if(window.__iraReportStartup)window.__iraReportStartup('quality_history_chart_update_error',error?.stack||error?.message||error);
+                return;
+            }
+            if(!qualityHistoryRenderDiagnosticSent){
+                qualityHistoryRenderDiagnosticSent=true;
+                if(window.__iraReportStartup)window.__iraReportStartup('quality_history_rendered',
+                    'source=history.json; records='+persistedQualityScoreHistory.length+
+                    '; visible='+visible.length+'; canvas=true; chart=true; period='+period);
+            }
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
-            const status=document.getElementById('quality-score-history-status');
             if(status){
                 if(!persistedQualityScoreHistory.length){
                     status.textContent='Belum ada histori kualitas jaringan.';
@@ -3079,6 +3119,12 @@ qualityFileRecords.forEach(item=>{
         qualityByTimestamp.set(timestamp,{timestamp,score:Math.max(0,Math.min(100,Math.round(score)))});
 });
 persistedQualityScoreHistory=[...qualityByTimestamp.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-QUALITY_SCORE_HISTORY_LIMIT);
+if(window.__iraReportStartup)window.__iraReportStartup('quality_history_loaded',
+    'source=history.json; raw_records='+qualityFileRecords.length+
+    '; normalized_records='+persistedQualityScoreHistory.length+
+    '; first_timestamp='+(persistedQualityScoreHistory[0]?.timestamp||'none')+
+    '; last_timestamp='+(persistedQualityScoreHistory[persistedQualityScoreHistory.length-1]?.timestamp||'none')
+);
 // Keep a compatibility mirror for older app versions; never use it as the source on startup.
 try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
 historyFileLoaded=true;
@@ -3188,13 +3234,22 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             return chart;
         }
         function ensureSignalHistoryCharts() {
-            if (Object.keys(signalHistoryCharts).length) return;
-            signalHistoryCharts = {
-                rsrp: createSignalHistoryChart('signal-history-chart-rsrp', '#22d3ee', 'RSRP', 'dBm'),
-                rssi: createSignalHistoryChart('signal-history-chart-rssi', '#60a5fa', 'RSSI', 'dBm'),
-                rsrq: createSignalHistoryChart('signal-history-chart-rsrq', '#fb923c', 'RSRQ', 'dB'),
-                snr: createSignalHistoryChart('signal-history-chart-snr', '#34d399', 'SNR', 'dB')
+            // A partially initialized object containing null references must remain retryable.
+            const definitions = {
+                rsrp: ['signal-history-chart-rsrp', '#22d3ee', 'RSRP', 'dBm'],
+                rssi: ['signal-history-chart-rssi', '#60a5fa', 'RSSI', 'dBm'],
+                rsrq: ['signal-history-chart-rsrq', '#fb923c', 'RSRQ', 'dB'],
+                snr: ['signal-history-chart-snr', '#34d399', 'SNR', 'dB']
             };
+            if (typeof Chart !== 'function') {
+                if (window.__iraReportStartup) window.__iraReportStartup('signal_history_chart_deferred',
+                    'Chart.js belum siap; pembuatan grafik Signal History ditunda.');
+                return false;
+            }
+            Object.entries(definitions).forEach(([key, args]) => {
+                if (!signalHistoryCharts[key]) signalHistoryCharts[key] = createSignalHistoryChart(...args);
+            });
+            return Object.values(signalHistoryCharts).some(chart => !!chart);
         }
         function updateSignalHistoryChart(chart, items, key) {
             if (!chart) return;
