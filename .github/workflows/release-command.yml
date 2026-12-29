@@ -200,8 +200,8 @@ jobs:
             // Build PR memakai nomor urut permanen per PR: -pr<nomor>.build-N (tanpa tag/rilis).
             let buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
             if (isPrBuild) {
-              // Hitung reservasi build terdahulu dari komentar bot. Komentar yang di-minimize tetap tercatat di API.
-              // Nomor dinaikkan saat build mulai, sehingga build yang gagal pun tidak memakai ulang nomor yang sama.
+              // Git ref creation is the atomic reservation primitive: only one concurrent run can claim a number.
+              // Reservation refs are permanent, so failed runs also consume their number.
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number: prNumber, per_page: 100
               });
@@ -211,9 +211,25 @@ jobs:
                 .filter(Boolean)
                 .map(match => Number(match[1]))
                 .filter(Number.isSafeInteger);
-              const nextBuildNumber = previousNumbers.reduce((max, number) => Math.max(max, number), 0) + 1;
-              buildTag += '.build-' + nextBuildNumber;
-              core.info('PR #' + prNumber + ' build sequence: ' + nextBuildNumber);
+              let candidate = previousNumbers.reduce((max, number) => Math.max(max, number), 0) + 1;
+              let reserved = false;
+              for (let attempt = 0; attempt < 100; attempt++, candidate++) {
+                const reservationBranch = 'automation/pr-build-reservations/pr-' + prNumber + '/build-' + candidate;
+                try {
+                  await github.rest.git.createRef({
+                    owner, repo, ref: 'refs/heads/' + reservationBranch, sha: sourceSha
+                  });
+                  reserved = true;
+                  core.info('PR #' + prNumber + ' atomically reserved build number ' + candidate);
+                  break;
+                } catch (error) {
+                  if (error.status !== 422 && error.status !== 409) throw error;
+                  core.info('Build number ' + candidate + ' already reserved; trying the next number.');
+                }
+              }
+              if (!reserved) throw new Error('Unable to reserve a unique PR build number after 100 attempts.');
+              buildTag += '.build-' + candidate;
+              core.info('PR #' + prNumber + ' build sequence reserved atomically: ' + candidate);
             }
             const buildBranch = 'automation/build-' + buildTag.replace(/[^A-Za-z0-9._-]/g, '-') + '-' + context.runId;
             await github.rest.git.createRef({
@@ -748,8 +764,8 @@ jobs:
       always() &&
       github.event.comment.user.login == github.repository_owner &&
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
-      (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure')
-    needs: [prepare, build-exe, build-apk, publish]
+      (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure' || needs.announce.result == 'failure')
+    needs: [prepare, build-exe, build-apk, publish, announce]
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -769,27 +785,38 @@ jobs:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
-            const isPrBuild = process.env.IS_PR_BUILD === 'true' && !!process.env.BUILD_VERSION;
+            const isPrBuild = context.payload.comment.body.trim() === '/build beta'
+              && !!(context.payload.issue && context.payload.issue.pull_request);
             if (isPrBuild) {
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number: context.issue.number, per_page: 100
               });
-              const log = comments.find(comment => String(comment.body || '').includes('<!-- ira-zte-pr-build-log -->'));
-              if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
-              const lines = String(log.body || '').split('\n');
-              const version = process.env.BUILD_VERSION;
-              const index = lines.findIndex(line => line.includes('`' + version + '`'));
-              if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
-              lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Gagal**');
+              const marker = '<!-- ira-zte-pr-build-log -->';
+              const log = comments.find(comment => String(comment.body || '').includes(marker));
+              const version = process.env.BUILD_VERSION || '';
               const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
               const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
-              const summary = '<!-- ira-zte-pr-build-summary -->\n❌ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') gagal (tidak dirilis).** Versi build: \`' + version + '\`.'
-                + '\n\nPR digabung dengan \`dev\` hanya di branch sementara; **PR dan \`dev\` tidak diubah** dan tidak ada rilis yang dibuat.'
+              const lead = '❌ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') gagal (tidak dirilis).**';
+              const summary = '<!-- ira-zte-pr-build-summary -->\n' + lead
+                + (version ? ' Versi build: `' + version + '`.' : ' Nomor build belum berhasil disiapkan.')
+                + '\n\nPR digabung dengan `dev` hanya di branch sementara; **PR dan `dev` tidak diubah** dan tidak ada rilis yang dibuat.'
                 + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
-              let body = lines.join('\n');
-              const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
-              body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\n\n---\n\n' + body;
-              await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body });
+              if (!log) {
+                await github.rest.issues.createComment({
+                  owner, repo, issue_number: context.issue.number, body: summary + '\n\n' + marker
+                });
+              } else {
+                let body = String(log.body || '');
+                if (version) {
+                  const lines = body.split('\n');
+                  const index = lines.findIndex(line => line.includes('`' + version + '`'));
+                  if (index >= 0) lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Gagal**');
+                  body = lines.join('\n');
+                }
+                const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
+                body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\n\n---\n\n' + body;
+                await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body });
+              }
             } else {
               const BOT_MARKER = '\n\n<!-- ira-zte-release-bot -->';
               await github.rest.issues.createComment({
@@ -912,12 +939,13 @@ jobs:
 
   report-pr-build:
     name: Report PR build
-    needs: [prepare, build-exe, build-apk]
+    needs: [prepare, build-exe, build-apk, announce]
     # Build uji PR: hasilnya hanya berupa artifact pada run ini (tidak ada tag/rilis); pemilik diberi tahu lewat komentar.
     if: >-
       needs.prepare.outputs.is_pr_build == 'true' &&
       needs.build-exe.result == 'success' &&
-      needs.build-apk.result == 'success'
+      needs.build-apk.result == 'success' &&
+      needs.announce.result == 'success'
     runs-on: ubuntu-latest
     permissions: {}
     steps:
