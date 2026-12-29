@@ -1031,16 +1031,12 @@ Channel: — · Max. Association: —</div></div>
                     const status = window.__iraFrontendRuntimeStatus || {};
                     status.tailwindStylesReady = flexReady;
                     window.__iraFrontendRuntimeStatus = status;
-                    if (!flexReady && window.__iraReportStartup) {
-                        window.__iraReportStartup('tailwind_runtime_missing',
-                            'CSS Tailwind tertanam=' + !!status.tailwindCssEmbedded +
-                            '; utility .flex belum menghasilkan display:flex.');
+                    if (!flexReady && typeof window.__iraLoadTailwindCssFallback === 'function') {
+                        window.__iraLoadTailwindCssFallback('Utility .flex belum aktif dari CSS lokal.');
                     }
                     status.chartGlobalAvailable = typeof window.Chart === 'function';
-                    if (!status.chartGlobalAvailable && window.__iraReportStartup) {
-                        window.__iraReportStartup('chart_global_missing',
-                            'Chart.js lokal tidak menghasilkan global window.Chart. Error awal: ' +
-                            (window.__iraFrontendRuntimeErrors || []).join(' || ').slice(0, 1200));
+                    if (!status.chartGlobalAvailable && typeof window.__iraLoadChartFallback === 'function') {
+                        window.__iraLoadChartFallback('Chart.js lokal tidak menghasilkan window.Chart.');
                     } else if (status.chartGlobalAvailable) {
                         // Retry charts created too early while the Chart.js runtime was unavailable.
                         try {
@@ -1224,11 +1220,12 @@ Channel: — · Max. Association: —</div></div>
             window.Chart.defaults.color = '#64748b';
             window.Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
         } else {
-            console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
-            if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing',
-                'Bundle Chart.js tidak menghasilkan window.Chart. Runtime status: ' +
-                JSON.stringify(window.__iraFrontendRuntimeStatus || {}) + '. Error awal: ' +
-                (window.__iraFrontendRuntimeErrors || []).join(' | ').slice(0, 1200));
+            console.error('Chart.js lokal tidak tersedia; mencoba CDN fallback.');
+            if (typeof window.__iraLoadChartFallback === 'function') {
+                window.__iraLoadChartFallback('Chart.js belum tersedia saat inisialisasi aplikasi.');
+            } else if (window.__iraReportStartup) {
+                window.__iraReportStartup('chart_runtime_missing', 'Fallback Chart.js tidak terinisialisasi.');
+            }
         }
 
         const CHART_ANIMATE = true;
@@ -4733,45 +4730,129 @@ def _load_frontend_runtime_asset(filename):
 
 
 def _embed_frontend_css(html, marker, filename):
-    """Embed precompiled, offline Tailwind CSS; no browser-side compiler/runtime is required."""
-    source = _load_frontend_runtime_asset(filename)
+    """Embed local Tailwind CSS and keep a CDN stylesheet fallback for missing/broken local assets."""
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
-    replacement = "<style>" + source + "</style>" + "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {}; window.__iraFrontendRuntimeStatus.tailwindCssEmbedded = true;</script>"
+    fallback = (
+        "<script>(function(){"
+        "window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+        "window.__iraLoadTailwindCssFallback=function(reason){"
+        "var st=window.__iraFrontendRuntimeStatus;"
+        "if(st.tailwindCssFallbackStarted)return;st.tailwindCssFallbackStarted=true;"
+        "var link=document.createElement('link');link.rel='stylesheet';link.id='ira-tailwind-css-cdn-fallback';"
+        "link.href='https://cdn.jsdelivr.net/gh/TheKingTermux/ira-zte-live-signal-charts@main/build-assets/frontend/tailwind.min.css';"
+        "link.onload=function(){st.tailwindCssSource='CDN';st.tailwindCssFallbackLoaded=true;"
+        "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_loaded',String(reason||'Local Tailwind CSS tidak aktif'));};"
+        "link.onerror=function(){st.tailwindCssFallbackLoaded=false;"
+        "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_failed','Gagal memuat CSS Tailwind lokal dan CDN: '+String(reason||''));};"
+        "document.head.appendChild(link);};"
+        "window.__iraFrontendRuntimeStatus.tailwindCssEmbedded=false;"
+        "window.__iraLoadTailwindCssFallback('Aset Tailwind CSS lokal tidak tersedia saat startup');"
+        "})();</script>"
+    )
+    try:
+        source = _load_frontend_runtime_asset(filename)
+        if not source.strip():
+            raise RuntimeError("Aset Tailwind CSS lokal kosong.")
+        replacement = (
+            "<style>" + source + "</style>"
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeStatus.tailwindCssEmbedded=true;"
+            "window.__iraFrontendRuntimeStatus.tailwindCssSource='local';"
+            "window.__iraLoadTailwindCssFallback=window.__iraLoadTailwindCssFallback||function(reason){"
+            "var st=window.__iraFrontendRuntimeStatus;if(st.tailwindCssFallbackStarted)return;"
+            "st.tailwindCssFallbackStarted=true;var link=document.createElement('link');link.rel='stylesheet';"
+            "link.id='ira-tailwind-css-cdn-fallback';"
+            "link.href='https://cdn.jsdelivr.net/gh/TheKingTermux/ira-zte-live-signal-charts@main/build-assets/frontend/tailwind.min.css';"
+            "link.onload=function(){st.tailwindCssSource='CDN';st.tailwindCssFallbackLoaded=true;"
+            "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_loaded',String(reason||''));};"
+            "link.onerror=function(){st.tailwindCssFallbackLoaded=false;"
+            "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_failed',String(reason||'CDN CSS gagal dimuat'));};"
+            "document.head.appendChild(link);};</script>"
+        )
+    except Exception as error:
+        replacement = fallback.replace(
+            "Aset Tailwind CSS lokal tidak tersedia saat startup",
+            "Aset Tailwind CSS lokal gagal dibaca: " + str(error).replace("\\", "\\\\").replace("'", "\\'")
+        )
     return html.replace(marker, replacement, 1)
 
 
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed local JavaScript and expose verified global availability for WebView diagnostics."""
-    source = _load_frontend_runtime_asset(filename)
+    """Embed the local Chart.js runtime and automatically fall back to a pinned CDN copy."""
+    if html.count(marker) != 1:
+        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
-    status_key = "tailwindBundleExecuted" if runtime_name == "tailwind" else "chartBundleExecuted"
-    status_check = (
-        "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {};"
-        f"window.__iraFrontendRuntimeStatus.{status_key} = true;"
-        + ("window.__iraFrontendRuntimeStatus.chartGlobalAvailable = typeof window.Chart === 'function';" if runtime_name == "chart" else "")
-        + "</script>"
-    )
-    # Report success only after the bundle has actually executed. The previous order
-    # marked a bundle as loaded before its source ran, making startup diagnostics misleading.
+    try:
+        source = _load_frontend_runtime_asset(filename)
+        if not source.strip():
+            raise RuntimeError(f"Aset {runtime_name} lokal kosong.")
+    except Exception as error:
+        if runtime_name != "chart":
+            raise
+        message = str(error).replace("\\", "\\\\").replace("'", "\\'")
+        replacement = (
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
+            "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
+            "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;"
+            "var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js';"
+            "s.onload=function(){st.chartGlobalAvailable=typeof window.Chart==='function';"
+            "if(st.chartGlobalAvailable){st.chartSource='CDN';st.chartFallbackLoaded=true;"
+            "window.Chart.defaults.color='#64748b';window.Chart.defaults.font.family='ui-sans-serif, system-ui, sans-serif';"
+            "try{if(typeof ensureSignalHistoryCharts==='function'){ensureSignalHistoryCharts();renderSignalHistory();}"
+            "if(typeof renderNetworkQualityHistory==='function')renderNetworkQualityHistory();}catch(e){console.error(e);}"
+            "if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_loaded',String(reason||''));"
+            "}else if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_invalid','CDN termuat tetapi window.Chart tidak tersedia.');};"
+            "s.onerror=function(){st.chartFallbackLoaded=false;if(window.__iraReportStartup)"
+            "window.__iraReportStartup('chart_cdn_fallback_failed','Gagal memuat Chart.js lokal dan CDN: '+String(reason||''));};"
+            "document.head.appendChild(s);};"
+            "window.__iraFrontendRuntimeStatus.chartBundleExecuted=false;"
+            "window.__iraLoadChartFallback('Aset Chart.js lokal gagal dibaca: " + message + "');"
+            "</script>"
+        )
+        return html.replace(marker, replacement, 1)
+
     if runtime_name == "chart":
         error_capture = (
-            "<script>window.__iraFrontendRuntimeErrors = window.__iraFrontendRuntimeErrors || [];"
-            "window.addEventListener('error', function(event) {"
-            "window.__iraFrontendRuntimeErrors.push(String(event.message || 'JavaScript error'));"
-            "});</script>"
+            "<script>window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
+            "window.addEventListener('error',function(event){window.__iraFrontendRuntimeErrors.push(String(event.message||'JavaScript error'));});"
+            "window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
+            "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;"
+            "var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js';"
+            "s.onload=function(){st.chartGlobalAvailable=typeof window.Chart==='function';"
+            "if(st.chartGlobalAvailable){st.chartSource='CDN';st.chartFallbackLoaded=true;"
+            "window.Chart.defaults.color='#64748b';window.Chart.defaults.font.family='ui-sans-serif, system-ui, sans-serif';"
+            "try{if(typeof ensureSignalHistoryCharts==='function'){ensureSignalHistoryCharts();renderSignalHistory();}"
+            "if(typeof renderNetworkQualityHistory==='function')renderNetworkQualityHistory();}catch(e){console.error(e);}"
+            "if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_loaded',String(reason||''));"
+            "}else if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_invalid','CDN termuat tetapi window.Chart tidak tersedia.');};"
+            "s.onerror=function(){st.chartFallbackLoaded=false;if(window.__iraReportStartup)"
+            "window.__iraReportStartup('chart_cdn_fallback_failed','Gagal memuat Chart.js lokal dan CDN: '+String(reason||''));};"
+            "document.head.appendChild(s);};</script>"
         )
         bundle_script = (
-            "<script>(function(exports, module, define){\n" + source +
-            "\n}).call(window, undefined, undefined, undefined);"
-            "if (typeof window.Chart !== 'function' && typeof globalThis.Chart === 'function') window.Chart = globalThis.Chart;"
+            "<script>(function(exports, module, define){\\n" + source +
+            "\\n}).call(window, undefined, undefined, undefined);"
+            "if(typeof window.Chart!=='function'&&typeof globalThis.Chart==='function')window.Chart=globalThis.Chart;"
             "</script>"
+        )
+        status_check = (
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeStatus.chartBundleExecuted=typeof window.Chart==='function';"
+            "window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart==='function';"
+            "if(window.__iraFrontendRuntimeStatus.chartGlobalAvailable)window.__iraFrontendRuntimeStatus.chartSource='local';"
+            "else window.__iraLoadChartFallback('Bundle Chart.js lokal gagal menghasilkan window.Chart.');</script>"
         )
         replacement = error_capture + bundle_script + status_check
     else:
-        replacement = "<script>\n" + source + "\n</script>" + status_check
-    if html.count(marker) != 1:
-        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
+        replacement = (
+            "<script>\\n" + source + "\\n</script>"
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeStatus.tailwindBundleExecuted=true;"
+            "window.__iraFrontendRuntimeStatus.tailwindRuntimeSource='local';</script>"
+        )
     return html.replace(marker, replacement, 1)
 
 
