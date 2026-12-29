@@ -3,7 +3,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import router_app
 
@@ -52,10 +52,11 @@ class AuxiliaryJsonPersistenceTests(unittest.TestCase):
         self.assertEqual(self.api._device_file.read_bytes(), original)
 
     def test_failed_read_is_not_reported_as_an_empty_success(self):
-        self.api._keylog_file.mkdir()
-        result = self.api.get_keylog_json()
+        self.api._keylog_file.write_text("{}", encoding="utf-8")
+        with patch.object(Path, "read_text", side_effect=PermissionError("access denied")):
+            result = self.api.get_keylog_json()
         self.assertFalse(result["success"])
-        self.assertIn("IsADirectoryError", result["error"])
+        self.assertIn("PermissionError", result["error"])
 
 
 class WanClassificationTests(unittest.TestCase):
