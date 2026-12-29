@@ -47,6 +47,17 @@ HTML_CONTENT = """
         /* Settings uses a bounded flex column; each tab owns its own scroll viewport. */
         #settingsBox { height:92vh; max-height:92vh; min-height:0; display:flex; flex-direction:column; }
                 #settingsModal { overscroll-behavior: contain; }
+        /* Closed settings must never intercept clicks/focus under the dashboard. */
+        #settingsModal.pointer-events-none,
+        #settingsModal.pointer-events-none * {
+            pointer-events: none !important;
+        }
+        #settingsModal.pointer-events-none {
+            visibility: hidden;
+        }
+        #settingsModal:not(.pointer-events-none) {
+            visibility: visible;
+        }
         #settingsBox { overscroll-behavior: contain; }
         #settingsContent, #settingsContent > .tab-pane { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
 #settingsContent { flex:1 1 0% !important; min-height:0; height:auto !important; max-height:none; overflow:hidden; position:relative; }
@@ -220,15 +231,9 @@ HTML_CONTENT = """
         *::-webkit-scrollbar-thumb { background: var(--app-scroll-thumb); border: 2px solid var(--app-scroll-track); border-radius: 999px; }
         #dashboard-main.dashboard-scrollable { flex: 1 1 0%; min-height: 0; overflow-x: hidden; overflow-y: auto; justify-content: flex-start; overscroll-behavior: contain; padding-right: 4px; scrollbar-gutter: stable; }
         #dashboard-main.dashboard-scrollable > * { flex-shrink: 0; }
-        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; }
-        #router-additional-data { position:relative; z-index:30; isolation:isolate; pointer-events:auto; }
-        #router-additional-toggle { position:relative; z-index:31; width:100%; min-height:38px; pointer-events:auto; touch-action:pan-y; }
-        #router-additional-content { position:relative; z-index:1; pointer-events:auto; }
-        #router-additional-data { overflow:visible !important; }
-        #router-additional-content.open { position:relative; z-index:35; max-height:10000px; overflow:visible !important; pointer-events:auto; }
-        #router-additional-content.open .overflow-x-auto { position:relative; z-index:36; overflow-x:auto; overflow-y:visible; touch-action:pan-y; pointer-events:auto; }
-        #router-additional-content.open button, #router-additional-content.open input, #router-additional-content.open select { pointer-events:auto; }
-        #router-additional-data .overflow-x-auto { touch-action:pan-y; }
+        /* Data Router Tambahan uses the same simple accordion pattern as Kriteria Sinyal 5G. */
+        #router-additional-data .overflow-x-auto { overscroll-behavior-x: contain; touch-action: pan-x pan-y; }
+        #router-additional-content.open { max-height: 1400px; }
         /* Wadah grafik: lebar mengikuti kartu (tidak melebar keluar saat jendela dikecilkan). */
         .chart-container { position: relative; flex: 1 1 0%; width: 0; min-width: 0; max-width: 100%; overflow: hidden; }
         .chart-container.chart-full { flex: none; width: 100%; }
@@ -444,9 +449,9 @@ HTML_CONTENT = """
         
 
         <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
-            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="relative z-20 isolate w-full min-h-[38px] p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors cursor-pointer pointer-events-auto">
-                <span class="pointer-events-none flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
-                <span id="router-additional-arrow" class="pointer-events-none text-slate-400 transition-transform duration-300">▼</span>
+            <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="w-full p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors">
+                <span class="flex items-center gap-1.5">📋 DATA ROUTER TAMBAHAN</span>
+                <span id="router-additional-arrow" class="text-slate-400 transition-transform duration-300">▼</span>
             </button>
             <div id="router-additional-content" class="accordion-content router-details-content px-3 pb-3">
                 <p id="router-additional-notice" class="text-[10px] text-slate-400 border-t border-slate-800 pt-2 mb-2">Data yang sudah tampil di panel Tower tetap diperbarui tanpa login. Data terlindungi seperti WAN terperinci, nama Wi-Fi, perangkat terhubung, dan penggunaan data memerlukan login router. Pengembang tidak menerima atau mengumpulkan password Anda; password digunakan aplikasi secara lokal untuk autentikasi langsung ke router milik Anda dan tidak dikirim ke server pengembang.</p>
@@ -542,7 +547,7 @@ Channel: — · Max. Association: —</div></div>
     </main>
 
     <!-- Settings & Ping Tool Modal (Animated Open/Close + Clean Tab Transitions) -->
-    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
+    <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true" inert>
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
                 <h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3>
@@ -660,7 +665,7 @@ Channel: — · Max. Association: —</div></div>
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
                 <section id="data-usage-history" class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-3">
-                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
+                    <div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-violet-300">📊 DATA USAGE HISTORY</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('usage')" data-pointer-group="usage" aria-pressed="false">Detail pointer: OFF</button><button id="usage-history-animation-toggle" type="button" onclick="toggleUsageHistoryAnimation()" class="rounded border border-violet-800 px-2 py-1 text-[9px] font-semibold text-violet-300">Pause animasi</button><span id="usage-history-status" class="text-[9px] text-slate-500">Data lokal · data_usage.json</span></div>
                     <div class="grid grid-cols-1 gap-3">
  <div class="rounded-xl border border-cyan-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-cyan-300">Kecepatan Saat Ini · Mbps</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-download" aria-label="Grafik kecepatan download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-speed-upload" aria-label="Grafik kecepatan upload"></canvas></div></div></div></div>
  <div class="rounded-xl border border-sky-900/50 bg-slate-900/80 p-3 space-y-2"><div class="text-[10px] font-bold text-sky-300">Pemakaian Hari Ini</div><div class="grid grid-cols-1 sm:grid-cols-2 gap-3"><div class="min-w-0"><div class="text-[9px] font-semibold text-sky-300 mb-1">↓ Download</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-download" aria-label="Grafik pemakaian harian download"></canvas></div></div><div class="min-w-0"><div class="text-[9px] font-semibold text-violet-300 mb-1">↑ Upload</div><div class="signal-history-chart-wrap"><canvas id="usage-chart-daily-upload" aria-label="Grafik pemakaian harian upload"></canvas></div></div></div></div>
@@ -671,14 +676,32 @@ Channel: — · Max. Association: —</div></div>
                 </section>
                 <div class="grid grid-cols-2 gap-2">
                     <div class="sub-card rounded-xl border border-cyan-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">WAN Connection Uptime</div><div id="insight-wan-uptime" class="text-sm font-bold text-cyan-300 mt-1">—</div><div class="text-[9px] text-slate-500">Durasi koneksi WAN aktif</div></div>
-                    <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Menunggu metrik sinyal</div></div>
+                    <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Estimasi aplikasi dari telemetry yang tersedia; bukan metrik resmi operator.</div></div>
                     
                 </div>
-                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Titik oranye menandai perubahan skor mendadak ≥10 poin.</p></div>
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2">
+                    <h4 class="text-[11px] font-bold text-cyan-300">WAN Diagnostics</h4>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[10px]">
+                        <div><div class="text-slate-500">Status WAN</div><div id="insight-wan-diagnostic-status" class="font-semibold text-slate-200">Menunggu telemetry…</div></div>
+                        <div><div class="text-slate-500">Tower / Internet</div><div id="insight-wan-diagnostic-path" class="font-semibold text-slate-200">—</div></div>
+                        <div><div class="text-slate-500">Sesi router</div><div id="insight-wan-diagnostic-session" class="font-semibold text-slate-200">—</div></div>
+                        <div><div class="text-slate-500">IP WAN</div><div id="insight-wan-diagnostic-ip" class="font-semibold text-slate-200 break-all">—</div></div>
+                        <div><div class="text-slate-500">DNS utama / cadangan</div><div id="insight-wan-diagnostic-dns" class="font-semibold text-slate-200 break-all">—</div></div>
+                        <div><div class="text-slate-500">Interface</div><div id="insight-wan-diagnostic-interface" class="font-semibold text-slate-200 break-all">—</div></div>
+                    </div>
+                    <div class="border-t border-slate-800 pt-2 text-[10px] space-y-1">
+                        <div class="text-slate-500">Diagnosis berdasarkan telemetry terakhir</div>
+                        <div id="insight-wan-diagnostic-reason" class="text-slate-300">Menunggu data router…</div>
+                        <div id="insight-wan-diagnostic-observed" class="text-slate-500">Belum ada observasi.</div>
+                        <div class="text-slate-500">Outage terakhir</div>
+                        <div id="insight-wan-diagnostic-outage" class="text-slate-300">Belum ada event tercatat.</div>
+                    </div>
+                </section>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('quality')" data-pointer-group="quality" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Semua sampel skor ditampilkan; data dari history.json digabung dengan live.</p></div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
-                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000" selected>24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
-                    <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails()" aria-pressed="false">Detail pointer: ON</button><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
+                    <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('signal')" data-pointer-group="signal" aria-pressed="false">Detail pointer: ON</button><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas></div></div>
                         <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-blue-300">RSSI · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rssi" aria-label="Grafik historis RSSI"></canvas></div></div>
@@ -1026,16 +1049,25 @@ Channel: — · Max. Association: —</div></div>
                     const status = window.__iraFrontendRuntimeStatus || {};
                     status.tailwindStylesReady = flexReady;
                     window.__iraFrontendRuntimeStatus = status;
-                    if (!flexReady && window.__iraReportStartup) {
-                        window.__iraReportStartup('tailwind_runtime_missing',
-                            'CSS Tailwind tertanam=' + !!status.tailwindCssEmbedded +
-                            '; utility .flex belum menghasilkan display:flex.');
+                    if (!flexReady && typeof window.__iraLoadTailwindCssFallback === 'function') {
+                        window.__iraLoadTailwindCssFallback('Utility .flex belum aktif dari CSS lokal.');
                     }
                     status.chartGlobalAvailable = typeof window.Chart === 'function';
-                    if (!status.chartGlobalAvailable && window.__iraReportStartup) {
-                        window.__iraReportStartup('chart_global_missing',
-                            'Chart.js lokal tidak menghasilkan global window.Chart. Error awal: ' +
-                            (window.__iraFrontendRuntimeErrors || []).join(' || ').slice(0, 1200));
+                    if (!status.chartGlobalAvailable && typeof window.__iraLoadChartFallback === 'function') {
+                        window.__iraLoadChartFallback('Chart.js lokal tidak menghasilkan window.Chart.');
+                    } else if (status.chartGlobalAvailable) {
+                        // Retry charts created too early while the Chart.js runtime was unavailable.
+                        try {
+                            if (typeof ensureSignalHistoryCharts === 'function') {
+                                ensureSignalHistoryCharts();
+                                renderSignalHistory();
+                            }
+                            if (typeof renderNetworkQualityHistory === 'function') renderNetworkQualityHistory();
+                        } catch (error) {
+                            if (window.__iraReportStartup) window.__iraReportStartup(
+                                'history_chart_runtime_retry_error', error?.stack || error?.message || error
+                            );
+                        }
                     }
                 } catch (error) {
                     if (window.__iraReportStartup) window.__iraReportStartup('frontend_runtime_check_error', error?.stack || error?.message || error);
@@ -1206,11 +1238,12 @@ Channel: — · Max. Association: —</div></div>
             window.Chart.defaults.color = '#64748b';
             window.Chart.defaults.font.family = 'ui-sans-serif, system-ui, sans-serif';
         } else {
-            console.error('Chart.js lokal tidak tersedia; grafik dinonaktifkan sementara.');
-            if (window.__iraReportStartup) window.__iraReportStartup('chart_runtime_missing',
-                'Bundle Chart.js tidak menghasilkan window.Chart. Runtime status: ' +
-                JSON.stringify(window.__iraFrontendRuntimeStatus || {}) + '. Error awal: ' +
-                (window.__iraFrontendRuntimeErrors || []).join(' | ').slice(0, 1200));
+            console.error('Chart.js lokal tidak tersedia; mencoba CDN fallback.');
+            if (typeof window.__iraLoadChartFallback === 'function') {
+                window.__iraLoadChartFallback('Chart.js belum tersedia saat inisialisasi aplikasi.');
+            } else if (window.__iraReportStartup) {
+                window.__iraReportStartup('chart_runtime_missing', 'Fallback Chart.js tidak terinisialisasi.');
+            }
         }
 
         const CHART_ANIMATE = true;
@@ -1289,51 +1322,151 @@ Channel: — · Max. Association: —</div></div>
         function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
+        // Keep the previous local cache available while history.json is being read or recovered.
         let persistedQualityScoreHistory=readLocalHistory('ira_network_quality_history_v1').map(({displayed,...item})=>({...item,reason:item.reason||'legacy'}));
+        // Quality history follows the same load-before-write lifecycle as Data Usage History,
+        // but its durable source remains history.json (quality_score_history).
+        let pendingQualityScoreHistory=[];
         let qualityScoreHistoryChart=null;
+        let qualityHistoryRenderDiagnosticSent=false;
         function renderNetworkQualityHistory(){
             const canvas=document.getElementById('insight-quality-history-chart');
-            if(!canvas||typeof Chart==='undefined')return;
+            const status=document.getElementById('quality-score-history-status');
+            if(!canvas){
+                if(status)status.textContent='Canvas Quality Score History tidak ditemukan.';
+                if(window.__iraReportStartup)window.__iraReportStartup('quality_history_canvas_missing','Elemen #insight-quality-history-chart tidak ditemukan.');
+                return;
+            }
+            if(typeof Chart!=='function'){
+                if(status)status.textContent='Menunggu runtime Chart.js untuk menampilkan histori…';
+                return;
+            }
             if(!qualityScoreHistoryChart){
-                qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','', 'quality');
-                if(qualityScoreHistoryChart){
-                    qualityScoreHistoryChart.options.scales.y.min=0;
-                    qualityScoreHistoryChart.options.scales.y.max=100;
-                    qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>{
-                        const sample=qualityScoreHistoryChart.$qualityVisible?.[context.dataIndex];
-                        return 'Quality Score: '+context.parsed.y+'/100'+(sample?.reason==='sudden'?' · Perubahan mendadak':'');
-                    };
+                try{
+                    qualityScoreHistoryChart=createSignalHistoryChart('insight-quality-history-chart','#34d399','Quality Score','', 'quality');
+                    if(qualityScoreHistoryChart){
+                        qualityScoreHistoryChart.options.scales.y.min=0;
+                        qualityScoreHistoryChart.options.scales.y.max=100;
+                        qualityScoreHistoryChart.options.plugins.tooltip.callbacks.label=context=>'Quality Score: '+context.parsed.y+'/100';
+                        qualityScoreHistoryChart.options.plugins.tooltip.callbacks.title=context=>{
+                            const sample=qualityScoreHistoryChart.$qualityVisible?.[context[0]?.dataIndex];
+                            return sample?new Date(sample.timestamp).toLocaleString('id-ID'):'';
+                        };
+                    }
+                }catch(error){
+                    if(status)status.textContent='Gagal membuat grafik Quality Score: '+(error?.message||error);
+                    if(window.__iraReportStartup)window.__iraReportStartup('quality_history_chart_create_error',error?.stack||error?.message||error);
+                    return;
                 }
             }
-            if(!qualityScoreHistoryChart)return;
-            const period=document.getElementById('quality-score-history-period')?.value||'86400000';
+            if(!qualityScoreHistoryChart){
+                if(status)status.textContent='Grafik Quality Score belum berhasil diinisialisasi.';
+                return;
+            }
+            const period=document.getElementById('quality-score-history-period')?.value||'all';
             const cutoff=period==='all'?0:Date.now()-Number(period);
-            const source=persistedQualityScoreHistory.filter(item=>Number(item.timestamp)>=cutoff&&Number.isFinite(Number(item.score)));
+            // Normalize + keep every valid record (old and new), sorted ascending.
+            const normalized=persistedQualityScoreHistory.map(item=>{
+                let ts=Number(item?.timestamp);
+                const score=Number(item?.score);
+                if(ts>0&&ts<1e12)ts*=1000;
+                if(!Number.isFinite(ts)||ts<=0||!Number.isFinite(score))return null;
+                return {score:Math.max(0,Math.min(100,Math.round(score))),timestamp:ts};
+            }).filter(Boolean).sort((a,b)=>a.timestamp-b.timestamp);
+            // Deduplicate by timestamp (prefer later definition already sorted).
+            const dedup=new Map();
+            normalized.forEach(item=>dedup.set(item.timestamp,item));
+            const all=[...dedup.values()].sort((a,b)=>a.timestamp-b.timestamp);
+            persistedQualityScoreHistory=all.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+            const source=persistedQualityScoreHistory.filter(item=>item.timestamp>=cutoff);
             const visible=source;
             qualityScoreHistoryChart.$qualityVisible=visible;
-            qualityScoreHistoryChart.data.labels=visible.map(item=>new Date(item.timestamp).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}));
+            const spanMs=visible.length>=2?(visible[visible.length-1].timestamp-visible[0].timestamp):0;
+            const multiDay=spanMs>=36e5*20; // ~20 hours → show date on labels
+            qualityScoreHistoryChart.data.labels=visible.map(item=>{
+                const d=new Date(item.timestamp);
+                return multiDay
+                    ? d.toLocaleString('id-ID',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})
+                    : d.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+            });
             const dataset=qualityScoreHistoryChart.data.datasets[0];
             dataset.data=visible.map(item=>Number(item.score));
-            dataset.pointRadius=visible.map(item=>item.reason==='sudden'?5:3);
+            dataset.pointRadius=3;
             dataset.pointHoverRadius=5;
-            dataset.pointBackgroundColor=visible.map(item=>item.reason==='sudden'?'#f59e0b':'#34d399');
-            qualityScoreHistoryChart.update();
+            dataset.pointBackgroundColor='#34d399';
+            try{
+                qualityScoreHistoryChart.update(visible.length>80?'none':undefined);
+            }catch(error){
+                if(status)status.textContent='Gagal memperbarui grafik Quality Score: '+(error?.message||error);
+                if(window.__iraReportStartup)window.__iraReportStartup('quality_history_chart_update_error',error?.stack||error?.message||error);
+                return;
+            }
+            // Do not report the pre-load placeholder render as the final history state.
+            // Emit the first diagnostic only after the durable file/cache merge is complete.
+            if(historyFileLoaded&&!qualityHistoryRenderDiagnosticSent){
+                qualityHistoryRenderDiagnosticSent=true;
+                if(window.__iraReportStartup)window.__iraReportStartup('quality_history_rendered',
+                    'source=history.json+cache; records='+persistedQualityScoreHistory.length+
+                    '; visible='+visible.length+'; canvas=true; chart=true; period='+period+
+                    '; file_loaded=true; last_timestamp='+
+                    (persistedQualityScoreHistory[persistedQualityScoreHistory.length-1]?.timestamp||'none'));
+            }
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
-            const status=document.getElementById('quality-score-history-status');
-            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID'):'Belum ada histori kualitas jaringan.';
+            if(status){
+                if(!persistedQualityScoreHistory.length){
+                    status.textContent='Belum ada histori kualitas jaringan.';
+                }else{
+                    status.textContent='Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID')
+                        +' · '+visible.length+' titik ditampilkan / '+persistedQualityScoreHistory.length+' total tersimpan';
+                }
+            }
+        }
+        function appendQualityScoreHistory(sample){
+            const timestamp=Number(sample?.timestamp),score=Number(sample?.score);
+            if(!Number.isFinite(timestamp)||timestamp<=0||!Number.isFinite(score))return false;
+            const normalized={timestamp:Math.round(timestamp),score:Math.max(0,Math.min(100,Math.round(score)))};
+            const existing=persistedQualityScoreHistory.findIndex(item=>Number(item.timestamp)===normalized.timestamp);
+            if(existing>=0)persistedQualityScoreHistory[existing]=normalized;
+            else persistedQualityScoreHistory.push(normalized);
+            persistedQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);
+            if(persistedQualityScoreHistory.length>QUALITY_SCORE_HISTORY_LIMIT)
+                persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+            return true;
+        }
+        function saveQualityScoreHistory(){
+            // history.json is the durable source; localStorage is retained only as a
+            // compatibility/recovery cache for installations with older app versions.
+            try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}
+            catch(error){console.warn('Quality score compatibility cache:',error);}
+            // Persist each new quality sample immediately; writes are serialized by the file queue.
+            persistHistoryFile(true);
         }
         function recordNetworkQualityHistory(score){
-            const target=document.getElementById('insight-quality-history');
-            if(score===null||!Number.isFinite(score)){if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup.';else renderNetworkQualityHistory();return;}
-            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1],lastInterval=[...persistedQualityScoreHistory].reverse().find(item=>item.reason==='interval'||item.reason==='sudden');
-            const sudden=!!lastSnapshot&&Math.abs(Number(lastSnapshot.score)-score)>=QUALITY_SCORE_SUDDEN_DELTA;
+            const target=document.getElementById('quality-score-history-status');
+            if(score===null||!Number.isFinite(score)){
+                if(target&&!persistedQualityScoreHistory.length)target.textContent='Metrik sinyal belum cukup untuk membuat sampel.';
+                else renderNetworkQualityHistory();
+                return;
+            }
+            const now=Date.now(),lastSnapshot=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const snapshotDue=!lastSnapshot||now-Number(lastSnapshot.timestamp||0)>=QUALITY_SCORE_SNAPSHOT_INTERVAL;
-            const displayDue=!lastInterval||now-Number(lastInterval.timestamp||0)>=QUALITY_SCORE_DISPLAY_INTERVAL;
-            if(snapshotDue||sudden){
-                persistedQualityScoreHistory.push({score:Math.round(score),timestamp:now,reason:sudden?'sudden':(displayDue?'interval':'snapshot')});
-                persistedQualityScoreHistory=persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
-                try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality score cache:',error);}
-                persistHistoryFile();
+            if(snapshotDue){
+                const sample={score:Math.max(0,Math.min(100,Math.round(score))),timestamp:now};
+                // Update memory + compatibility cache immediately, even if history.json
+                // cannot be read yet. This keeps the 1-minute sampler and chart alive.
+                // The queued copy is merged into history.json after a successful read.
+                if(appendQualityScoreHistory(sample)){
+                    if(!historyFileLoaded){
+                        pendingQualityScoreHistory.push(sample);
+                        if(pendingQualityScoreHistory.length>QUALITY_SCORE_HISTORY_LIMIT)
+                            pendingQualityScoreHistory=pendingQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT);
+                    }
+                    saveQualityScoreHistory();
+                    if(window.__iraReportStartup)window.__iraReportStartup('quality_history_sampled',
+                        'score='+sample.score+'; timestamp='+sample.timestamp+
+                        '; history_file_loaded='+historyFileLoaded+
+                        '; records='+persistedQualityScoreHistory.length);
+                }
             }
             renderNetworkQualityHistory();
         }
@@ -2135,18 +2268,42 @@ Channel: — · Max. Association: —</div></div>
             outputEl.innerText = `Mengirim paket ping ke ${host}...\\n`;
 
             try {
-                let result = await window.pywebview.api.run_ping(host);
-                outputEl.classList.remove('animate-pulse');
-                if (result.success) {
-                    const raw=result.output||'',times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
-                    let summary='';if(times.length){const avg=times.reduce((a,b)=>a+b,0)/times.length,jitter=times.length>1?times.slice(1).reduce((s,v,i)=>s+Math.abs(v-times[i]),0)/(times.length-1):0,p95=sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)],loss=Math.max(0,100-Math.round(times.length/20*100));summary='\\n\\nAnalisis 20 paket: diterima '+times.length+'/20 · packet loss '+loss+'% · min '+Math.min(...times).toFixed(1)+' ms · avg '+avg.toFixed(1)+' ms · max '+Math.max(...times).toFixed(1)+' ms · jitter '+jitter.toFixed(1)+' ms · p95 '+p95.toFixed(1)+' ms';const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);hist.unshift({host,timestamp:Date.now(),sent:20,received:times.length,loss,avg,jitter,p95});writeLocalHistory(key,hist.slice(0,100));}
-                    outputEl.innerText = raw + summary;
-                } else {
-                    outputEl.innerText = `Error: ${result.output}`;
+                const api = window.pywebview.api;
+                const started = await api.start_ping(host);
+                if (!started || !started.success) throw new Error(started?.error || 'Tidak dapat memulai ping.');
+                let offset = 0, raw = '';
+                // Poll bridge singkat; setiap baris stdout langsung ditambahkan ke layar.
+                while (true) {
+                    const status = await api.get_ping_status(started.job_id, offset);
+                    if (!status || !status.success) throw new Error(status?.error || 'Status ping tidak tersedia.');
+                    if (status.output) {
+                        raw += status.output;
+                        outputEl.innerText = raw;
+                        outputEl.scrollTop = outputEl.scrollHeight;
+                    }
+                    offset = status.next_offset || offset;
+                    if (status.done) {
+                        outputEl.classList.remove('animate-pulse');
+                        if (status.error) throw new Error(status.error);
+                        const times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
+                        const sent=4,received=times.length,loss=Math.max(0,100-Math.round(received/sent*100));
+                        const avg=received?times.reduce((a,b)=>a+b,0)/received:null;
+                        const jitter=received>1?times.slice(1).reduce((sum,value,index)=>sum+Math.abs(value-times[index]),0)/(received-1):(received?0:null);
+                        const p95=received?sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)]:null;
+                        const min=received?Math.min(...times):null,max=received?Math.max(...times):null;
+                        const fmt=value=>value===null?'—':value.toFixed(1)+' ms';
+                        const summary='\\n\\nAnalisis 4 paket: diterima '+received+'/'+sent+' · packet loss '+loss+'% · min '+fmt(min)+' · avg '+fmt(avg)+' · max '+fmt(max)+' · jitter '+fmt(jitter)+' · p95 '+fmt(p95);
+                        const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);
+                        hist.unshift({host,timestamp:Date.now(),sent,received,loss,avg,jitter,p95});
+                        writeLocalHistory(key,hist.slice(0,100));
+                        outputEl.innerText = raw + summary;
+                        break;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 100));
                 }
             } catch (e) {
                 outputEl.classList.remove('animate-pulse');
-                outputEl.innerText = `Gagal menjalankan ping: ${e}`;
+                outputEl.innerText += (outputEl.innerText ? '\\n' : '') + `Gagal menjalankan ping: ${e}`;
             }
             btn.disabled = false;
             btn.innerText = 'Ping';
@@ -2955,14 +3112,127 @@ Channel: — · Max. Association: —</div></div>
 
         // PR A monitoring: persistent signal samples, configurable alerts and daily uptime accounting.
         const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=15000;
-        let historyFileLoaded=false,historyFileSaveTimer=null;
+        let historyFileLoaded=false,historyFileSaveTimer=null,historyFileSaveQueue=Promise.resolve(),historyFileLoadRetryTimer=null;
+        let historyFileSavePending=false;
         function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
         function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
         function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),quality_score_history:persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
+        let historyFileDirty=false,historyFileRetryTimer=0;
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
-        function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
-        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];persistedQualityScoreHistory=merge(qualityFileRecords,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);const score=Number(item?.score);if(timestamp>0&&timestamp<1000000000000)timestamp*=1000;return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+        function persistHistoryFile(immediate=false){
+            // Never write a partial startup snapshot. Remember the dirty state and flush
+            // immediately after the durable file has been read and merged.
+            historyFileDirty=true;
+            if(!historyFileLoaded){
+                if(window.__iraReportStartup)window.__iraReportStartup('history_file_save_deferred',
+                    'reason=file_not_loaded; immediate='+!!immediate);
+                return;
+            }
+            clearTimeout(historyFileSaveTimer);
+            const save=()=>{
+                historyFileSavePending=false;
+                const snapshot=currentHistoryFilePayload();
+                const payload=JSON.stringify(snapshot);
+                historyPersistenceDebug.save_attempts++;
+                const attempt=historyPersistenceDebug.save_attempts;
+                const counts='signal_records='+snapshot.signal_history.length+
+                    '; quality_records='+snapshot.quality_score_history.length+
+                    '; daily_records='+snapshot.daily_uptime_history.length+
+                    '; payload_bytes='+new Blob([payload]).size;
+                if(window.__iraReportStartup)window.__iraReportStartup('history_file_write_started',
+                    'attempt='+attempt+'; '+counts);
+                const write=async()=>{
+                    if(!window.pywebview?.api?.save_history_json)
+                        throw new Error('Desktop pywebview history bridge tidak tersedia');
+                    const result=await window.pywebview.api.save_history_json(payload);
+                    if(!result?.success)throw new Error(result?.error||'Backend tidak mengonfirmasi penyimpanan history.json');
+                    if(result.verified!==true)
+                        throw new Error('Backend belum memberikan konfirmasi verifikasi baca-ulang history.json');
+                    historyFileDirty=false;
+                    markHistoryFileSave(true,null);
+                    if(window.__iraReportStartup)window.__iraReportStartup('history_file_write_verified',
+                        'attempt='+attempt+'; '+counts+
+                        '; file_path='+(result.file_path||'unknown')+
+                        '; file_bytes='+(result.size_bytes??'unknown')+
+                        '; modified_at='+(result.modified_at||'unknown')+
+                        '; quality_file_records='+(result.quality_records??'unknown'));
+                    if(historyFileRetryTimer){clearTimeout(historyFileRetryTimer);historyFileRetryTimer=0;}
+                };
+                // Serialize writes so an older async save can never overwrite a newer snapshot.
+                historyFileSaveQueue=historyFileSaveQueue.catch(()=>{}).then(write).catch(error=>{
+                    historyFileDirty=true;
+                    markHistoryFileSave(false,error);
+                    if(window.__iraReportStartup)window.__iraReportStartup('history_file_write_failed',
+                        'attempt='+attempt+'; '+counts+'; error='+(error?.stack||error?.message||error));
+                    if(!historyFileRetryTimer)historyFileRetryTimer=setTimeout(()=>{
+                        historyFileRetryTimer=0;
+                        if(historyFileLoaded&&historyFileDirty)persistHistoryFile(true);
+                    },5000);
+                });
+            };
+            if(immediate)save();
+            else{historyFileSavePending=true;historyFileSaveTimer=setTimeout(save,180);}
+        }
+        // Flush the latest local working state whenever the WebView is backgrounded or exits.
+        function flushHistoryFileOnExit(){if(historyFileLoaded)persistHistoryFile(true);}
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushHistoryFileOnExit();});
+        window.addEventListener('pagehide',flushHistoryFileOnExit);
+        window.addEventListener('beforeunload',flushHistoryFileOnExit);
+        async function loadPersistentHistoryFile(){let loadPhase='start';try{let stored=null;loadPhase='backend_read';if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');loadPhase='validate_payload';if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();
+// Cache first, then file — file wins on the same timestamp key.
+[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{
+    const v=normalize(item);
+    if(!v)return;
+    const key=Math.round(Number(v.timestamp));
+    if(!Number.isFinite(key)||key<=0)return;
+    map.set(key,{...v,timestamp:key});
+});
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}loadPhase='restore_optional_caches';if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object'){try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));}catch(cacheError){if(window.__iraReportStartup)window.__iraReportStartup('history_cache_restore_failed','cache=smart_signal_settings; error='+(cacheError?.stack||cacheError?.message||cacheError));}}if(Array.isArray(stored.daily_uptime_history)){try{localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));}catch(cacheError){if(window.__iraReportStartup)window.__iraReportStartup('history_cache_restore_failed','cache=daily_uptime_history; error='+(cacheError?.stack||cacheError?.message||cacheError));}}// Merge the durable file, the legacy cache, and observations made while the file was loading.
+// history.json wins on duplicate timestamps; queued live samples are retained if file loading was delayed.
+loadPhase='merge_quality_history';const rawQualityRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
+const qualityFileRecords=Array.isArray(rawQualityRecords)?rawQualityRecords:
+    (typeof rawQualityRecords==='string'?(()=>{try{const parsed=JSON.parse(rawQualityRecords);return Array.isArray(parsed)?parsed:[];}catch(_){return[];}})():[]);
+const qualityCacheRecords=readLocalHistory('ira_network_quality_history_v1');
+const qualityRecordsByTimestamp=new Map();
+const normalizeQualityRecord=item=>{
+    if(!item||typeof item!=='object'||Array.isArray(item))return null;
+    let timestamp=Number(item.timestamp);
+    const score=Number(item.score);
+    if(timestamp>0&&timestamp<1e12)timestamp*=1000;
+    timestamp=Math.round(timestamp);
+    if(!Number.isFinite(timestamp)||timestamp<=0||!Number.isFinite(score))return null;
+    return {timestamp,score:Math.max(0,Math.min(100,Math.round(score))),reason:String(item.reason||'history.json')};
+};
+// Load cache first, pending live samples second, and history.json last so the file is
+// authoritative for matching timestamps while every unique file record is retained.
+[...qualityCacheRecords,...pendingQualityScoreHistory,...qualityFileRecords].forEach(item=>{
+    const normalized=normalizeQualityRecord(item);
+    if(normalized)qualityRecordsByTimestamp.set(normalized.timestamp,normalized);
+});
+persistedQualityScoreHistory=[...qualityRecordsByTimestamp.values()]
+    .sort((a,b)=>a.timestamp-b.timestamp).slice(-QUALITY_SCORE_HISTORY_LIMIT);
+if(window.__iraReportStartup)window.__iraReportStartup('quality_history_loaded',
+    'source=history.json+cache; file_records='+qualityFileRecords.length+
+    '; file_key='+String(Array.isArray(stored.quality_score_history)?'quality_score_history':typeof rawQualityRecords)+
+    '; cache_records='+qualityCacheRecords.length+
+    '; normalized_records='+persistedQualityScoreHistory.length+
+    '; pending_live='+pendingQualityScoreHistory.length+
+    '; first_timestamp='+(persistedQualityScoreHistory[0]?.timestamp||'none')+
+    '; last_timestamp='+(persistedQualityScoreHistory[persistedQualityScoreHistory.length-1]?.timestamp||'none')
+);
+try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
+loadPhase='mark_loaded';historyFileLoaded=true;
+if(window.__iraReportStartup)window.__iraReportStartup('history_file_load_completed','signal_records='+persistedSignalHistory.length+'; quality_records='+persistedQualityScoreHistory.length+'; pending_live='+pendingQualityScoreHistory.length);
+if(historyFileLoadRetryTimer){clearTimeout(historyFileLoadRetryTimer);historyFileLoadRetryTimer=null;}
+if(pendingQualityScoreHistory.length){pendingQualityScoreHistory.sort((a,b)=>a.timestamp-b.timestamp);pendingQualityScoreHistory.forEach(appendQualityScoreHistory);pendingQualityScoreHistory=[];}
+// Flush immediately after the file/cache merge, before chart rendering. A rendering
+// exception must never prevent the durable history snapshot from being written.
+if(window.__iraReportStartup)window.__iraReportStartup('history_file_save_queued',
+    'reason=initial_load_complete; signal_records='+persistedSignalHistory.length+
+    '; quality_records='+persistedQualityScoreHistory.length);
+persistHistoryFile(true);
+loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();}catch(error){historyFileLoaded=false;if(window.__iraReportStartup)window.__iraReportStartup('history_file_load_failed','phase='+loadPhase+'; error='+(error?.stack||error?.message||error));console.warn('Gagal memuat history.json pada fase '+loadPhase+'; histori lama tidak akan ditimpa:',error);if(!historyFileLoadRetryTimer){historyFileLoadRetryTimer=setTimeout(()=>{historyFileLoadRetryTimer=null;loadPersistentHistoryFile();},30000);}}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
@@ -2970,16 +3240,61 @@ Channel: — · Max. Association: —</div></div>
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
         const CHART_ANIMATION_CYCLE=20000;
-        function setChartAnimationPhase(key,paused,chart){const stored=Number(safeStorage.getItem(key+'_phase')||0)%CHART_ANIMATION_CYCLE,phase=paused&&chart?.$signalHistoryStartedAt?((performance.now()-chart.$signalHistoryStartedAt)%CHART_ANIMATION_CYCLE):stored;safeStorage.setItem(key+'_phase',String(phase));safeStorage.setItem(key,String(paused));try{window.AndroidBridge?.setChartPreference?.(key,String(paused));window.AndroidBridge?.setChartPreference?.(key+'_phase',String(phase));}catch(_){}if(chart){chart.$signalHistoryStartedAt=performance.now()-phase;chart.$usageStartedAt=performance.now()-phase;}}
+        // Shared animation epochs so all charts in a group start/pause/resume together.
+        const chartAnimEpoch = { signal: null, quality: null, usage: null };
+        function chartAnimPhaseKey(group){
+            return group === 'quality' ? 'quality_history_paused_phase'
+                : group === 'usage' ? 'usage_history_paused_phase'
+                : 'signal_history_paused_phase';
+        }
+        function ensureChartAnimEpoch(group){
+            if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
+            const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            chartAnimEpoch[group] = performance.now() - stored;
+            return chartAnimEpoch[group];
+        }
+        function currentChartAnimPhase(group, paused){
+            if (paused) return Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
+        }
+        function setChartAnimationPhase(group, paused, charts){
+            const key = group === 'quality' ? 'quality_history_paused'
+                : group === 'usage' ? 'usage_history_paused'
+                : 'signal_history_paused';
+            const phaseKey = chartAnimPhaseKey(group);
+            const list = (Array.isArray(charts) ? charts : [charts]).filter(Boolean);
+            let phase;
+            if (paused) {
+                phase = currentChartAnimPhase(group, false);
+            } else {
+                phase = Number(safeStorage.getItem(phaseKey) || 0) % CHART_ANIMATION_CYCLE;
+            }
+            safeStorage.setItem(phaseKey, String(phase));
+            safeStorage.setItem(key, String(!!paused));
+            try {
+                window.AndroidBridge?.setChartPreference?.(key, String(!!paused));
+                window.AndroidBridge?.setChartPreference?.(phaseKey, String(phase));
+            } catch (_) {}
+            chartAnimEpoch[group] = performance.now() - phase;
+            list.forEach(chart => {
+                chart.$signalHistoryStartedAt = chartAnimEpoch[group];
+                chart.$usageStartedAt = chartAnimEpoch[group];
+            });
+            return phase;
+        }
         let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
+        let historyPointerDetailsBySection=(()=>{try{const migrated=safeStorage.getItem("history_pointer_defaults_v2")==="true",value=JSON.parse(safeStorage.getItem("history_pointer_details_by_section")||"null");if(migrated&&value&&typeof value==="object")return {usage:value.usage===true,quality:value.quality===true,signal:value.signal===true};}catch(_){}const defaults={usage:false,quality:false,signal:false};try{safeStorage.setItem("history_pointer_details_by_section",JSON.stringify(defaults));safeStorage.setItem("history_pointer_defaults_v2","true");}catch(_){}return defaults;})();
+        const historyPointerOpacity={usage:historyPointerDetailsBySection.usage?1:0,quality:historyPointerDetailsBySection.quality?1:0,signal:historyPointerDetailsBySection.signal?1:0};
         const signalHistoryTracePlugin={
             id:'signalHistoryTrace',
             afterDatasetsDraw(chart){
                 const meta=chart.getDatasetMeta(0),points=(meta?.data||[]).filter(point=>point&&!point.skip);
                 if(!points.length)return;
                 const reducedMotion=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,now=performance.now();
-                if(!chart.$signalHistoryStartedAt){const key=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase';chart.$signalHistoryStartedAt=now-(Number(safeStorage.getItem(key)||0)%CHART_ANIMATION_CYCLE);}
-                const isPaused=chart.$animationGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused,phaseKey=chart.$animationGroup==='quality'?'quality_history_paused_phase':'signal_history_paused_phase',phase=isPaused?Number(safeStorage.getItem(phaseKey)||0)%CHART_ANIMATION_CYCLE:reducedMotion?20000:(now-chart.$signalHistoryStartedAt)%20000;
+                const animGroup=chart.$animationGroup==='quality'?'quality':'signal';
+                const isPaused=animGroup==='quality'?qualityScoreAnimationPaused:signalHistoryAnimationPaused;
+                const phase=isPaused?currentChartAnimPhase(animGroup,true):(reducedMotion?20000:currentChartAnimPhase(animGroup,false));
+                chart.$signalHistoryStartedAt=ensureChartAnimEpoch(animGroup);
                 let progress=1,alpha=1,visible=true;
                 if(!reducedMotion){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500){progress=(phase-1500)/15000;}else if(phase<18000){progress=1;}else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
                 if(visible&&alpha>0){
@@ -2992,7 +3307,7 @@ Channel: — · Max. Association: —</div></div>
                     ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
                     const sampleIndex=Math.min(points.length-1,index+(fraction>=.5?1:0)),dataset=chart.data.datasets[0],metric=dataset.label||'Signal',v0=Number(dataset.data[index]),v1=Number(dataset.data[Math.min(index+1,dataset.data.length-1)]),sampleValue=Number.isFinite(v0)&&Number.isFinite(v1)?Number((v0+(v1-v0)*fraction).toFixed(2)):dataset.data[sampleIndex],timeLabel=String(chart.data.labels[sampleIndex]??'—');
                     const valueLabel=metric==='Quality Score'?'Quality Score '+sampleValue+'/100':metric+' '+sampleValue+(metric==='RSRP'||metric==='RSSI'?' dBm':' dB');
-                    if(!historyPointerDetailsHidden){ctx.font='600 10px system-ui, sans-serif';const width=Math.max(ctx.measureText(timeLabel).width,ctx.measureText(valueLabel).width)+16,height=36;
+                    const pointerOpacity=Number(historyPointerOpacity[chart.$historyPointerGroup||"signal"])||0;if(pointerOpacity>0){ctx.globalAlpha=alpha*pointerOpacity;ctx.font='600 10px system-ui, sans-serif';const width=Math.max(ctx.measureText(timeLabel).width,ctx.measureText(valueLabel).width)+16,height=36;
                     const area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height};
                     const boxX=Math.max(area.left+2,Math.min(area.right-width-2,x-width/2)),boxY=y-height-13>=area.top?y-height-13:Math.min(area.bottom-height-2,y+13);
                     ctx.fillStyle='rgba(2,6,23,.92)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(boxX,boxY,width,height);ctx.fill();ctx.stroke();
@@ -3021,16 +3336,26 @@ Channel: — · Max. Association: —</div></div>
                 }
             });
             chart.$animationGroup=animationGroup;
+            chart.$historyPointerGroup=animationGroup==="quality"?"quality":"signal";
             return chart;
         }
         function ensureSignalHistoryCharts() {
-            if (Object.keys(signalHistoryCharts).length) return;
-            signalHistoryCharts = {
-                rsrp: createSignalHistoryChart('signal-history-chart-rsrp', '#22d3ee', 'RSRP', 'dBm'),
-                rssi: createSignalHistoryChart('signal-history-chart-rssi', '#60a5fa', 'RSSI', 'dBm'),
-                rsrq: createSignalHistoryChart('signal-history-chart-rsrq', '#fb923c', 'RSRQ', 'dB'),
-                snr: createSignalHistoryChart('signal-history-chart-snr', '#34d399', 'SNR', 'dB')
+            // A partially initialized object containing null references must remain retryable.
+            const definitions = {
+                rsrp: ['signal-history-chart-rsrp', '#22d3ee', 'RSRP', 'dBm'],
+                rssi: ['signal-history-chart-rssi', '#60a5fa', 'RSSI', 'dBm'],
+                rsrq: ['signal-history-chart-rsrq', '#fb923c', 'RSRQ', 'dB'],
+                snr: ['signal-history-chart-snr', '#34d399', 'SNR', 'dB']
             };
+            if (typeof Chart !== 'function') {
+                if (window.__iraReportStartup) window.__iraReportStartup('signal_history_chart_deferred',
+                    'Chart.js belum siap; pembuatan grafik Signal History ditunda.');
+                return false;
+            }
+            Object.entries(definitions).forEach(([key, args]) => {
+                if (!signalHistoryCharts[key]) signalHistoryCharts[key] = createSignalHistoryChart(...args);
+            });
+            return Object.values(signalHistoryCharts).some(chart => !!chart);
         }
         function updateSignalHistoryChart(chart, items, key) {
             if (!chart) return;
@@ -3044,17 +3369,36 @@ Channel: — · Max. Association: —</div></div>
         }
         function toggleSignalHistoryAnimation() {
             signalHistoryAnimationPaused = !signalHistoryAnimationPaused;
-            setChartAnimationPhase('signal_history_paused',signalHistoryAnimationPaused,Object.values(signalHistoryCharts).find(Boolean));
-            safeStorage.setItem("signal_history_paused",String(signalHistoryAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("signal_history_paused",String(signalHistoryAnimationPaused));}catch(_){}
+            setChartAnimationPhase('signal', signalHistoryAnimationPaused, Object.values(signalHistoryCharts));
             const button = document.getElementById('signal-history-animation-toggle');
             if (button) button.textContent = signalHistoryAnimationPaused ? 'Play animasi' : 'Pause animasi';
             Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});
         }
-        function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;setChartAnimationPhase('quality_history_paused',qualityScoreAnimationPaused,qualityScoreHistoryChart);safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("quality_history_paused",String(qualityScoreAnimationPaused));}catch(_){}const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
-        function toggleHistoryPointerDetails(){historyPointerDetailsHidden=!historyPointerDetailsHidden;safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}updateHistoryPointerButtons();Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
-        function updateHistoryPointerButtons(){document.querySelectorAll('.history-pointer-toggle').forEach(button=>{button.textContent=historyPointerDetailsHidden?'Detail pointer: OFF':'Detail pointer: ON';button.setAttribute('aria-pressed',String(historyPointerDetailsHidden));});}
-        function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','usage_history_paused','history_pointer_details_hidden','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
-        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;const usageChart=Object.values(usageHistoryCharts).find(Boolean);setChartAnimationPhase('usage_history_paused',usageHistoryAnimationPaused,usageChart);const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
+        function toggleQualityScoreAnimation(){
+            qualityScoreAnimationPaused=!qualityScoreAnimationPaused;
+            setChartAnimationPhase('quality', qualityScoreAnimationPaused, [qualityScoreHistoryChart]);
+            const button=document.getElementById('quality-score-animation-toggle');
+            if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';
+            if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();
+        }
+        function toggleHistoryPointerDetails(section){
+            const key=["usage","quality","signal"].includes(section)?section:"signal";
+            historyPointerDetailsBySection[key]=!historyPointerDetailsBySection[key];
+            safeStorage.setItem("history_pointer_details_by_section",JSON.stringify(historyPointerDetailsBySection));
+            updateHistoryPointerButtons();
+            const charts=key==="usage"?Object.values(usageHistoryCharts):key==="quality"?[qualityScoreHistoryChart]:Object.values(signalHistoryCharts);
+            const from=Number(historyPointerOpacity[key])||0,target=historyPointerDetailsBySection[key]?1:0,start=performance.now(),duration=180;
+            const tick=now=>{
+                const progress=Math.min(1,(now-start)/duration),eased=.5-Math.cos(Math.PI*progress)/2;
+                historyPointerOpacity[key]=from+(target-from)*eased;
+                charts.forEach(chart=>{if(chart)chart.draw();});
+                if(progress<1)requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+        }
+        function updateHistoryPointerButtons(){document.querySelectorAll(".history-pointer-toggle").forEach(button=>{const key=button.dataset.pointerGroup||"signal",enabled=historyPointerDetailsBySection[key]===true;button.textContent=enabled?"Detail pointer: ON":"Detail pointer: OFF";button.setAttribute("aria-pressed",String(enabled));});}
+        function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','usage_history_paused','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=true;updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
+        function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;setChartAnimationPhase('usage',usageHistoryAnimationPaused,Object.values(usageHistoryCharts));const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
             const cutoff = period === 'all' ? 0 : Date.now() - Number(period);
@@ -3093,7 +3437,7 @@ Channel: — · Max. Association: —</div></div>
             const rsrq = parseFloat(data.nr5g_rsrq);
             const sample={timestamp:Date.now(),rsrp:rsrp,rssi:Number.isFinite(rssi)?rssi:null,sinr:Number.isFinite(sinr)?sinr:null,rsrq:Number.isFinite(rsrq)?rsrq:null,pci:data.nr5g_pci||null};
             signalHistory.push(sample);if(signalHistory.length>15)signalHistory.shift();
-            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=60000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
+            const previous=persistedSignalHistory[persistedSignalHistory.length-1];if(!previous||Date.now()-previous.timestamp>=10000||Math.abs(previous.rsrp-rsrp)>=2||Math.abs((previous.rssi??0)-(sample.rssi??0))>=2||Math.abs((previous.rsrq??0)-(sample.rsrq??0))>=2||Math.abs((previous.sinr??0)-(sample.sinr??0))>=3){persistedSignalHistory.push(sample);saveSignalHistory(persistedSignalHistory);renderSignalHistory();}evaluateSmartSignal(sample);
         }
 
         function rankCauses(causeMap, score, summary, note) {
@@ -3267,6 +3611,8 @@ Channel: — · Max. Association: —</div></div>
             const modal = document.getElementById('settingsModal');
             if (!modal || !modal.classList.contains('pointer-events-none')) return;
             resizeSettingsContent(activeSettingsTab, false);
+            modal.setAttribute('aria-hidden', 'false');
+            try { modal.inert = false; } catch (_) {}
             openModal('settingsModal', 'settingsBox');
         }
         function closeSettingsModal() {
@@ -3274,6 +3620,12 @@ Channel: — · Max. Association: —</div></div>
             if (!modal || modal.classList.contains('pointer-events-none')) return;
             clearPingToolHistory();
             closeModal('settingsModal', 'settingsBox');
+            modal.setAttribute('aria-hidden', 'true');
+            try { modal.inert = true; } catch (_) {}
+            // Blur any focused control that belonged to the closed modal.
+            if (modal.contains(document.activeElement)) {
+                try { document.activeElement.blur(); } catch (_) {}
+            }
         }
 
         function toggleHistoryModal() {
@@ -3843,12 +4195,15 @@ Channel: — · Max. Association: —</div></div>
         let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
         let dataUsageFileLoaded=false,dataUsageSaveTimer=0,pendingUsageSnapshot=null;
         const usageAnimations={day:null,month:null},usageRenderers={};
-        const USAGE_HISTORY_LIMITS={speed:720,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
+        const USAGE_HISTORY_LIMITS={speed:30,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
         const usageTracePlugin={id:'usageHistoryTrace',afterDatasetsDraw(chart){
             const datasets=chart.data.datasets||[],ctx=chart.ctx,now=performance.now();if(!chart.$usageStartedAt)chart.$usageStartedAt=now;
-            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;if(!chart.$usageStartedAt)chart.$usageStartedAt=now-(Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE);const phase=paused?Number(safeStorage.getItem('usage_history_paused_phase')||0)%CHART_ANIMATION_CYCLE:reduced?20000:(now-chart.$usageStartedAt)%CHART_ANIMATION_CYCLE;let progress=1,alpha=1,visible=true;
+            const reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,paused=usageHistoryAnimationPaused;
+            const phase=paused?currentChartAnimPhase('usage',true):(reduced?20000:currentChartAnimPhase('usage',false));
+            chart.$usageStartedAt=ensureChartAnimEpoch('usage');
+            let progress=1,alpha=1,visible=true;
             if(!reduced){if(phase<1500){progress=0;alpha=phase/1500;}else if(phase<16500)progress=(phase-1500)/15000;else if(phase<18000)progress=1;else if(phase<19500){progress=1;alpha=1-(phase-18000)/1500;}else visible=false;}
-            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);ctx.restore();});
+            if(visible&&alpha>0)datasets.forEach((ds,index)=>{const points=(chart.getDatasetMeta(index)?.data||[]).filter(p=>p&&!p.skip);if(!points.length)return;const scaled=progress*Math.max(0,points.length-1),i=Math.min(points.length-1,Math.floor(scaled)),f=scaled-i,p0=points[i].getProps(['x','y','cp2x','cp2y'],true),p1=points[Math.min(i+1,points.length-1)].getProps(['x','y','cp1x','cp1y'],true),u=1-f,curve=[p0.cp2x,p0.cp2y,p1.cp1x,p1.cp1y].every(Number.isFinite),x=curve?u*u*u*p0.x+3*u*u*f*p0.cp2x+3*u*f*f*p1.cp1x+f*f*f*p1.x:p0.x+(p1.x-p0.x)*f,y=curve?u*u*u*p0.y+3*u*u*f*p0.cp2y+3*u*f*f*p1.cp1y+f*f*f*p1.y:p0.y+(p1.y-p0.y)*f,color=ds.borderColor||'#22d3ee',si=Math.min(points.length-1,i+(f>=.5?1:0));ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,4.5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=12;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,1.8,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();const pointerOpacity=Number(historyPointerOpacity.usage)||0;if(pointerOpacity>0){ctx.globalAlpha=alpha*pointerOpacity;const raw0=Number(ds.data[i]),raw1=Number(ds.data[Math.min(i+1,ds.data.length-1)]),smoothValue=Number.isFinite(raw0)&&Number.isFinite(raw1)?raw0+(raw1-raw0)*f:ds.data[si],label=String(chart.data.labels[si]||'—'),value=ds.$format?ds.$format(smoothValue):String(smoothValue),vl=(ds.label||'')+' '+value;ctx.font='600 9px system-ui,sans-serif';const w=Math.max(ctx.measureText(label).width,ctx.measureText(vl).width)+14,h=34,area=chart.chartArea||{left:0,right:chart.width,top:0,bottom:chart.height},bx=Math.max(area.left+2,Math.min(area.right-w-2,x-w/2)),by=y-h-10>=area.top?y-h-10:Math.min(area.bottom-h-2,y+10+index*h);ctx.fillStyle='rgba(2,6,23,.94)';ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.rect(bx,by,w,h);ctx.fill();ctx.stroke();ctx.textAlign='left';ctx.textBaseline='top';ctx.fillStyle='#cbd5e1';ctx.fillText(label,bx+7,by+4);ctx.fillStyle='#fff';ctx.fillText(vl,bx+7,by+18);}ctx.restore();});
             if(!paused&&!reduced&&!chart.$usageFrame)chart.$usageFrame=requestAnimationFrame(()=>{chart.$usageFrame=0;if(chart.canvas?.isConnected&&!usageHistoryAnimationPaused)chart.draw();});
         }};
 
@@ -3858,15 +4213,15 @@ Channel: — · Max. Association: —</div></div>
         function usageDayDiff(a,b){if(!a||!b)return 0;return Math.round((Date.parse(a+'T00:00:00Z')-Date.parse(b+'T00:00:00Z'))/86400000);}
         function usageMonthDiff(a,b){if(!a||!b)return 0;const [ay,am]=a.split('-').map(Number),[by,bm]=b.split('-').map(Number);return (ay-by)*12+(am-bm);}
         function localUsageDateKey(){return usageDateKey();}
-        function createUsageHistoryChart(id,kind,direction){const canvas=document.getElementById(id);if(!canvas||typeof Chart==='undefined')return null;const speed=kind==='speed',download=direction==='Download',fmt=speed?(v=>Number(v||0).toFixed(2)+' Mbps'):formatUsageBytes,color=download?'#38bdf8':'#a78bfa',chart=new Chart(canvas.getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:direction,data:[],borderColor:color,backgroundColor:color+'22',borderWidth:2,fill:false,tension:.35,cubicInterpolationMode:'monotone',pointRadius:0,pointHitRadius:8}]},plugins:[usageTracePlugin],options:{responsive:true,maintainAspectRatio:false,animation:{duration:1800,easing:'easeOutCubic'},interaction:{intersect:false,mode:'index'},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>direction+': '+fmt(c.parsed.y)}}},scales:{x:{display:false},y:{grid:{color:'rgba(100,116,139,.18)'},ticks:{color:'#94a3b8',font:{size:8},maxTicksLimit:4,callback:v=>speed?Number(v).toFixed(1):formatUsageBytes(v)}}}}});chart.data.datasets[0].$format=fmt;return chart;}
+        function createUsageHistoryChart(id,kind,direction){const canvas=document.getElementById(id);if(!canvas||typeof Chart==='undefined')return null;const speed=kind==='speed',download=direction==='Download',fmt=speed?(v=>Number(v||0).toFixed(2)+' Mbps'):formatUsageBytes,color=download?'#38bdf8':'#a78bfa',chart=new Chart(canvas.getContext('2d'),{type:'line',data:{labels:[],datasets:[{label:direction,data:[],borderColor:color,backgroundColor:color+'22',borderWidth:2,fill:false,tension:.35,cubicInterpolationMode:'monotone',pointRadius:0,pointHitRadius:8}]},plugins:[usageTracePlugin],options:{responsive:true,maintainAspectRatio:false,animation:{duration:1800,easing:'easeOutCubic'},interaction:{intersect:false,mode:'index'},plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>direction+': '+fmt(c.parsed.y)}}},scales:{x:{display:false},y:{grid:{color:'rgba(100,116,139,.18)'},ticks:{color:'#94a3b8',font:{size:8},maxTicksLimit:4,callback:v=>speed?Number(v).toFixed(1):formatUsageBytes(v)}}}}});chart.data.datasets[0].$format=fmt;chart.$historyPointerGroup="usage";return chart;}
  function ensureUsageHistoryCharts(){if(Object.keys(usageHistoryCharts).length)return;['speed','monthly','daily','total'].forEach(kind=>{usageHistoryCharts[kind+'Download']=createUsageHistoryChart('usage-chart-'+kind+'-download',kind,'Download');usageHistoryCharts[kind+'Upload']=createUsageHistoryChart('usage-chart-'+kind+'-upload',kind,'Upload');});}
- function usageSeries(kind){const h=dataUsageState.history||{},today=localUsageDateKey();let a=Array.isArray(h[kind])?h[kind]:[];if(kind==='speed')a=a.filter(x=>Number(x.timestamp)>=Date.now()-3600000);if(kind==='daily')a=a.filter(x=>x.date===today);if(kind==='monthly')a=a.slice(-12);if(kind==='total')a=a.slice(-500);return a;}
+ function usageSeries(kind){const h=dataUsageState.history||{},today=localUsageDateKey();let a=Array.isArray(h[kind])?h[kind]:[];if(kind==='speed')a=a.slice(-30);if(kind==='daily')a=a.filter(x=>x.date===today);if(kind==='monthly')a=a.slice(-12);if(kind==='total')a=a.slice(-500);return a;}
  function renderUsageHistoryCharts(){const root=document.getElementById('data-usage-history');if(!root||!root.isConnected||typeof Chart==='undefined')return;ensureUsageHistoryCharts();const kinds={speed:{items:usageSeries('speed'),x:x=>new Date(x.timestamp).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}),d:'download_mbps',u:'upload_mbps'},monthly:{items:usageSeries('monthly'),x:x=>x.month||x.date,d:'download_bytes',u:'upload_bytes'},daily:{items:usageSeries('daily'),x:x=>new Date(x.timestamp).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}),d:'download_bytes',u:'upload_bytes'},total:{items:usageSeries('total'),x:x=>new Date(x.timestamp).toLocaleDateString('id-ID',{timeZone:'Asia/Jakarta',day:'2-digit',month:'2-digit'})+' '+new Date(x.timestamp).toLocaleTimeString('id-ID',{timeZone:'Asia/Jakarta',hour:'2-digit',minute:'2-digit'}),d:'download_bytes',u:'upload_bytes'}};Object.entries(kinds).forEach(([kind,v])=>{const stride=Math.max(1,Math.ceil(v.items.length/500)),a=v.items.filter((x,i)=>i%stride===0);if(v.items.length&&a[a.length-1]!==v.items[v.items.length-1])a.push(v.items[v.items.length-1]);const labels=a.map(v.x);[['Download',v.d],['Upload',v.u]].forEach(([direction,key])=>{const chart=usageHistoryCharts[kind+direction];if(!chart)return;chart.data.labels=labels;chart.data.datasets[0].data=a.map(x=>Number(x[key])||0);chart.update('none');});});const n=Object.values(kinds).reduce((sum,v)=>sum+v.items.length,0),status=document.getElementById('usage-history-status');if(status){const warning=(dataUsageState.unallocated||[]).length?' · Ada periode belum teralokasi':'',zone=' · WIB';status.textContent=(n?'Tersimpan lokal · '+n.toLocaleString('id-ID')+' sampel':'Menunggu data router…')+zone+warning;}}
  function appendUsageHistory(kind,sample,interval){if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};const a=dataUsageState.history[kind]||(dataUsageState.history[kind]=[]),last=a[a.length-1],now=Number(sample.timestamp)||Date.now();if(last&&now-Number(last.timestamp)<interval)return;a.push(sample);const limit=USAGE_HISTORY_LIMITS[kind]||1000;if(a.length>limit)a.splice(0,a.length-limit);}
         function upsertUsageMonth(sample){const a=dataUsageState.history.monthly||(dataUsageState.history.monthly=[]),i=a.findIndex(x=>(x.month||x.date)===sample.date),entry={...sample,month:sample.date};if(i>=0)a[i]=entry;else a.push(entry);a.sort((x,y)=>String(x.month||x.date).localeCompare(String(y.month||y.date)));if(a.length>USAGE_HISTORY_LIMITS.monthly)a.splice(0,a.length-USAGE_HISTORY_LIMITS.monthly);}
         function markUsagePeriodIncomplete(period,date){const group=period==='day'?'daily':'monthly',bucket=dataUsageState[group];if(bucket?.latest?.date===date)bucket.latest.status='incomplete';if(bucket?.last?.date===date)bucket.last.status='incomplete';const a=dataUsageState.history?.[group]||[];a.forEach(x=>{if(x.date===date||x.month===date)x.status='incomplete';});}
         function addUsageGap(from,to,rx,tx,reason){if(!dataUsageState.unallocated)dataUsageState.unallocated=[];dataUsageState.unallocated.push({from,to,timestamp:Date.now(),download_bytes:Math.max(0,Number(rx)||0),upload_bytes:Math.max(0,Number(tx)||0),reason,status:'incomplete'});if(dataUsageState.unallocated.length>120)dataUsageState.unallocated.splice(0,dataUsageState.unallocated.length-120);dataUsageState.recovery.data_gap=true;}
-        function recordUsageSpeed(down,up){if(!dataUsageFileLoaded)return;const now=Date.now();appendUsageHistory('speed',{timestamp:now,download_mbps:Math.max(0,Number(down)||0)*8/1000000,upload_mbps:Math.max(0,Number(up)||0)*8/1000000},5000);saveDataUsageFile();renderUsageHistoryCharts();}
+        function recordUsageSpeed(down,up){if(!dataUsageFileLoaded)return;const now=Date.now(),sample={timestamp:now,download_mbps:Math.max(0,Number(down)||0)*8/1000000,upload_mbps:Math.max(0,Number(up)||0)*8/1000000};appendUsageHistory('speed',sample,1000);const speed=dataUsageState.history.speed;if(speed.length>30)speed.splice(0,speed.length-30);saveDataUsageFile();renderUsageHistoryCharts();}
         function updateUsagePeriod(period,date,rx,tx,now){const group=period==='day'?'daily':'monthly',bucket=dataUsageState[group],stamp={date,timestamp:now,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'router',status:'actual'};const previous=bucket.latest;if(previous&&previous.date!==date){if(!bucket.last||bucket.last.date!==previous.date||bucket.last.status!=='recovered')bucket.last=previous;dataUsageState.rollover[period]={pending:true,from_date:previous.date,to_date:date,from_total:Number(previous.total_bytes)||0,target_total:stamp.total_bytes};}else if(dataUsageState.rollover[period]?.pending)dataUsageState.rollover[period].target_total=stamp.total_bytes;bucket.latest=stamp;if(period==='month')upsertUsageMonth(stamp);else appendUsageHistory('daily',stamp,60000);}
         function reconcileUsageCounters(input){if(!dataUsageFileLoaded){pendingUsageSnapshot=input;return;}const vals=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'].map(k=>Number(input[k]));if(vals.some(v=>!Number.isFinite(v)||v<0))return;const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=vals,now=Date.now(),date=usageDateKey(now),month=date.slice(0,7),snap={timestamp:now,iso:usageIsoWib(now),dayKey:date,monthKey:month,day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}};const prev=dataUsageState.last_snapshot;let totalDeltaRx=null,totalDeltaTx=null;if(prev){if(month===prev.monthKey&&(monthRx<Number(prev.month?.rx)||monthTx<Number(prev.month?.tx))){dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter bulanan turun tanpa pergantian bulan; kemungkinan reset router atau reset statistik.');}if(date===prev.dayKey&&(dayRx<Number(prev.day?.rx)||dayTx<Number(prev.day?.tx))){dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter harian turun tanpa pergantian tanggal; kemungkinan reset router atau reset statistik.');}if(totalRx>=Number(prev.total?.rx)&&totalTx>=Number(prev.total?.tx)){totalDeltaRx=totalRx-Number(prev.total.rx);totalDeltaTx=totalTx-Number(prev.total.tx);}else{dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter total router menurun; kemungkinan reset/restart atau counter berganti.');}}
             if(prev&&totalDeltaRx!==null){const dayGap=usageDayDiff(date,prev.dayKey),monthGap=usageMonthDiff(month,prev.monthKey);if(monthGap===0&&dayGap>0){const mdRx=monthRx-Number(prev.month?.rx),mdTx=monthTx-Number(prev.month?.tx),missRx=mdRx-dayRx,missTx=mdTx-dayTx;if(mdRx>=0&&mdTx>=0&&missRx>=0&&missTx>=0){if(dayGap===1){const rx=Number(prev.day?.rx||0)+missRx,tx=Number(prev.day?.tx||0)+missTx,recovered={date:prev.dayKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};dataUsageState.daily.last=recovered;const a=dataUsageState.history.daily||(dataUsageState.history.daily=[]);a.push(recovered);if(a.length>USAGE_HISTORY_LIMITS.daily)a.splice(0,a.length-USAGE_HISTORY_LIMITS.daily);}else{markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,missRx,missTx,'Lebih dari satu pergantian hari; counter bulanan hanya memberi total gabungan.');}}else addUsageGap(prev.dayKey,date,Math.max(0,missRx),Math.max(0,missTx),'Counter bulanan tidak konsisten dengan counter harian.');}
@@ -3877,7 +4232,7 @@ Channel: — · Max. Association: —</div></div>
         function isUsageValueVisible(el){if(!el||!el.isConnected||document.visibilityState==='hidden')return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
         function animateUsageRollover(period){const roll=dataUsageState.rollover[period],renderer=usageRenderers[period];if(!roll?.pending||!renderer||!isUsageValueVisible(renderer.el)||usageAnimations[period])return;const anim={from:Math.max(0,Number(roll.from_total)||0),target:Math.max(0,Number(roll.target_total)||0),startedAt:0};usageAnimations[period]=anim;const tick=ts=>{if(!isUsageValueVisible(renderer.el)){usageAnimations[period]=null;return;}if(!anim.startedAt)anim.startedAt=ts;const p=Math.min(1,(ts-anim.startedAt)/3000),e=.5-Math.cos(Math.PI*p)/2;renderer.el.textContent=renderer.format(anim.from+(anim.target-anim.from)*e);if(p<1)requestAnimationFrame(tick);else{renderer.el.textContent=renderer.format(anim.target);dataUsageState.rollover[period].pending=false;usageAnimations[period]=null;saveDataUsageFile();}};renderer.el.textContent=renderer.format(anim.from);requestAnimationFrame(tick);}
         function renderUsagePeriodValue(period,el,total,fmt){if(!el)return;usageRenderers[period]={el,format:fmt};const roll=dataUsageState.rollover[period],target=Math.max(0,Number(total)||0);if(roll?.pending){roll.target_total=target;if(usageAnimations[period])usageAnimations[period].target=target;else animateUsageRollover(period);if(!usageAnimations[period])el.textContent=fmt(target);saveDataUsageFile();}else el.textContent=fmt(target);}
-        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(r?.success)stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson)stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){console.warn('Gagal memuat data_usage.json:',e);}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
+        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
@@ -3952,7 +4307,7 @@ Channel: — · Max. Association: —</div></div>
             const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
             const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
             if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
-            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—') + ' · Wi-Fi: ' + wifiGlobal;
+            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—');
 
             const formatBytes = (raw) => {
                 const n = Number(raw);
@@ -4058,6 +4413,34 @@ reconcileUsageCounters({
                     el('insight-wan-uptime').textContent=(days?days+'h ':'')+hours+'j '+minutes+'m '+seconds+'d';
                 }else el('insight-wan-uptime').textContent='—';
             }
+            const routerValue=value=>value&&typeof value==='object'?(value.value??value.address??value.status??''):value;
+            const wanRaw=String(routerValue(data?.current_wan_status)||'').trim();
+            const wanCode=wanRaw.toLowerCase();
+            const wanConnected=wanCode.includes('connected')&&!wanCode.includes('disconnected');
+            const towerAvailable=Number(data?.signalbar)>0;
+            const internetAvailable=data?.internet_ok===true;
+            const wanIp=String(routerValue(data?.mwan_wanlan1_wan_ipaddr)||routerValue(data?.ipv4_address)||'—');
+            const dnsPrimary=String(routerValue(data?.mwan_wanlan1_prefer_dns_auto)||'');
+            const dnsBackup=String(routerValue(data?.mwan_wanlan1_standby_dns_auto)||'');
+            const interfaceName=String(routerValue(data?.current_wan_interface)||routerValue(data?.mwan_wanlan1_wan_ifname)||'—');
+            const setWanText=(id,value)=>{const node=el(id);if(node)node.textContent=value||'—';};
+            setWanText('insight-wan-diagnostic-status',wanRaw?(wanConnected?'Tersambung · '+wanRaw:'Tidak tersambung · '+wanRaw):'Status WAN tidak tersedia');
+            setWanText('insight-wan-diagnostic-path',(towerAvailable?'Tower terdeteksi':'Tower tidak terdeteksi')+' · '+(internetAvailable?'Internet terjangkau':'Internet gagal/tidak terjangkau'));
+            setWanText('insight-wan-diagnostic-session',data?._authenticated===true?'Sesi terautentikasi':'Login tambahan belum aktif');
+            setWanText('insight-wan-diagnostic-ip',wanIp);
+            setWanText('insight-wan-diagnostic-dns',(dnsPrimary||'—')+' / '+(dnsBackup||'—'));
+            setWanText('insight-wan-diagnostic-interface',interfaceName);
+            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':!wanConnected?'WAN dilaporkan tidak tersambung oleh router.':!towerAvailable?'WAN tersambung, tetapi telemetry tower tidak tersedia.':!internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal.':'WAN, tower, dan pemeriksaan internet terpantau normal.';
+            setWanText('insight-wan-diagnostic-reason',diagnosis);
+            setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
+            const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
+            const latestOutage=outageHistory[0];
+            const outageText=wanOutageStartedAt
+                ?'Sedang berlangsung sejak '+new Date(wanOutageStartedAt).toLocaleString('id-ID')+' · '+(wanOutageReason||'Gangguan koneksi')
+                :latestOutage
+                    ?new Date(latestOutage.ended_at).toLocaleString('id-ID')+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
+                    :'Belum ada event outage yang tercatat selama aplikasi berjalan.';
+            setWanText('insight-wan-diagnostic-outage',outageText);
             const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
@@ -4066,36 +4449,130 @@ reconcileUsageCounters({
             if(liveEvents.length){persistedKeylogEvents=liveEvents;saveMonitoringFile('keylog',{version:1,events:persistedKeylogEvents});}
             const events=(liveEvents.length?liveEvents:persistedKeylogEvents).slice(-6).reverse();
             if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
-            const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
-            const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
-            const lan=Array.isArray(r['zwrt_router.api.router_get_modified_lan_hostname']?.devices)?r['zwrt_router.api.router_get_modified_lan_hostname'].devices:[];
-            const validMac=v=>{const m=String(v||'').toUpperCase();return /^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$/.test(m)&&m!=='00:00:00:00:00:00'&&m!=='FF:FF:FF:FF:FF:FF';};
-            const key=v=>validMac(v.mac_address||v.mac)?String(v.mac_address||v.mac).toUpperCase():'unknown:'+String(v.ip_address||'')+':'+String(v.hostname||'');
+            const onlineRoot=r['zwrt_router.api.router_wireless_access_list']||{};
+            const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
+            const lanRoot=r['zwrt_router.api.router_get_modified_lan_hostname']||{};
+            const rows=(value,keys)=>{
+                if(Array.isArray(value))return value.filter(v=>v&&typeof v==='object');
+                if(!value||typeof value!=='object')return [];
+                for(const name of keys)if(Array.isArray(value[name]))return value[name].filter(v=>v&&typeof v==='object');
+                return [];
+            };
+            const online=rows(onlineRoot.wireless_access_list_info||onlineRoot,['wireless_access_list_info','devices','list','clients']);
+            const offline=rows(offlineRoot.offline_list_info||offlineRoot,['offline_list_info','devices','list','clients']);
+            const lan=rows(lanRoot.devices||lanRoot,['devices','list','clients']);
+            const pick=(v,names)=>{for(const name of names){const value=v?.[name];if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';};
+            const macOf=v=>{
+                const raw=String(pick(v,['mac_address','mac','macaddr','mac_addr','device_mac','station_mac'])||'').trim().toUpperCase();
+                if(!/^[0-9A-F]{2}([:-]?[0-9A-F]{2}){5}$/.test(raw))return '';
+                const compact=raw.replace(/[:-]/g,'');
+                if(compact==='000000000000'||compact==='FFFFFFFFFFFF')return '';
+                return compact.match(/.{2}/g).join(':');
+            };
+            const ipOf=v=>String(pick(v,['ip_address','ip','ipv4','ipaddr','address'])||'').trim();
+            const nameOf=v=>String(pick(v,['hostname','host_name','device_name','name','client_name'])||'').trim();
+            const key=v=>{
+                const mac=macOf(v),ip=ipOf(v),name=nameOf(v).toLowerCase();
+                return mac?'mac:'+mac:ip?'ip:'+ip:name?'host:'+name:'';
+            };
             const storageKey='ira_router_connected_device_history_v1';let history={...persistedDeviceHistory};
             try{const legacy=JSON.parse(localStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
             const current=new Map();
-            offline.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'offline'});});
-            online.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'online'});});
-            const now=new Date().toISOString();
-            for(const [id,v] of current){if(id==='unknown::')continue;const old=history[id]||{},access=String(v.access_time||''),validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
-                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname:(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device',ip_address:v.ip_address||old.ip_address||'',interface_type:v.interface_type||old.interface_type||'',address_source:v.address_source||old.address_source||'',first_seen:old.first_seen||(validTime?access:now),last_seen:validTime?access:(old.last_seen||''),last_offline:v.offline_time||old.last_offline||'',status:v._status,last_observed:now,source:'ZTE Wi-Fi'};
+            const mergeCurrent=(v,status,source)=>{
+                let id=key(v);if(!id)return;
+                let previous=current.get(id),previousId=id;
+                const ip=ipOf(v);
+                if(!previous&&ip){
+                    for(const [candidateId,candidate] of current){
+                        if(ipOf(candidate)===ip){previous=candidate;previousId=candidateId;break;}
+                    }
+                }
+                if(previous&&previousId!==id)current.delete(previousId);
+                if(previous&&!macOf(v))id=previousId;
+                current.set(id,{...previous,...v,
+                    mac_address:macOf(v)||previous?.mac_address||'',
+                    ip_address:ip||previous?.ip_address||'',
+                    hostname:nameOf(v)||previous?.hostname||'',
+                    _status:status==='online'||previous?._status!=='online'?status:previous._status,
+                    _source:source});
+            };
+            offline.forEach(v=>mergeCurrent(v,'offline','ZTE Wi-Fi offline list'));
+            online.forEach(v=>mergeCurrent(v,'online','ZTE Wi-Fi connected list'));
+            const lanByMac=new Map();
+            lan.forEach(v=>{const mac=macOf(v);if(mac)lanByMac.set(mac,v);});
+            // Endpoint ini berisi registry hostname LAN, bukan bukti bahwa client sedang online.
+            // Gunakan hanya untuk memperkaya record Wi-Fi dengan MAC yang sama.
+            for(const value of current.values()){
+                const lanMatch=value.mac_address?lanByMac.get(value.mac_address):null;
+                if(lanMatch){
+                    const lanName=nameOf(lanMatch);
+                    if((!value.hostname||value.hostname==='--')&&lanName)value.hostname=lanName;
+                    value.lan_hostname=lanName||value.lan_hostname||'';
+                    value.lan_registered=true;
+                }
+            }
+            const nowMs=Date.now(),now=new Date(nowMs).toISOString();
+            for(const [id,v] of current){
+                const old=history[id]||{},access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
+                const validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
+                const hostname=(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device';
+                const names=Array.isArray(old.name_history)?old.name_history.slice(-19):[];
+                if(old.hostname&&hostname!=='Unknown Device'&&old.hostname!==hostname)names.push({name:hostname,changed_at:now});
+                const previousObserved=Date.parse(old.last_observed||'');
+                const observedGap=Number.isFinite(previousObserved)?nowMs-previousObserved:0;
+                const measuredOnline=Number(old.detected_duration_ms)||0;
+                const detectedDuration=measuredOnline+(old.status==='online'&&v._status==='online'&&observedGap>0&&observedGap<=15000?observedGap:0);
+                const becameOffline=v._status==='offline'&&old.status==='online';
+                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname,
+                    ip_address:v.ip_address||old.ip_address||'',
+                    interface_type:pick(v,['interface_type','connection_type','network_type','type'])||old.interface_type||'Wi-Fi',
+                    band:pick(v,['band','wifi_band','frequency_band','radio'])||old.band||'',
+                    address_source:pick(v,['address_source','ip_source'])||old.address_source||'',
+                    first_seen:old.first_seen||(validTime?access:now),
+                    last_seen:v._status==='online'?(validTime?access:now):(old.last_seen||''),
+                    router_access_time:validTime?access:(old.router_access_time||''),
+                    last_offline:pick(v,['offline_time','disconnect_time'])||(becameOffline?now:old.last_offline||''),
+                    last_status_change:old.status!==v._status?now:(old.last_status_change||now),
+                    status:v._status,last_observed:now,detected_duration_ms:detectedDuration,
+                    name_history:names,lan_hostname:v.lan_hostname||old.lan_hostname||'',
+                    lan_registered:!!(v.lan_registered||old.lan_registered),
+                    source:v._source||old.source||'ZTE Wi-Fi'};
             }
             persistedDeviceHistory=history;
             if(lan.length)persistedLanDevices=lan.slice(0,128);
             try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
-            saveMonitoringFile('device',{version:1,devices:history,lan_devices:persistedLanDevices});
+            saveMonitoringFile('device',{version:2,devices:history,lan_devices:persistedLanDevices});
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
-            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · Interface: '+(v.interface_type||'Wi-Fi')+'\\nLast seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?'\\nOffline sejak: '+v.last_offline:''));
-            const noLive=!online.length&&!offline.length;
-            if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
+            const lines=entries.slice(0,64).map(v=>{
+                const state=v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN';
+                const names=Array.isArray(v.name_history)&&v.name_history.length?'\\nNama sebelumnya: '+v.name_history.slice(-3).map(item=>item.name).join(' → '):'';
+                return state+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · '+(v.band||v.interface_type||'Interface tidak diketahui')+'\\nFirst seen: '+(v.first_seen||'Tidak diketahui')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+'\\nDurasi terdeteksi: '+formatDurationMs(v.detected_duration_ms||0)+(v.last_offline?'\\nOffline sejak: '+v.last_offline:'')+names;
+            });
+            const liveValues=[...current.values()];
+            const onlineCount=liveValues.filter(v=>v._status==='online').length;
+            const offlineCount=liveValues.filter(v=>v._status==='offline').length;
+            const noLive=liveValues.length===0;
+            if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+onlineCount+' online · '+offlineCount+' offline'+(noLive?' · tidak ada data live':'');
             const lanDisplay=lan.length?lan:persistedLanDevices;
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(v.hostname||'Unknown')+'\\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\\n\\n'):'');
-            const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
-            add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
-            const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(nameOf(v)||'Unknown')+'\\nMAC: '+(macOf(v)||'MAC tidak tersedia')).join('\\n\\n'):'');
+            // Ignore absent/blank router fields: Number(null) and Number('') are 0,
+            // which previously produced false Quality Scores (often 100/100) for missing metrics.
+            const scores=[];
+            const add=(raw,min,max)=>{
+                if(raw===null||raw===undefined||String(raw).trim()==='')return;
+                const value=Number(raw);
+                if(!Number.isFinite(value))return;
+                const normalized=Math.max(0,Math.min(1,(value-min)/(max-min)));
+                scores.push(Math.round(normalized*100));
+            };
+            add(data?.signalbar,0,5);
+            add(data?.nr5g_rsrp,-120,-80);
+            add(data?.nr5g_rsrq,-20,-8);
+            add(data?.nr5g_snr,0,30);
+            const q=scores.length?Math.max(0,Math.min(100,Math.round(scores.reduce((a,b)=>a+b,0)/scores.length))):null;
             const category=q===null?'Belum tersedia':q>=80?'Sangat Baik':q>=65?'Baik':q>=45?'Cukup':'Buruk';
             if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
-            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi';
+            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi aplikasi (bukan metrik resmi operator)';
             recordNetworkQualityHistory(q);renderAutoReconnectHistory();renderSpeedBenchmarkHistory();
         }
         function escapeRouterHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
@@ -4478,45 +4955,110 @@ def _load_frontend_runtime_asset(filename):
 
 
 def _embed_frontend_css(html, marker, filename):
-    """Embed precompiled, offline Tailwind CSS; no browser-side compiler/runtime is required."""
-    source = _load_frontend_runtime_asset(filename)
+    """Embed local Tailwind CSS and keep a CDN stylesheet fallback for missing/broken local assets."""
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
-    replacement = "<style>" + source + "</style>" + "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {}; window.__iraFrontendRuntimeStatus.tailwindCssEmbedded = true;</script>"
+    fallback = (
+        "<script>(function(){"
+        "window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+        "window.__iraLoadTailwindCssFallback=function(reason){"
+        "var st=window.__iraFrontendRuntimeStatus;"
+        "if(st.tailwindCssFallbackStarted)return;st.tailwindCssFallbackStarted=true;"
+        "var link=document.createElement('link');link.rel='stylesheet';link.id='ira-tailwind-css-cdn-fallback';"
+        "link.href='https://cdn.jsdelivr.net/gh/TheKingTermux/ira-zte-live-signal-charts@main/build-assets/frontend/tailwind.min.css';"
+        "link.onload=function(){st.tailwindCssSource='CDN';st.tailwindCssFallbackLoaded=true;"
+        "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_loaded',String(reason||'Local Tailwind CSS tidak aktif'));};"
+        "link.onerror=function(){st.tailwindCssFallbackLoaded=false;"
+        "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_failed','Gagal memuat CSS Tailwind lokal dan CDN: '+String(reason||''));};"
+        "document.head.appendChild(link);};"
+        "window.__iraFrontendRuntimeStatus.tailwindCssEmbedded=false;"
+        "window.__iraLoadTailwindCssFallback('Aset Tailwind CSS lokal tidak tersedia saat startup');"
+        "})();</script>"
+    )
+    try:
+        source = _load_frontend_runtime_asset(filename)
+        if not source.strip():
+            raise RuntimeError("Aset Tailwind CSS lokal kosong.")
+        replacement = (
+            "<style>" + source + "</style>"
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeStatus.tailwindCssEmbedded=true;"
+            "window.__iraFrontendRuntimeStatus.tailwindCssSource='local';"
+            "window.__iraLoadTailwindCssFallback=window.__iraLoadTailwindCssFallback||function(reason){"
+            "var st=window.__iraFrontendRuntimeStatus;if(st.tailwindCssFallbackStarted)return;"
+            "st.tailwindCssFallbackStarted=true;var link=document.createElement('link');link.rel='stylesheet';"
+            "link.id='ira-tailwind-css-cdn-fallback';"
+            "link.href='https://cdn.jsdelivr.net/gh/TheKingTermux/ira-zte-live-signal-charts@main/build-assets/frontend/tailwind.min.css';"
+            "link.onload=function(){st.tailwindCssSource='CDN';st.tailwindCssFallbackLoaded=true;"
+            "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_loaded',String(reason||''));};"
+            "link.onerror=function(){st.tailwindCssFallbackLoaded=false;"
+            "if(window.__iraReportStartup)window.__iraReportStartup('tailwind_cdn_fallback_failed',String(reason||'CDN CSS gagal dimuat'));};"
+            "document.head.appendChild(link);};</script>"
+        )
+    except Exception as error:
+        replacement = fallback.replace(
+            "Aset Tailwind CSS lokal tidak tersedia saat startup",
+            "Aset Tailwind CSS lokal gagal dibaca: " + str(error).replace("\\", "\\\\").replace("'", "\\'")
+        )
     return html.replace(marker, replacement, 1)
 
 
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed local JavaScript and expose verified global availability for WebView diagnostics."""
-    source = _load_frontend_runtime_asset(filename)
+    """Embed local Chart.js first; block parsing for CDN fallback before app code executes."""
+    if html.count(marker) != 1:
+        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
-    status_key = "tailwindBundleExecuted" if runtime_name == "tailwind" else "chartBundleExecuted"
-    status_check = (
-        "<script>window.__iraFrontendRuntimeStatus = window.__iraFrontendRuntimeStatus || {};"
-        f"window.__iraFrontendRuntimeStatus.{status_key} = true;"
-        + ("window.__iraFrontendRuntimeStatus.chartGlobalAvailable = typeof window.Chart === 'function';" if runtime_name == "chart" else "")
-        + "</script>"
-    )
-    # Report success only after the bundle has actually executed. The previous order
-    # marked a bundle as loaded before its source ran, making startup diagnostics misleading.
+    try:
+        source = _load_frontend_runtime_asset(filename)
+        if not source.strip():
+            raise RuntimeError(f"Aset {runtime_name} lokal kosong.")
+    except Exception:
+        if runtime_name != "chart":
+            raise
+        replacement = (
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
+            "window.__iraFrontendRuntimeStatus.chartSource='CDN';"
+            "document.write(\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
+            "onload='window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\/script>\");"
+            "</script>"
+        )
+        return html.replace(marker, replacement, 1)
+
     if runtime_name == "chart":
         error_capture = (
-            "<script>window.__iraFrontendRuntimeErrors = window.__iraFrontendRuntimeErrors || [];"
-            "window.addEventListener('error', function(event) {"
-            "window.__iraFrontendRuntimeErrors.push(String(event.message || 'JavaScript error'));"
-            "});</script>"
+            "<script>window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
+            "window.addEventListener('error',function(event){window.__iraFrontendRuntimeErrors.push(String(event.message||'JavaScript error'));});"
+            "window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
+            "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;st.chartFallbackReason=String(reason||'');"
+            "st.chartSource='CDN';"
+            "document.write(\"<script src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js' "
+            "onload='window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=!!window.Chart;'><\\/script>\");};</script>"
         )
         bundle_script = (
             "<script>(function(exports, module, define){\n" + source +
             "\n}).call(window, undefined, undefined, undefined);"
-            "if (typeof window.Chart !== 'function' && typeof globalThis.Chart === 'function') window.Chart = globalThis.Chart;"
+            "if(typeof window.Chart!=='function'&&typeof globalThis.Chart==='function')window.Chart=globalThis.Chart;"
             "</script>"
+        )
+        status_check = (
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeStatus.chartBundleExecuted=typeof window.Chart==='function';"
+            "window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart==='function';"
+            "if(window.__iraFrontendRuntimeStatus.chartGlobalAvailable)window.__iraFrontendRuntimeStatus.chartSource='local';"
+            "else window.__iraLoadChartFallback('Bundle Chart.js lokal gagal menghasilkan window.Chart.');</script>"
         )
         replacement = error_capture + bundle_script + status_check
     else:
-        replacement = "<script>\n" + source + "\n</script>" + status_check
-    if html.count(marker) != 1:
-        raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
+        replacement = (
+            "<script>\n" + source + "\n</script>"
+            "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
+            "window.__iraFrontendRuntimeStatus.tailwindBundleExecuted=true;"
+            "window.__iraFrontendRuntimeStatus.tailwindRuntimeSource='local';</script>"
+        )
     return html.replace(marker, replacement, 1)
 
 
@@ -5525,6 +6067,10 @@ class Api:
         # Ping dashboard: sesi HTTPS dipertahankan (keep-alive) untuk cadangan bila ICMP tidak tersedia.
         self._ping_session = requests.Session()
         self._ping_warm = False
+        # Ping Tools: stream output per baris agar balasan tampil segera seperti CLI.
+        self._ping_tool_lock = threading.Lock()
+        self._ping_tool_jobs = {}
+        self._ping_tool_next_id = 0
         # Konfigurasi pengguna (alamat router) disimpan di berkas JSON.
         self._config_file = _user_config_dir() / "config.json"
         self._history_file = self._config_file.with_name("history.json")
@@ -5537,6 +6083,8 @@ class Api:
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
+        # Catat lokasi absolut file persisten sejak startup agar folder aktif EXE jelas.
+        self._log_storage_file_locations()
         # Router login state is memory-only: never persisted to config or diagnostic files.
         self._router_session_token = None
         self._router_session_expiry = 0.0
@@ -5550,6 +6098,34 @@ class Api:
         self._router_webtoken_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
+
+    def _storage_file_paths(self):
+        return {
+            "config.json": str(self._config_file.resolve()),
+            "history.json": str(self._history_file.resolve()),
+            "device.json": str(self._device_file.resolve()),
+            "keylog.json": str(self._keylog_file.resolve()),
+            "data_usage.json": str(self._data_usage_file.resolve()),
+            "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
+        }
+
+    def _log_storage_file_locations(self):
+        paths = self._storage_file_paths()
+        for name, file_path in paths.items():
+            path = Path(file_path)
+            try:
+                exists = path.is_file()
+                stat = path.stat() if exists else None
+                size = stat.st_size if stat else None
+                modified = datetime.fromtimestamp(stat.st_mtime, timezone.utc).astimezone().isoformat(timespec="seconds") if stat else None
+            except OSError:
+                exists, size, modified = False, None, None
+            self._errors.add(
+                "storage_paths", "resolved", f"Lokasi file {name}",
+                dedupe_key=("storage_paths", name, file_path), level="info",
+                file=name, file_path=file_path, exists=exists, size_bytes=size, modified_at=modified,
+            )
+        _write_startup_log("storage_paths", json.dumps(paths, ensure_ascii=False))
 
     def log_startup_event(self, event, detail=""):
         _write_startup_log(str(event)[:100], str(detail)[:1800])
@@ -5580,19 +6156,90 @@ class Api:
         self._errors.clear()
         return {"success": True}
 
+    @staticmethod
+    def _json_data_summary(data):
+        """Ringkasan struktur JSON tanpa mengekspor nilai sensitif atau isi lengkap file."""
+        if isinstance(data, dict):
+            arrays = {str(key): len(value) for key, value in data.items() if isinstance(value, list)}
+            return {
+                "root_type": "object",
+                "key_count": len(data),
+                "keys": sorted(str(key) for key in data.keys())[:40],
+                "array_counts": arrays,
+            }
+        if isinstance(data, list):
+            return {"root_type": "array", "item_count": len(data)}
+        return {"root_type": type(data).__name__}
+
+    def _record_json_io(self, path, operation, status, data=None, error=None, **details):
+        """Masukkan hasil aktual baca/tulis JSON ke Debug Log; nilai file tidak dicatat."""
+        file_name = Path(path).name
+        level = "error" if error is not None or status == "error" else "info"
+        message = f"{file_name} {operation}: {status}"
+        if error is not None:
+            message += f" ({type(error).__name__}: {error})"
+        summary = self._json_data_summary(data) if data is not None else {}
+        summary.update(details)
+        dedupe_key = (
+            "json", file_name, operation, status,
+            type(error).__name__ if error is not None else "",
+            str(error)[:120] if error is not None else "",
+        )
+        self._errors.add(
+            "json", f"{file_name}:{operation}", message,
+            dedupe_key=dedupe_key, level=level,
+            file=file_name, file_path=str(Path(path).resolve()), file_operation=operation, status=status, **summary,
+        )
+
     def get_history_json(self):
         """Read non-sensitive signal history and alert preferences from beside config.json."""
         with self._history_lock:
             try:
-                data = json.loads(self._history_file.read_text(encoding="utf-8")) if self._history_file.is_file() else {}
-                if not isinstance(data, dict):
+                if not self._history_file.is_file():
                     data = {}
-            except (OSError, ValueError):
-                data = {}
+                    self._record_json_io(self._history_file, "read", "missing", data=data, default_initialized=True)
+                else:
+                    raw_text = self._history_file.read_text(encoding="utf-8")
+                    recovered = False
+                    try:
+                        data = json.loads(raw_text)
+                    except json.JSONDecodeError:
+                        # Recover only the unambiguous JSON trailing-comma case.
+                        # Keep the original bytes in a timestamped backup before replacing it.
+                        repaired_text = re.sub(r",(\s*[}\]])", r"\1", raw_text)
+                        if repaired_text == raw_text:
+                            raise
+                        data = json.loads(repaired_text)
+                        backup_path = self._history_file.with_name(
+                            self._history_file.name + f".corrupt-{time.time_ns()}.bak"
+                        )
+                        backup_path.write_text(raw_text, encoding="utf-8")
+                        temp_path = self._history_file.with_name(self._history_file.name + ".recovered.tmp")
+                        try:
+                            temp_path.write_text(repaired_text, encoding="utf-8")
+                            os.replace(temp_path, self._history_file)
+                        finally:
+                            try:
+                                temp_path.unlink(missing_ok=True)
+                            except OSError:
+                                pass
+                        raw_text = repaired_text
+                        recovered = True
+                    if not isinstance(data, dict):
+                        raise ValueError("Root history.json harus berupa objek JSON.")
+                    self._record_json_io(
+                        self._history_file, "read", "recovered" if recovered else "loaded",
+                        data=data, size_bytes=len(raw_text.encode("utf-8")),
+                        backup=backup_path.name if recovered else None,
+                    )
+            except (OSError, ValueError) as e:
+                self._record_json_io(self._history_file, "read", "error", error=e)
+                return {"success": False, "error": f"{type(e).__name__}: {e}"}
         return {"success": True, "data": data}
 
     def save_history_json(self, payload):
-        """Atomically persist bounded signal/uptime history; credentials are never accepted."""
+        """Atomically persist history.json and verify the exact file that was written."""
+        temp = None
         try:
             data = json.loads(payload) if isinstance(payload, str) else payload
             if not isinstance(data, dict):
@@ -5603,56 +6250,145 @@ class Api:
             quality_history = data.get("quality_score_history", [])
             if not isinstance(samples, list) or not isinstance(daily, list) or not isinstance(settings, dict) or not isinstance(quality_history, list):
                 raise ValueError("Struktur history.json tidak valid.")
+
             clean_samples = []
             for item in samples[-15000:]:
                 if not isinstance(item, dict):
                     continue
                 stamp = item.get("timestamp")
                 if isinstance(stamp, (int, float)) and stamp > 0:
-                    clean_samples.append({"timestamp": stamp, "rsrp": item.get("rsrp"), "rssi": item.get("rssi"),
-                        "rsrq": item.get("rsrq"), "sinr": item.get("sinr"), "pci": str(item.get("pci") or "")[:40]})
+                    clean_samples.append({
+                        "timestamp": stamp, "rsrp": item.get("rsrp"), "rssi": item.get("rssi"),
+                        "rsrq": item.get("rsrq"), "sinr": item.get("sinr"),
+                        "pci": str(item.get("pci") or "")[:40],
+                    })
+
             clean_daily = []
             for item in daily[:14]:
                 if isinstance(item, dict) and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", str(item.get("day", ""))):
-                    clean_daily.append({"day": str(item["day"]), "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
-                        "down_ms": max(0, int(item.get("down_ms", 0) or 0)), "samples": max(0, int(item.get("samples", 0) or 0))})
+                    clean_daily.append({
+                        "day": str(item["day"]),
+                        "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
+                        "down_ms": max(0, int(item.get("down_ms", 0) or 0)),
+                        "samples": max(0, int(item.get("samples", 0) or 0)),
+                    })
+
             clean_quality_history = []
             for item in quality_history[-10080:]:
-                if isinstance(item, dict):
-                    stamp, score = item.get("timestamp"), item.get("score")
-                    try:
-                        stamp, score = float(stamp), float(score)
-                        if 0 < stamp < 1000000000000: stamp *= 1000
-                    except (TypeError, ValueError):
-                        stamp, score = 0, -1
-                    if stamp > 0 and 0 <= score <= 100:
-                        clean_quality_history.append({"timestamp": stamp, "score": int(round(score)),
-                            "reason": str(item.get("reason") or "snapshot")[:20]})
-            clean_settings = {"enabled": bool(settings.get("enabled", True)),
+                if not isinstance(item, dict):
+                    continue
+                stamp, score = item.get("timestamp"), item.get("score")
+                try:
+                    stamp, score = float(stamp), float(score)
+                    if 0 < stamp < 1000000000000:
+                        stamp *= 1000
+                except (TypeError, ValueError):
+                    stamp, score = 0, -1
+                if stamp > 0 and 0 <= score <= 100:
+                    clean_quality_history.append({
+                        "timestamp": int(stamp) if stamp == int(stamp) else stamp,
+                        "score": int(round(score)),
+                    })
+
+            clean_settings = {
+                "enabled": bool(settings.get("enabled", True)),
                 "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
                 "rsrq": max(-40, min(0, float(settings.get("rsrq", -18)))),
-                "snr": max(-20, min(50, float(settings.get("snr", 3))))}
-            clean = {"version": 1, "signal_history": clean_samples,
-                "quality_score_history": clean_quality_history,
-                "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
-            encoded = json.dumps(clean, ensure_ascii=False, indent=2)
-            if len(encoded) > 8 * 1024 * 1024:
-                raise ValueError("Ukuran history.json melebihi batas 8 MB.")
+                "snr": max(-20, min(50, float(settings.get("snr", 3)))),
+            }
+
+            # Cap history.json at 5 MB by dropping oldest samples first.
+            history_max_bytes = 5 * 1024 * 1024
+
+            def encode_history(sig, qual):
+                result = {
+                    "version": 1,
+                    "signal_history": sig,
+                    "quality_score_history": qual,
+                    "smart_signal_settings": clean_settings,
+                    "daily_uptime_history": clean_daily,
+                }
+                encoded_text = json.dumps(result, ensure_ascii=False, indent=2)
+                return encoded_text, result
+
+            encoded, clean = encode_history(clean_samples, clean_quality_history)
+            while len(encoded.encode("utf-8")) > history_max_bytes and (clean_samples or clean_quality_history):
+                if len(clean_samples) >= len(clean_quality_history) and clean_samples:
+                    clean_samples = clean_samples[max(1, len(clean_samples) // 20):]
+                elif clean_quality_history:
+                    clean_quality_history = clean_quality_history[max(1, len(clean_quality_history) // 20):]
+                encoded, clean = encode_history(clean_samples, clean_quality_history)
+            encoded_bytes = encoded.encode("utf-8")
+            if len(encoded_bytes) > history_max_bytes:
+                raise ValueError("Ukuran history.json melebihi batas 5 MB setelah pemangkasan.")
+
             with self._history_lock:
                 self._history_file.parent.mkdir(parents=True, exist_ok=True)
-                temp = self._history_file.with_suffix(".tmp")
-                temp.write_text(encoded, encoding="utf-8")
+                temp = self._history_file.with_name(
+                    f"{self._history_file.name}.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}.tmp"
+                )
+                # Flush bytes to disk before replacing the destination. A unique temporary
+                # filename also prevents stale temp-file collisions between app instances.
+                with temp.open("wb") as stream:
+                    stream.write(encoded_bytes)
+                    stream.flush()
+                    os.fsync(stream.fileno())
                 os.replace(temp, self._history_file)
-            return {"success": True}
+                temp = None
+
+                # Verify the destination, not merely the temporary file or API return value.
+                verified_text = self._history_file.read_text(encoding="utf-8")
+                verified_data = json.loads(verified_text)
+                if verified_data != clean:
+                    raise IOError("Verifikasi history.json gagal: isi file berbeda dari payload yang ditulis.")
+                stat = self._history_file.stat()
+                size_bytes = stat.st_size
+                modified_at = datetime.fromtimestamp(
+                    stat.st_mtime, timezone.utc
+                ).astimezone().isoformat(timespec="seconds")
+                verified_quality_count = len(verified_data.get("quality_score_history", []))
+                verified_signal_count = len(verified_data.get("signal_history", []))
+
+            details = {
+                "size_bytes": size_bytes,
+                "verified": True,
+                "quality_records": verified_quality_count,
+                "signal_records": verified_signal_count,
+                "modified_at": modified_at,
+            }
+            self._record_json_io(self._history_file, "write", "saved", data=clean, **details)
+            return {
+                "success": True, "verified": True,
+                "file_path": str(self._history_file.resolve()),
+                "size_bytes": size_bytes, "modified_at": modified_at,
+                "quality_records": verified_quality_count,
+                "signal_records": verified_signal_count,
+            }
         except Exception as e:
-            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+            self._record_json_io(self._history_file, "write", "error", error=e)
+            return {"success": False, "verified": False, "error": f"{type(e).__name__}: {e}"}
+        finally:
+            if temp is not None:
+                try:
+                    temp.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def _read_aux_json(self, path):
         with self._aux_json_lock:
             try:
-                data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-                return data if isinstance(data, (dict, list)) else {}
-            except (OSError, ValueError):
+                if not path.is_file():
+                    data = {}
+                    self._record_json_io(path, "read", "missing", data=data, default_initialized=True)
+                    return data
+                raw_text = path.read_text(encoding="utf-8")
+                data = json.loads(raw_text)
+                if not isinstance(data, (dict, list)):
+                    raise ValueError("Root JSON harus berupa objek atau array.")
+                self._record_json_io(path, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
+                return data
+            except (OSError, ValueError) as e:
+                self._record_json_io(path, "read", "error", error=e)
                 return {}
 
     def _save_aux_json(self, path, payload):
@@ -5668,8 +6404,10 @@ class Api:
                 temp = path.with_suffix(".tmp")
                 temp.write_text(encoded, encoding="utf-8")
                 os.replace(temp, path)
+            self._record_json_io(path, "write", "saved", data=data, size_bytes=len(encoded.encode("utf-8")))
             return {"success": True}
         except Exception as e:
+            self._record_json_io(path, "write", "error", error=e)
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def get_device_json(self):
@@ -5685,7 +6423,22 @@ class Api:
         return self._save_aux_json(self._keylog_file, payload)
 
     def get_data_usage_json(self):
-        return {"success": True, "data": self._read_aux_json(self._data_usage_file)}
+        # A corrupted/unreadable archive must never be treated as an empty archive:
+        # the frontend would otherwise overwrite the existing file with a blank snapshot.
+        with self._aux_json_lock:
+            try:
+                if not self._data_usage_file.is_file():
+                    self._record_json_io(self._data_usage_file, "read", "missing", data={}, default_initialized=True)
+                    return {"success": True, "data": {}, "missing": True}
+                raw_text = self._data_usage_file.read_text(encoding="utf-8")
+                data = json.loads(raw_text)
+                if not isinstance(data, dict):
+                    raise ValueError("Root data_usage.json harus berupa objek.")
+                self._record_json_io(self._data_usage_file, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
+                return {"success": True, "data": data}
+            except (OSError, ValueError) as e:
+                self._record_json_io(self._data_usage_file, "read", "error", error=e)
+                return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def save_data_usage_json(self, payload):
         return self._save_aux_json(self._data_usage_file, payload)
@@ -5696,6 +6449,7 @@ class Api:
             "frozen": bool(getattr(sys, "frozen", False)), "router_ip": self._router_ip(),
             "speed_test_endpoint": SPEED_TEST_ENDPOINT,
             "speed_test_fallbacks": list(SpeedTestEngine.FALLBACK_DOWNLOADS),
+            "data_file_paths": self._storage_file_paths(),
         }
 
     @_record_failures("export", skip_params=("payload",))
@@ -5711,7 +6465,9 @@ class Api:
             report = json.loads(payload)
             if isinstance(report, dict):
                 # Semua error yang terjadi selama aplikasi dipakai (mis. HTTP 403 pada speed test) ikut diekspor.
-                report["backend_errors"] = self._errors.snapshot()
+                all_backend_logs = self._errors.snapshot()
+                report["backend_errors"] = all_backend_logs
+                report["json_file_diagnostics"] = [entry for entry in all_backend_logs if entry.get("source") == "json"]
                 report["error_summary"] = self._errors.summary()
                 report["speed_test_last"] = self._speed_engine.diagnostic_snapshot()
                 report["backend_environment"] = self._diagnostic_environment()
@@ -5839,11 +6595,17 @@ class Api:
             if self._config is None:
                 data = {}
                 try:
-                    with open(self._config_file, "r", encoding="utf-8") as handle:
-                        raw = json.load(handle)
-                    if isinstance(raw, dict):
+                    if not self._config_file.is_file():
+                        self._record_json_io(self._config_file, "read", "missing", data={}, default_initialized=True)
+                    else:
+                        raw_text = self._config_file.read_text(encoding="utf-8")
+                        raw = json.loads(raw_text)
+                        if not isinstance(raw, dict):
+                            raise ValueError("Root config.json harus berupa objek JSON.")
                         data = raw
-                except (OSError, ValueError):
+                        self._record_json_io(self._config_file, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
+                except (OSError, ValueError) as e:
+                    self._record_json_io(self._config_file, "read", "error", error=e)
                     data = {}
                 ip, _ = self._normalize_router_ip(data.get("router_ip") or DEFAULT_ROUTER_IP)
                 ui = data.get("ui_settings")
@@ -5864,9 +6626,12 @@ class Api:
             path = Path(self._config_file)
             path.parent.mkdir(parents=True, exist_ok=True)
             temp = path.with_suffix(".tmp")
-            temp.write_text(json.dumps(current, indent=2), encoding="utf-8")
+            encoded = json.dumps(current, indent=2)
+            temp.write_text(encoded, encoding="utf-8")
             os.replace(temp, path)
+            self._record_json_io(path, "write", "saved", data=current, size_bytes=len(encoded.encode("utf-8")))
         except OSError as e:
+            self._record_json_io(path, "write", "error", error=e)
             return f"Tidak bisa menyimpan pengaturan: {type(e).__name__}: {e}"
         with self._config_lock:
             self._config = current
@@ -6458,41 +7223,89 @@ class Api:
         return bool(hostname_pattern.fullmatch(host))
 
     @_record_failures("ping")
-    def run_ping(self, host="1.1.1.1"):
+    def start_ping(self, host="1.1.1.1"):
+        """Mulai ping empat paket dan kembalikan ID sesi tanpa menunggu proses selesai."""
         if not self._valid_ping_host(host):
-            return {"success": False, "output": "Host/IP tidak valid. Gunakan alamat IP atau nama host DNS yang valid (maksimal 253 karakter)."}
+            return {"success": False, "error": "Host/IP tidak valid. Gunakan alamat IP atau nama host DNS yang valid (maksimal 253 karakter)."}
         host = host.strip()
+        windows = platform.system().lower() == "windows"
+        command = ["ping", "-n" if windows else "-c", "4", host]
+        options = {
+            "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
+            "text": True, "errors": "replace", "bufsize": 1, "shell": False,
+        }
+        if windows:
+            options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 0
+            options["startupinfo"] = startupinfo
         try:
-            param = "-n" if platform.system().lower() == "windows" else "-c"
-            command = ["ping", param, "20", host]
-            # Prevent a console window flashing when ping is triggered from the
-            # GUI in both frozen EXE and regular Python launches on Windows.
-            run_options = {
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-                "text": True,
-                "timeout": 60,
-                "check": False,
-                "shell": False,
-            }
-            if platform.system().lower() == "windows":
-                run_options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                startupinfo = subprocess.STARTUPINFO()
-                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                startupinfo.wShowWindow = 0
-                run_options["startupinfo"] = startupinfo
-            completed = subprocess.run(command, **run_options)
-            output = completed.stdout or ""
-            if completed.returncode == 0:
-                return {"success": True, "output": output}
-            return {"success": False, "output": output or f"Ping keluar dengan kode {completed.returncode}."}
-        except subprocess.TimeoutExpired as e:
-            partial = e.stdout or ""
-            if isinstance(partial, bytes):
-                partial = partial.decode(errors="replace")
-            return {"success": False, "output": f"Ping timeout.\n{partial}"}
+            process = subprocess.Popen(command, **options)
+            with self._ping_tool_lock:
+                self._ping_tool_next_id += 1
+                job_id = self._ping_tool_next_id
+                self._ping_tool_jobs[job_id] = {
+                    "output": "", "done": False, "success": None,
+                    "returncode": None, "error": None,
+                }
+            threading.Thread(
+                target=self._collect_ping_output, args=(job_id, process),
+                name=f"PingTools-{job_id}", daemon=True,
+            ).start()
+            return {"success": True, "job_id": job_id}
         except Exception as e:
-            return {"success": False, "output": str(e)}
+            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def _collect_ping_output(self, job_id, process):
+        """Baca stdout per baris dan publikasikan setiap balasan tanpa menunggu ping selesai."""
+        try:
+            if process.stdout is not None:
+                for line in iter(process.stdout.readline, ""):
+                    with self._ping_tool_lock:
+                        job = self._ping_tool_jobs.get(job_id)
+                        if job is not None:
+                            job["output"] += line
+                process.stdout.close()
+            returncode = process.wait(timeout=60)
+            with self._ping_tool_lock:
+                job = self._ping_tool_jobs.get(job_id)
+                if job is not None:
+                    job["done"] = True
+                    job["returncode"] = returncode
+                    job["success"] = returncode == 0
+        except Exception as e:
+            with self._ping_tool_lock:
+                job = self._ping_tool_jobs.get(job_id)
+                if job is not None:
+                    job["done"] = True
+                    job["success"] = False
+                    job["error"] = f"{type(e).__name__}: {e}"
+        finally:
+            with self._ping_tool_lock:
+                for old_id in sorted(self._ping_tool_jobs)[:-20]:
+                    old = self._ping_tool_jobs[old_id]
+                    if old.get("done"):
+                        self._ping_tool_jobs.pop(old_id, None)
+
+    def get_ping_status(self, job_id, offset=0):
+        """Ambil hanya teks baru sejak offset terakhir, beserta status proses."""
+        try:
+            job_id = int(job_id)
+            offset = max(0, int(offset))
+        except (TypeError, ValueError):
+            return {"success": False, "error": "ID sesi ping tidak valid."}
+        with self._ping_tool_lock:
+            job = self._ping_tool_jobs.get(job_id)
+            if job is None:
+                return {"success": False, "error": "Sesi ping tidak ditemukan atau sudah kedaluwarsa."}
+            output = job["output"]
+            return {
+                "success": True, "output": output[offset:],
+                "next_offset": len(output), "done": job["done"],
+                "ping_success": job["success"], "returncode": job["returncode"],
+                "error": job["error"],
+            }
 
     _PING_TIME = re.compile(r"([=<])\s*(\d+(?:[.,]\d+)?)\s*ms", re.IGNORECASE)
 

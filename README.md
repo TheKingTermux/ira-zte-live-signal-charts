@@ -72,7 +72,7 @@ Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data ta
 - **Signal History persisten:** sampel RSRP, RSSI, RSRQ, dan SINR/SNR disimpan dan ditampilkan pada grafik historis.
 - **Penyimpanan lokal terpisah:** `history.json` untuk riwayat sinyal (termasuk RSSI), Quality Score History, pengaturan Smart Signal Alert, dan ringkasan uptime; `device.json` untuk histori perangkat Wi-Fi/LAN; `keylog.json` untuk Restart & Service Events; serta `data_usage.json` untuk snapshot pemakaian data harian, bulanan, dan total (download/upload). File data usage menyimpan snapshot `latest` dan `last` untuk periode harian/bulanan serta status rollover agar animasi pergantian periode dapat dilanjutkan ketika panel Data Router Tambahan dibuka.
 - Seluruh berkas (`config.json`, `history.json`, `device.json`, `keylog.json`, `data_usage.json`, dan `logs`) disimpan dalam satu folder data aplikasi. Pada Windows folder tunggal menggunakan `%LOCALAPPDATA%\IRA ZTE Live Signal Charts`; data lama dari `%APPDATA%` dimigrasikan otomatis tanpa menimpa file yang sudah ada. Data Android berada di penyimpanan privat aplikasi dan dibaca kembali otomatis ketika aplikasi dibuka.
-- **Router Insights (Settings → Monitoring):** WAN Connection Uptime, Network Quality Score, riwayat kualitas, Auto Reconnect/WAN Outage, Signal History, perangkat Wi-Fi/LAN, serta Restart & Service Events. Seluruh panel ditampilkan langsung tanpa dropdown.
+- **Router Insights (Settings → Monitoring):** WAN Connection Uptime, Network Quality Score, riwayat kualitas, Auto Reconnect/WAN Outage, Signal History, perangkat Wi-Fi/LAN, serta Restart & Service Events. Seluruh panel ditampilkan langsung tanpa dropdown. Network Quality Score adalah **estimasi internal aplikasi** dari telemetry yang tersedia, bukan metrik resmi operator dan bukan jaminan kualitas internet end-to-end; skor dapat berubah sesuai kelengkapan data router.
 - `history.json` dibatasi hingga **15.000 sampel sinyal** dan maksimum **8 MB**; sampel tertua dipangkas ketika batas jumlah tercapai.
 - **Riwayat koneksi** untuk mencatat perubahan status koneksi menara seluler dan internet selama sesi aplikasi.
 - **Notifikasi dan pop-up gangguan** ketika terjadi perubahan atau gangguan koneksi.
@@ -81,11 +81,26 @@ Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data ta
 - Banner status, suara peringatan, dan riwayat kejadian tetap dapat digunakan secara terpisah dari preferensi pop-up.
 - Pemeriksaan ulang koneksi internet dapat dilakukan dari pop-up gangguan.
 
+#### Batasan telemetry ketika aplikasi tidak berjalan
+
+Aplikasi mengambil telemetry router secara berkala hanya selama proses aplikasi aktif. Aplikasi desktop tidak menjalankan service/daemon pemantauan jaringan di latar belakang setelah jendela aplikasi ditutup atau prosesnya dihentikan. Karena itu, **tidak ada pengambilan sampel kontinu ketika aplikasi tidak berjalan**.
+
+Dampaknya terhadap histori dan diagnostik:
+
+- **Signal History dan Network Quality Score History:** tidak memiliki sampel baru selama aplikasi ditutup. Grafik akan menampilkan jeda waktu; aplikasi tidak mengisi atau menginterpolasi data yang tidak pernah diterima.
+- **WAN outage / Auto Reconnect Detection:** deteksi bergantung pada polling telemetry saat aplikasi aktif. Gangguan yang mulai dan pulih sepenuhnya ketika aplikasi tertutup tidak dapat dideteksi atau direkonstruksi secara akurat. Jika aplikasi ditutup ketika outage yang sudah terdeteksi masih berlangsung, penanda outage yang tersimpan dapat dilanjutkan ketika aplikasi dibuka kembali, tetapi waktu mulai/pulih dan durasinya tetap merupakan perkiraan berdasarkan observasi terakhir dan observasi berikutnya—bukan catatan kejadian kontinu dari router.
+- **Network Uptime:** waktu ketika aplikasi tidak berjalan tidak dihitung sebagai uptime yang diamati aplikasi. Nilai uptime WAN yang dilaporkan router tetap mengikuti counter/telemetry router, sehingga dapat berbeda dari durasi pemantauan aplikasi.
+- **Connected Device History, Data Usage, dan API Monitor:** perubahan perangkat, counter pemakaian, serta kegagalan endpoint yang terjadi selama aplikasi tertutup tidak direkam sebagai rangkaian event oleh aplikasi. Data kumulatif yang masih disediakan router dapat dibaca kembali saat aplikasi berjalan, tetapi detail perubahan di antara dua sesi polling tidak selalu dapat dipulihkan.
+- **Timestamp dan durasi event:** menunjukkan waktu observasi aplikasi atau nilai yang dilaporkan router. Keduanya tidak boleh dianggap sebagai audit log real-time yang lengkap ketika terdapat jeda pemantauan.
+
+Untuk pemantauan tanpa jeda, aplikasi harus tetap berjalan dan terhubung ke router. Histori yang tersimpan bersifat **best-effort berdasarkan telemetry yang berhasil diterima**, bukan pengganti logging atau monitoring yang berjalan langsung di router.
+
 ### 3. Ping Tools
 
 - Ping manual ke hostname atau alamat IP yang dimasukkan pengguna.
 - Validasi input untuk mencegah target kosong atau format input yang tidak sesuai.
-- Menampilkan hasil ping beserta statistik **MIN, AVG, dan MAX**.
+- Mengirim **4 paket** seperti perintah `ping` biasa dan menampilkan setiap balasan secara langsung saat diterima, tanpa menunggu proses selesai.
+- Mempertahankan output CLI serta ringkasan statistik **packet loss, MIN, AVG, MAX, jitter, dan p95** setelah proses selesai.
 - Grafik latensi ping untuk melihat perubahan waktu respons.
 - Riwayat Ping Tools manual dipisahkan dari sampel ping otomatis dashboard, sehingga keduanya tidak saling mengubah statistik atau riwayat.
 - Pada Windows, proses ping dijalankan tanpa memunculkan jendela Command Prompt tambahan.
@@ -198,7 +213,7 @@ Aplikasi Android menggunakan implementasi native Kotlin untuk fungsi yang membut
 
 - Windows 10/11 (64-bit direkomendasikan untuk paket EXE).
 - Router ZTE MC8501 yang dapat diakses dari komputer tempat aplikasi dijalankan.
-- Koneksi internet untuk memeriksa pembaruan, menjalankan Speed Test, dan memuat pustaka antarmuka dari CDN eksternal.
+- Koneksi internet untuk memeriksa pembaruan dan menjalankan Speed Test. Tailwind CSS dan Chart.js diprioritaskan dari asset lokal yang dibundel bersama aplikasi; akses CDN hanya menjadi fallback jika asset lokal tidak tersedia.
 - Untuk menjalankan kode sumber: Python 3.9 atau lebih baru (versi yang digunakan workflow build dapat lebih baru).
 
 Paket Python utama:
