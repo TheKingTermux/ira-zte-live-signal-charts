@@ -4779,7 +4779,7 @@ def _embed_frontend_css(html, marker, filename):
 
 
 def _embed_frontend_runtime(html, marker, filename):
-    """Embed the local Chart.js runtime and automatically fall back to a pinned CDN copy."""
+    """Embed local Chart.js first; use a parser-blocking CDN fallback before app code executes."""
     if html.count(marker) != 1:
         raise RuntimeError(f"Placeholder frontend {marker!r} tidak ditemukan tepat satu kali.")
     runtime_name = "tailwind" if "TAILWIND" in marker.upper() else "chart"
@@ -4790,25 +4790,16 @@ def _embed_frontend_runtime(html, marker, filename):
     except Exception as error:
         if runtime_name != "chart":
             raise
-        message = str(error).replace("\\", "\\\\").replace("'", "\\'")
+        detail = str(error).replace("\\", "\\\\").replace("'", "\\'")
         replacement = (
             "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
             "window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
-            "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
-            "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;"
-            "var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js';"
-            "s.onload=function(){st.chartGlobalAvailable=typeof window.Chart==='function';"
-            "if(st.chartGlobalAvailable){st.chartSource='CDN';st.chartFallbackLoaded=true;"
-            "window.Chart.defaults.color='#64748b';window.Chart.defaults.font.family='ui-sans-serif, system-ui, sans-serif';"
-            "try{if(typeof ensureSignalHistoryCharts==='function'){ensureSignalHistoryCharts();renderSignalHistory();}"
-            "if(typeof renderNetworkQualityHistory==='function')renderNetworkQualityHistory();}catch(e){console.error(e);}"
-            "if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_loaded',String(reason||''));"
-            "}else if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_invalid','CDN termuat tetapi window.Chart tidak tersedia.');};"
-            "s.onerror=function(){st.chartFallbackLoaded=false;if(window.__iraReportStartup)"
-            "window.__iraReportStartup('chart_cdn_fallback_failed','Gagal memuat Chart.js lokal dan CDN: '+String(reason||''));};"
-            "document.head.appendChild(s);};"
-            "window.__iraFrontendRuntimeStatus.chartBundleExecuted=false;"
-            "window.__iraLoadChartFallback('Aset Chart.js lokal gagal dibaca: " + message + "');"
+            "window.__iraFrontendRuntimeStatus.chartSource='CDN';"
+            "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
+            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
+            "<\\\\/script>');"
+            "window.__iraFrontendRuntimeStatus.chartFallbackReason='Aset lokal gagal dibaca: " + detail + "';"
             "</script>"
         )
         return html.replace(marker, replacement, 1)
@@ -4819,22 +4810,17 @@ def _embed_frontend_runtime(html, marker, filename):
             "window.addEventListener('error',function(event){window.__iraFrontendRuntimeErrors.push(String(event.message||'JavaScript error'));});"
             "window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
             "window.__iraLoadChartFallback=function(reason){var st=window.__iraFrontendRuntimeStatus;"
-            "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;"
-            "var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js';"
-            "s.onload=function(){st.chartGlobalAvailable=typeof window.Chart==='function';"
-            "if(st.chartGlobalAvailable){st.chartSource='CDN';st.chartFallbackLoaded=true;"
-            "window.Chart.defaults.color='#64748b';window.Chart.defaults.font.family='ui-sans-serif, system-ui, sans-serif';"
-            "try{if(typeof ensureSignalHistoryCharts==='function'){ensureSignalHistoryCharts();renderSignalHistory();}"
-            "if(typeof renderNetworkQualityHistory==='function')renderNetworkQualityHistory();}catch(e){console.error(e);}"
-            "if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_loaded',String(reason||''));"
-            "}else if(window.__iraReportStartup)window.__iraReportStartup('chart_cdn_fallback_invalid','CDN termuat tetapi window.Chart tidak tersedia.');};"
-            "s.onerror=function(){st.chartFallbackLoaded=false;if(window.__iraReportStartup)"
-            "window.__iraReportStartup('chart_cdn_fallback_failed','Gagal memuat Chart.js lokal dan CDN: '+String(reason||''));};"
-            "document.head.appendChild(s);};</script>"
+            "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;st.chartFallbackReason=String(reason||'');"
+            "st.chartSource='CDN';"
+            "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
+            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';"
+            "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
+            "<\\\\/script>');};</script>"
         )
+        # Keep real newline characters here. Literal backslash-n makes the entire UMD bundle invalid JavaScript.
         bundle_script = (
-            "<script>(function(exports, module, define){\\n" + source +
-            "\\n}).call(window, undefined, undefined, undefined);"
+            "<script>(function(exports, module, define){\n" + source +
+            "\n}).call(window, undefined, undefined, undefined);"
             "if(typeof window.Chart!=='function'&&typeof globalThis.Chart==='function')window.Chart=globalThis.Chart;"
             "</script>"
         )
@@ -4848,7 +4834,7 @@ def _embed_frontend_runtime(html, marker, filename):
         replacement = error_capture + bundle_script + status_check
     else:
         replacement = (
-            "<script>\\n" + source + "\\n</script>"
+            "<script>\n" + source + "\n</script>"
             "<script>window.__iraFrontendRuntimeStatus=window.__iraFrontendRuntimeStatus||{};"
             "window.__iraFrontendRuntimeStatus.tailwindBundleExecuted=true;"
             "window.__iraFrontendRuntimeStatus.tailwindRuntimeSource='local';</script>"
