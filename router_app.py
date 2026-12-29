@@ -5818,7 +5818,7 @@ class Api:
         self._errors.add(
             "json", f"{file_name}:{operation}", message,
             dedupe_key=dedupe_key, level=level,
-            file=file_name, operation=operation, status=status, **summary,
+            file=file_name, file_operation=operation, status=status, **summary,
         )
 
     def get_history_json(self):
