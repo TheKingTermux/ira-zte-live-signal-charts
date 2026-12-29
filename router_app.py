@@ -5786,17 +5786,56 @@ class Api:
         self._errors.clear()
         return {"success": True}
 
+    @staticmethod
+    def _json_data_summary(data):
+        """Ringkasan struktur JSON tanpa mengekspor nilai sensitif atau isi lengkap file."""
+        if isinstance(data, dict):
+            arrays = {str(key): len(value) for key, value in data.items() if isinstance(value, list)}
+            return {
+                "root_type": "object",
+                "key_count": len(data),
+                "keys": sorted(str(key) for key in data.keys())[:40],
+                "array_counts": arrays,
+            }
+        if isinstance(data, list):
+            return {"root_type": "array", "item_count": len(data)}
+        return {"root_type": type(data).__name__}
+
+    def _record_json_io(self, path, operation, status, data=None, error=None, **details):
+        """Masukkan hasil aktual baca/tulis JSON ke Debug Log; nilai file tidak dicatat."""
+        file_name = Path(path).name
+        level = "error" if error is not None or status == "error" else "info"
+        message = f"{file_name} {operation}: {status}"
+        if error is not None:
+            message += f" ({type(error).__name__}: {error})"
+        summary = self._json_data_summary(data) if data is not None else {}
+        summary.update(details)
+        dedupe_key = (
+            "json", file_name, operation, status,
+            type(error).__name__ if error is not None else "",
+            str(error)[:120] if error is not None else "",
+        )
+        self._errors.add(
+            "json", f"{file_name}:{operation}", message,
+            dedupe_key=dedupe_key, level=level,
+            file=file_name, operation=operation, status=status, **summary,
+        )
+
     def get_history_json(self):
         """Read non-sensitive signal history and alert preferences from beside config.json."""
         with self._history_lock:
             try:
                 if not self._history_file.is_file():
                     data = {}
+                    self._record_json_io(self._history_file, "read", "missing", data=data, default_initialized=True)
                 else:
-                    data = json.loads(self._history_file.read_text(encoding="utf-8"))
+                    raw_text = self._history_file.read_text(encoding="utf-8")
+                    data = json.loads(raw_text)
                     if not isinstance(data, dict):
                         raise ValueError("Root history.json harus berupa objek JSON.")
+                    self._record_json_io(self._history_file, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
             except (OSError, ValueError) as e:
+                self._record_json_io(self._history_file, "read", "error", error=e)
                 return {"success": False, "error": f"{type(e).__name__}: {e}"}
         return {"success": True, "data": data}
 
@@ -5867,16 +5906,27 @@ class Api:
                 temp = self._history_file.with_suffix(".tmp")
                 temp.write_text(encoded, encoding="utf-8")
                 os.replace(temp, self._history_file)
+            self._record_json_io(self._history_file, "write", "saved", data=clean, size_bytes=len(encoded.encode("utf-8")))
             return {"success": True}
         except Exception as e:
+            self._record_json_io(self._history_file, "write", "error", error=e)
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def _read_aux_json(self, path):
         with self._aux_json_lock:
             try:
-                data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-                return data if isinstance(data, (dict, list)) else {}
-            except (OSError, ValueError):
+                if not path.is_file():
+                    data = {}
+                    self._record_json_io(path, "read", "missing", data=data, default_initialized=True)
+                    return data
+                raw_text = path.read_text(encoding="utf-8")
+                data = json.loads(raw_text)
+                if not isinstance(data, (dict, list)):
+                    raise ValueError("Root JSON harus berupa objek atau array.")
+                self._record_json_io(path, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
+                return data
+            except (OSError, ValueError) as e:
+                self._record_json_io(path, "read", "error", error=e)
                 return {}
 
     def _save_aux_json(self, path, payload):
@@ -5892,8 +5942,10 @@ class Api:
                 temp = path.with_suffix(".tmp")
                 temp.write_text(encoded, encoding="utf-8")
                 os.replace(temp, path)
+            self._record_json_io(path, "write", "saved", data=data, size_bytes=len(encoded.encode("utf-8")))
             return {"success": True}
         except Exception as e:
+            self._record_json_io(path, "write", "error", error=e)
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def get_device_json(self):
@@ -5935,7 +5987,9 @@ class Api:
             report = json.loads(payload)
             if isinstance(report, dict):
                 # Semua error yang terjadi selama aplikasi dipakai (mis. HTTP 403 pada speed test) ikut diekspor.
-                report["backend_errors"] = self._errors.snapshot()
+                all_backend_logs = self._errors.snapshot()
+                report["backend_errors"] = all_backend_logs
+                report["json_file_diagnostics"] = [entry for entry in all_backend_logs if entry.get("source") == "json"]
                 report["error_summary"] = self._errors.summary()
                 report["speed_test_last"] = self._speed_engine.diagnostic_snapshot()
                 report["backend_environment"] = self._diagnostic_environment()
@@ -6063,11 +6117,17 @@ class Api:
             if self._config is None:
                 data = {}
                 try:
-                    with open(self._config_file, "r", encoding="utf-8") as handle:
-                        raw = json.load(handle)
-                    if isinstance(raw, dict):
+                    if not self._config_file.is_file():
+                        self._record_json_io(self._config_file, "read", "missing", data={}, default_initialized=True)
+                    else:
+                        raw_text = self._config_file.read_text(encoding="utf-8")
+                        raw = json.loads(raw_text)
+                        if not isinstance(raw, dict):
+                            raise ValueError("Root config.json harus berupa objek JSON.")
                         data = raw
-                except (OSError, ValueError):
+                        self._record_json_io(self._config_file, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
+                except (OSError, ValueError) as e:
+                    self._record_json_io(self._config_file, "read", "error", error=e)
                     data = {}
                 ip, _ = self._normalize_router_ip(data.get("router_ip") or DEFAULT_ROUTER_IP)
                 ui = data.get("ui_settings")
@@ -6088,9 +6148,12 @@ class Api:
             path = Path(self._config_file)
             path.parent.mkdir(parents=True, exist_ok=True)
             temp = path.with_suffix(".tmp")
-            temp.write_text(json.dumps(current, indent=2), encoding="utf-8")
+            encoded = json.dumps(current, indent=2)
+            temp.write_text(encoded, encoding="utf-8")
             os.replace(temp, path)
+            self._record_json_io(path, "write", "saved", data=current, size_bytes=len(encoded.encode("utf-8")))
         except OSError as e:
+            self._record_json_io(path, "write", "error", error=e)
             return f"Tidak bisa menyimpan pengaturan: {type(e).__name__}: {e}"
         with self._config_lock:
             self._config = current
