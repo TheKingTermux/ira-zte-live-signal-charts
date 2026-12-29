@@ -6386,6 +6386,9 @@ class Api:
         self._device_file = self._config_file.with_name("device.json")
         self._keylog_file = self._config_file.with_name("keylog.json")
         self._data_usage_file = self._config_file.with_name("data_usage.json")
+        self._api_monitor_file = self._config_file.with_name("api_monitor.json")
+        self._api_monitor_lock = threading.Lock()
+        self._api_monitor_state = None
         self._history_lock = threading.Lock()
         self._aux_json_lock = threading.Lock()
         self._config = None
@@ -6402,9 +6405,6 @@ class Api:
         self._router_refresh_lock = threading.Lock()
         self._router_method_lock = threading.Lock()
         self._unsupported_router_methods = set()
-        self._api_monitor_file = self._config_file.with_name("api_monitor.json")
-        self._api_monitor_lock = threading.Lock()
-        self._api_monitor_state = None
         # WebUI keylog authentication cookie; volatile in-memory only.
         self._router_webtoken = None
         self._router_webtoken_lock = threading.Lock()
