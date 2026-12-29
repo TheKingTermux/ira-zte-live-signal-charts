@@ -3247,14 +3247,18 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                 : group === 'usage' ? 'usage_history_paused_phase'
                 : 'signal_history_paused_phase';
         }
+        function storedChartAnimPhase(group){
+            const value=Number(safeStorage.getItem(chartAnimPhaseKey(group)));
+            return Number.isFinite(value)?((value%CHART_ANIMATION_CYCLE)+CHART_ANIMATION_CYCLE)%CHART_ANIMATION_CYCLE:0;
+        }
         function ensureChartAnimEpoch(group){
             if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
-            const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            const stored = storedChartAnimPhase(group);
             chartAnimEpoch[group] = performance.now() - stored;
             return chartAnimEpoch[group];
         }
         function currentChartAnimPhase(group, paused){
-            if (paused) return Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            if (paused) return storedChartAnimPhase(group);
             return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
         }
         function setChartAnimationPhase(group, paused, charts){
@@ -3267,7 +3271,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             if (paused) {
                 phase = currentChartAnimPhase(group, false);
             } else {
-                phase = Number(safeStorage.getItem(phaseKey) || 0) % CHART_ANIMATION_CYCLE;
+                phase = storedChartAnimPhase(group);
             }
             safeStorage.setItem(phaseKey, String(phase));
             safeStorage.setItem(key, String(!!paused));
