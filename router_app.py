@@ -2268,17 +2268,17 @@ Channel: — · Max. Association: —</div></div>
                         outputEl.classList.remove('animate-pulse');
                         if (status.error) throw new Error(status.error);
                         const times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
-                        if (times.length) {
-                            const sent=4,avg=times.reduce((a,b)=>a+b,0)/times.length;
-                            const jitter=times.length>1?times.slice(1).reduce((s,v,i)=>s+Math.abs(v-times[i]),0)/(times.length-1):0;
-                            const p95=sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)];
-                            const loss=Math.max(0,100-Math.round(times.length/sent*100));
-                            const summary='\\n\\nAnalisis 4 paket: diterima '+times.length+'/'+sent+' · packet loss '+loss+'% · min '+Math.min(...times).toFixed(1)+' ms · avg '+avg.toFixed(1)+' ms · max '+Math.max(...times).toFixed(1)+' ms · jitter '+jitter.toFixed(1)+' ms · p95 '+p95.toFixed(1)+' ms';
-                            const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);
-                            hist.unshift({host,timestamp:Date.now(),sent,received:times.length,loss,avg,jitter,p95});
-                            writeLocalHistory(key,hist.slice(0,100));
-                            outputEl.innerText = raw + summary;
-                        }
+                        const sent=4,received=times.length,loss=Math.max(0,100-Math.round(received/sent*100));
+                        const avg=received?times.reduce((a,b)=>a+b,0)/received:null;
+                        const jitter=received>1?times.slice(1).reduce((sum,value,index)=>sum+Math.abs(value-times[index]),0)/(received-1):(received?0:null);
+                        const p95=received?sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)]:null;
+                        const min=received?Math.min(...times):null,max=received?Math.max(...times):null;
+                        const fmt=value=>value===null?'—':value.toFixed(1)+' ms';
+                        const summary='\\n\\nAnalisis 4 paket: diterima '+received+'/'+sent+' · packet loss '+loss+'% · min '+fmt(min)+' · avg '+fmt(avg)+' · max '+fmt(max)+' · jitter '+fmt(jitter)+' · p95 '+fmt(p95);
+                        const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);
+                        hist.unshift({host,timestamp:Date.now(),sent,received,loss,avg,jitter,p95});
+                        writeLocalHistory(key,hist.slice(0,100));
+                        outputEl.innerText = raw + summary;
                         break;
                     }
                     await new Promise(resolve => setTimeout(resolve, 100));
