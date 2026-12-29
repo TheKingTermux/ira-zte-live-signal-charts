@@ -764,7 +764,8 @@ jobs:
       always() &&
       github.event.comment.user.login == github.repository_owner &&
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body) &&
-      (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure' || needs.announce.result == 'failure')
+      (needs.prepare.result == 'failure' || needs.build-exe.result == 'failure' || needs.build-apk.result == 'failure' || needs.publish.result == 'failure' || needs.announce.result == 'failure') &&
+      !(github.event.comment.body == '/build beta' && github.event.issue.pull_request)
     needs: [prepare, build-exe, build-apk, publish, announce]
     runs-on: ubuntu-latest
     permissions: {}
@@ -937,15 +938,18 @@ jobs:
               core.warning('Gagal menyembunyikan ' + failures.length + ' komentar. Pastikan GitHub App punya izin Issues (dan Pull requests) Read & write. Contoh: ' + failures[0]);
             }
 
-  report-pr-build:
-    name: Report PR build
+  report-pr-build-result:
+    name: Finalize PR build status
     needs: [prepare, build-exe, build-apk, announce]
-    # Build uji PR: hasilnya hanya berupa artifact pada run ini (tidak ada tag/rilis); pemilik diberi tahu lewat komentar.
+    # Satu finalizer menangani sukses/gagal/dibatalkan. Job-level concurrency mencegah update komentar
+    # saling menimpa ketika beberapa /build beta berjalan bersamaan pada PR yang sama.
     if: >-
-      needs.prepare.outputs.is_pr_build == 'true' &&
-      needs.build-exe.result == 'success' &&
-      needs.build-apk.result == 'success' &&
-      needs.announce.result == 'success'
+      always() &&
+      github.event.comment.body == '/build beta' &&
+      github.event.issue.pull_request
+    concurrency:
+      group: pr-build-status-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -955,39 +959,82 @@ jobs:
         with:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
-      - name: Reply with PR build result
+          permission-issues: write
+      - name: Update the matching PR build entry
         uses: actions/github-script@v7
         env:
-          PR_NUMBER: ${{ needs.prepare.outputs.pr_number }}
-          PR_TITLE: ${{ needs.prepare.outputs.pr_title }}
-          PR_SUMMARY: ${{ needs.prepare.outputs.pr_summary }}
           BUILD_VERSION: ${{ needs.prepare.outputs.tag }}
+          PR_SUMMARY: ${{ needs.prepare.outputs.pr_summary }}
+          PREPARE_RESULT: ${{ needs.prepare.result }}
+          EXE_RESULT: ${{ needs.build-exe.result }}
+          APK_RESULT: ${{ needs.build-apk.result }}
+          ANNOUNCE_RESULT: ${{ needs.announce.result }}
         with:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
             const { owner, repo } = context.repo;
+            const issueNumber = context.issue.number;
             const runUrl = 'https://github.com/' + owner + '/' + repo + '/actions/runs/' + context.runId;
+            const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + issueNumber;
+            const version = process.env.BUILD_VERSION || ('build-run-' + context.runId);
+            const results = [
+              process.env.PREPARE_RESULT,
+              process.env.EXE_RESULT,
+              process.env.APK_RESULT,
+              process.env.ANNOUNCE_RESULT
+            ];
+            const status = results.every(result => result === 'success')
+              ? 'Berhasil'
+              : results.includes('cancelled')
+                ? 'Dibatalkan'
+                : 'Gagal';
+            const icon = status === 'Berhasil' ? '✅' : status === 'Dibatalkan' ? '⚪' : '❌';
+            const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
+            const summary = '<!-- ira-zte-pr-build-summary -->\n'
+              + icon + ' **Build uji PR [#' + issueNumber + '](' + prUrl + ') '
+              + (status === 'Berhasil' ? 'selesai' : status === 'Dibatalkan' ? 'dibatalkan' : 'gagal')
+              + ' (tidak dirilis).** Versi build: `' + version + '`.'
+              + '\n\nPR digabung dengan `dev` hanya di branch sementara; **PR dan `dev` tidak diubah** dan tidak ada rilis yang dibuat.'
+              + '\nRingkasan penumpukan: ' + details + '.'
+              + '\nHasil job: prepare=' + process.env.PREPARE_RESULT
+              + ', EXE=' + process.env.EXE_RESULT
+              + ', APK=' + process.env.APK_RESULT
+              + ', announce=' + process.env.ANNOUNCE_RESULT + '.'
+              + '\n<!-- /ira-zte-pr-build-summary -->';
             const marker = '<!-- ira-zte-pr-build-log -->';
+            const entryMarker = '<!-- ira-zte-pr-build:' + issueNumber + ':' + version + ' -->';
             const comments = await github.paginate(github.rest.issues.listComments, {
-              owner, repo, issue_number: context.issue.number, per_page: 100
+              owner, repo, issue_number: issueNumber, per_page: 100
             });
             const log = comments.find(comment => String(comment.body || '').includes(marker));
-            if (!log) throw new Error('Komentar riwayat build PR tidak ditemukan.');
-            const version = process.env.BUILD_VERSION;
-            const prUrl = 'https://github.com/' + owner + '/' + repo + '/pull/' + context.issue.number;
-            const details = process.env.PR_SUMMARY || 'Ringkasan perubahan tidak tersedia.';
-            const summary = '<!-- ira-zte-pr-build-summary -->\n✅ **Build uji PR [#' + context.issue.number + '](' + prUrl + ') selesai (tidak dirilis).** Versi build: \`' + version + '\`.'
-              + '\n\nPR digabung dengan \`dev\` hanya di branch sementara; **PR dan \`dev\` tidak diubah** dan tidak ada rilis yang dibuat.'
-              + '\nRingkasan penumpukan: ' + details + '.\n<!-- /ira-zte-pr-build-summary -->';
-            const lines = String(log.body || '').split('\n');
-            const index = lines.findIndex(line => line.includes('`' + version + '`'));
-            if (index < 0) throw new Error('Versi ' + version + ' tidak ditemukan di riwayat build.');
-            lines[index] = lines[index].replace(/\*\*Sedang berjalan\*\*/, '**Berhasil**')
-              .replace(/\[Build\]\([^)]*\)/, '[Build](' + runUrl + ')');
-            let body = lines.join('\n');
+            const entry = '- `' + version + '` — **' + status + '** · Sumber: [PR #' + issueNumber + '](' + prUrl + ') · [Build](' + runUrl + ')\n' + entryMarker;
+            if (!log) {
+              const body = summary + '\n\n---\n\n## Riwayat Build PR #' + issueNumber + '\n\n' + entry + '\n\n' + marker;
+              await github.rest.issues.createComment({ owner, repo, issue_number: issueNumber, body });
+              core.info('Komentar riwayat belum ada; dibuat dengan status final ' + status + '.');
+              return;
+            }
+            let body = String(log.body || '');
+            if (body.includes(entryMarker)) {
+              const lines = body.split('\n');
+              const markerIndex = lines.findIndex(line => line.includes(entryMarker));
+              let entryIndex = markerIndex - 1;
+              while (entryIndex >= 0 && !lines[entryIndex].startsWith('- `')) entryIndex--;
+              if (entryIndex >= 0) {
+                lines[entryIndex] = lines[entryIndex]
+                  .replace(/\*\*(Sedang berjalan|Berhasil|Gagal|Dibatalkan)\*\*/, '**' + status + '**')
+                  .replace(/\[Build\]\([^)]*\)/, '[Build](' + runUrl + ')');
+              } else {
+                lines.splice(markerIndex, 0, '- `' + version + '` — **' + status + '** · Sumber: [PR #' + issueNumber + '](' + prUrl + ') · [Build](' + runUrl + ')');
+              }
+              body = lines.join('\n');
+            } else {
+              body += '\n' + entry;
+            }
             const summaryPattern = /<!-- ira-zte-pr-build-summary -->[\s\S]*?<!-- \/ira-zte-pr-build-summary -->/;
             body = summaryPattern.test(body) ? body.replace(summaryPattern, summary) : summary + '\n\n---\n\n' + body;
             await github.rest.issues.updateComment({ owner, repo, comment_id: log.id, body });
+            core.info('Build ' + version + ' ditandai ' + status + ' pada komentar riwayat PR #' + issueNumber + '.');
 
   push-main:
     name: Sync main with dev
