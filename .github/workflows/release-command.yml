@@ -242,7 +242,7 @@ jobs:
                   for (const comment of comments) {
                     const body = String(comment.body || '');
                     if (!body.includes(markerPrefix)) continue;
-                    for (const match of body.matchAll(/\\.build-(\\d+)\\s*-->/g)) {
+                    for (const match of body.matchAll(/\.build-(\d+)\s*-->/g)) {
                       const number = Number(match[1]);
                       if (Number.isSafeInteger(number)) current = Math.max(current, number);
                     }
