@@ -2250,18 +2250,42 @@ Channel: — · Max. Association: —</div></div>
             outputEl.innerText = `Mengirim paket ping ke ${host}...\\n`;
 
             try {
-                let result = await window.pywebview.api.run_ping(host);
-                outputEl.classList.remove('animate-pulse');
-                if (result.success) {
-                    const raw=result.output||'',times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
-                    let summary='';if(times.length){const avg=times.reduce((a,b)=>a+b,0)/times.length,jitter=times.length>1?times.slice(1).reduce((s,v,i)=>s+Math.abs(v-times[i]),0)/(times.length-1):0,p95=sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)],loss=Math.max(0,100-Math.round(times.length/20*100));summary='\\n\\nAnalisis 20 paket: diterima '+times.length+'/20 · packet loss '+loss+'% · min '+Math.min(...times).toFixed(1)+' ms · avg '+avg.toFixed(1)+' ms · max '+Math.max(...times).toFixed(1)+' ms · jitter '+jitter.toFixed(1)+' ms · p95 '+p95.toFixed(1)+' ms';const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);hist.unshift({host,timestamp:Date.now(),sent:20,received:times.length,loss,avg,jitter,p95});writeLocalHistory(key,hist.slice(0,100));}
-                    outputEl.innerText = raw + summary;
-                } else {
-                    outputEl.innerText = `Error: ${result.output}`;
+                const api = window.pywebview.api;
+                const started = await api.start_ping(host);
+                if (!started || !started.success) throw new Error(started?.error || 'Tidak dapat memulai ping.');
+                let offset = 0, raw = '';
+                // Poll bridge singkat; setiap baris stdout langsung ditambahkan ke layar.
+                while (true) {
+                    const status = await api.get_ping_status(started.job_id, offset);
+                    if (!status || !status.success) throw new Error(status?.error || 'Status ping tidak tersedia.');
+                    if (status.output) {
+                        raw += status.output;
+                        outputEl.innerText = raw;
+                        outputEl.scrollTop = outputEl.scrollHeight;
+                    }
+                    offset = status.next_offset || offset;
+                    if (status.done) {
+                        outputEl.classList.remove('animate-pulse');
+                        if (status.error) throw new Error(status.error);
+                        const times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
+                        if (times.length) {
+                            const sent=4,avg=times.reduce((a,b)=>a+b,0)/times.length;
+                            const jitter=times.length>1?times.slice(1).reduce((s,v,i)=>s+Math.abs(v-times[i]),0)/(times.length-1):0;
+                            const p95=sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)];
+                            const loss=Math.max(0,100-Math.round(times.length/sent*100));
+                            const summary='\\n\\nAnalisis 4 paket: diterima '+times.length+'/'+sent+' · packet loss '+loss+'% · min '+Math.min(...times).toFixed(1)+' ms · avg '+avg.toFixed(1)+' ms · max '+Math.max(...times).toFixed(1)+' ms · jitter '+jitter.toFixed(1)+' ms · p95 '+p95.toFixed(1)+' ms';
+                            const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);
+                            hist.unshift({host,timestamp:Date.now(),sent,received:times.length,loss,avg,jitter,p95});
+                            writeLocalHistory(key,hist.slice(0,100));
+                            outputEl.innerText = raw + summary;
+                        }
+                        break;
+                    }
+                    await new Promise(resolve => setTimeout(resolve, 100));
                 }
             } catch (e) {
                 outputEl.classList.remove('animate-pulse');
-                outputEl.innerText = `Gagal menjalankan ping: ${e}`;
+                outputEl.innerText += (outputEl.innerText ? '\\n' : '') + `Gagal menjalankan ping: ${e}`;
             }
             btn.disabled = false;
             btn.innerText = 'Ping';
@@ -5907,6 +5931,10 @@ class Api:
         # Ping dashboard: sesi HTTPS dipertahankan (keep-alive) untuk cadangan bila ICMP tidak tersedia.
         self._ping_session = requests.Session()
         self._ping_warm = False
+        # Ping Tools: stream output per baris agar balasan tampil segera seperti CLI.
+        self._ping_tool_lock = threading.Lock()
+        self._ping_tool_jobs = {}
+        self._ping_tool_next_id = 0
         # Konfigurasi pengguna (alamat router) disimpan di berkas JSON.
         self._config_file = _user_config_dir() / "config.json"
         self._history_file = self._config_file.with_name("history.json")
@@ -7044,41 +7072,89 @@ class Api:
         return bool(hostname_pattern.fullmatch(host))
 
     @_record_failures("ping")
-    def run_ping(self, host="1.1.1.1"):
+    def start_ping(self, host="1.1.1.1"):
+        """Mulai ping empat paket dan kembalikan ID sesi tanpa menunggu proses selesai."""
         if not self._valid_ping_host(host):
-            return {"success": False, "output": "Host/IP tidak valid. Gunakan alamat IP atau nama host DNS yang valid (maksimal 253 karakter)."}
+            return {"success": False, "error": "Host/IP tidak valid. Gunakan alamat IP atau nama host DNS yang valid (maksimal 253 karakter)."}
         host = host.strip()
+        windows = platform.system().lower() == "windows"
+        command = ["ping", "-n" if windows else "-c", "4", host]
+        options = {
+            "stdout": subprocess.PIPE, "stderr": subprocess.STDOUT,
+            "text": True, "errors": "replace", "bufsize": 1, "shell": False,
+        }
+        if windows:
+            options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = 0
+            options["startupinfo"] = startupinfo
         try:
-            param = "-n" if platform.system().lower() == "windows" else "-c"
-            command = ["ping", param, "20", host]
-            # Prevent a console window flashing when ping is triggered from the
-            # GUI in both frozen EXE and regular Python launches on Windows.
-            run_options = {
-                "stdout": subprocess.PIPE,
-                "stderr": subprocess.STDOUT,
-                "text": True,
-                "timeout": 60,
-                "check": False,
-                "shell": False,
-            }
-            if platform.system().lower() == "windows":
-                run_options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                startupinfo = subprocess.STARTUPINFO()
-                startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-                startupinfo.wShowWindow = 0
-                run_options["startupinfo"] = startupinfo
-            completed = subprocess.run(command, **run_options)
-            output = completed.stdout or ""
-            if completed.returncode == 0:
-                return {"success": True, "output": output}
-            return {"success": False, "output": output or f"Ping keluar dengan kode {completed.returncode}."}
-        except subprocess.TimeoutExpired as e:
-            partial = e.stdout or ""
-            if isinstance(partial, bytes):
-                partial = partial.decode(errors="replace")
-            return {"success": False, "output": f"Ping timeout.\n{partial}"}
+            process = subprocess.Popen(command, **options)
+            with self._ping_tool_lock:
+                self._ping_tool_next_id += 1
+                job_id = self._ping_tool_next_id
+                self._ping_tool_jobs[job_id] = {
+                    "output": "", "done": False, "success": None,
+                    "returncode": None, "error": None,
+                }
+            threading.Thread(
+                target=self._collect_ping_output, args=(job_id, process),
+                name=f"PingTools-{job_id}", daemon=True,
+            ).start()
+            return {"success": True, "job_id": job_id}
         except Exception as e:
-            return {"success": False, "output": str(e)}
+            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+
+    def _collect_ping_output(self, job_id, process):
+        """Baca stdout per baris dan publikasikan setiap balasan tanpa menunggu ping selesai."""
+        try:
+            if process.stdout is not None:
+                for line in iter(process.stdout.readline, ""):
+                    with self._ping_tool_lock:
+                        job = self._ping_tool_jobs.get(job_id)
+                        if job is not None:
+                            job["output"] += line
+                process.stdout.close()
+            returncode = process.wait(timeout=60)
+            with self._ping_tool_lock:
+                job = self._ping_tool_jobs.get(job_id)
+                if job is not None:
+                    job["done"] = True
+                    job["returncode"] = returncode
+                    job["success"] = returncode == 0
+        except Exception as e:
+            with self._ping_tool_lock:
+                job = self._ping_tool_jobs.get(job_id)
+                if job is not None:
+                    job["done"] = True
+                    job["success"] = False
+                    job["error"] = f"{type(e).__name__}: {e}"
+        finally:
+            with self._ping_tool_lock:
+                for old_id in sorted(self._ping_tool_jobs)[:-20]:
+                    old = self._ping_tool_jobs[old_id]
+                    if old.get("done"):
+                        self._ping_tool_jobs.pop(old_id, None)
+
+    def get_ping_status(self, job_id, offset=0):
+        """Ambil hanya teks baru sejak offset terakhir, beserta status proses."""
+        try:
+            job_id = int(job_id)
+            offset = max(0, int(offset))
+        except (TypeError, ValueError):
+            return {"success": False, "error": "ID sesi ping tidak valid."}
+        with self._ping_tool_lock:
+            job = self._ping_tool_jobs.get(job_id)
+            if job is None:
+                return {"success": False, "error": "Sesi ping tidak ditemukan atau sudah kedaluwarsa."}
+            output = job["output"]
+            return {
+                "success": True, "output": output[offset:],
+                "next_offset": len(output), "done": job["done"],
+                "ping_success": job["success"], "returncode": job["returncode"],
+                "error": job["error"],
+            }
 
     _PING_TIME = re.compile(r"([=<])\s*(\d+(?:[.,]\d+)?)\s*ms", re.IGNORECASE)
 
