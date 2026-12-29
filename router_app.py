@@ -3249,12 +3249,16 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
         }
         function ensureChartAnimEpoch(group){
             if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
-            const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            const rawStored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0);
+            const stored = Number.isFinite(rawStored) ? ((rawStored % CHART_ANIMATION_CYCLE) + CHART_ANIMATION_CYCLE) % CHART_ANIMATION_CYCLE : 0;
             chartAnimEpoch[group] = performance.now() - stored;
             return chartAnimEpoch[group];
         }
         function currentChartAnimPhase(group, paused){
-            if (paused) return Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            if (paused) {
+                const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0);
+                return Number.isFinite(stored) ? ((stored % CHART_ANIMATION_CYCLE) + CHART_ANIMATION_CYCLE) % CHART_ANIMATION_CYCLE : 0;
+            }
             return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
         }
         function setChartAnimationPhase(group, paused, charts){
@@ -4535,9 +4539,11 @@ reconcileUsageCounters({
             }
             const routerValue=value=>value&&typeof value==='object'?(value.value??value.address??value.status??''):value;
             const wanRaw=String(routerValue(data?.current_wan_status)||'').trim();
-            const wanCode=wanRaw.toLowerCase();
-            const wanConnected=wanCode.includes('connected')&&!wanCode.includes('disconnected');
-            const towerAvailable=Number(data?.signalbar)>0;
+            const wanState=data?._wan_state||'unknown';
+            const wanConnected=wanState==='connected';
+            const signalTelemetryAvailable=data?._signal_telemetry_available===true;
+            const towerAvailable=signalTelemetryAvailable&&Number(data?.signalbar)>0;
+            const internetKnown=typeof data?.internet_ok==='boolean';
             const internetAvailable=data?.internet_ok===true;
             const wanIp=String(routerValue(data?.mwan_wanlan1_wan_ipaddr)||routerValue(data?.ipv4_address)||'—');
             const dnsPrimary=String(routerValue(data?.mwan_wanlan1_prefer_dns_auto)||'');
@@ -4550,7 +4556,7 @@ reconcileUsageCounters({
             setWanText('insight-wan-diagnostic-ip',wanIp);
             setWanText('insight-wan-diagnostic-dns',(dnsPrimary||'—')+' / '+(dnsBackup||'—'));
             setWanText('insight-wan-diagnostic-interface',interfaceName);
-            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':!wanConnected?'WAN dilaporkan tidak tersambung oleh router.':!towerAvailable?'WAN tersambung, tetapi telemetry tower tidak tersedia.':!internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal.':'WAN, tower, dan pemeriksaan internet terpantau normal.';
+            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':wanState==='disconnected'?'Router melaporkan WAN terputus.':wanState==='unknown'?'Status WAN tidak dikenali; belum cukup bukti untuk menyatakan WAN normal atau terputus.':wanIp==='—'||wanIp==='0.0.0.0'?'Router melaporkan WAN tersambung, tetapi alamat IP WAN belum valid/tersedia.':!signalTelemetryAvailable?'WAN dilaporkan tersambung, tetapi telemetry tower tidak tersedia pada observasi ini.':!towerAvailable?'WAN dilaporkan tersambung, tetapi signalbar menunjukkan tower tidak terdeteksi.':!internetKnown?'WAN dan tower terdeteksi, tetapi hasil pemeriksaan internet belum tersedia.':!internetAvailable?'WAN dan tower terdeteksi, tetapi pemeriksaan internet gagal.':'WAN, tower, IP, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
             setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
@@ -4748,7 +4754,8 @@ reconcileUsageCounters({
             const nowTime = `${hours}:${minutes}:${seconds}`;
 
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
-            const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
+            const signalTelemetryAvailable = data._signal_telemetry_available === true && Number.isFinite(parsedSignalBar);
+            const rawTowerConnected = signalTelemetryAvailable && parsedSignalBar > 0;
             const rawInternetOk = data.internet_ok === true;
             if (rawTowerConnected) recordSignalSample(data);
 
@@ -4756,95 +4763,105 @@ reconcileUsageCounters({
             const internetStatusEl = document.getElementById('internet-status-val');
             const floatingAlert = document.getElementById('floating-alert');
 
-            // First sample establishes baseline without a false "recovered" alert.
-            if (wasConnected === null) {
-                wasConnected = rawTowerConnected;
-                wasInternetOk = rawTowerConnected && rawInternetOk;
-                towerSuccessCount = rawTowerConnected ? 1 : 0;
-                towerFailCount = rawTowerConnected ? 0 : 1;
-                internetSuccessCount = wasInternetOk ? 1 : 0;
-                internetFailCount = wasInternetOk ? 0 : 1;
-                if (wasConnected && wasInternetOk && wanOutageStartedAt) {
-                    // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
-                    recordWanReconnect();
-                    addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
-                    playAlertSound('internet_normal');
-                    showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
-                }
-                if (!wasConnected) {
-                    towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
-                    notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
-                } else if (!wasInternetOk) {
-                    internetIssueNotified = true; recordWanOutageStart('Tower tersambung, internet gagal');
-                    notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower tersambung, akses internet gagal.');
-                }
-            } else {
-                // Require repeated readings before changing state; this prevents transient request
-                // failures from alternating between "gangguan" and "kembali normal".
-                if (rawTowerConnected) {
-                    towerSuccessCount++;
-                    towerFailCount = 0;
-                    if (!wasConnected && towerSuccessCount >= 3) {
-                        wasConnected = true;
-                        closeIssuePopup('tower');
-                        addHistoryLog('Tower Kembali Normal', nowTime);
-                        playAlertSound('tower_normal');
-                        if (towerIssueNotified) {
-                            showConnectionNotice('recovered', '✅ TOWER KEMBALI NORMAL.', 9000);
-                        }
-                        towerIssueNotified = false;
-                    }
-                } else {
-                    towerFailCount++;
-                    towerSuccessCount = 0;
-                    if (wasConnected && towerFailCount >= 3) {
-                        wasConnected = false;
-                        wasInternetOk = false;
-                        addHistoryLog('Tower Terputus', nowTime, issueNote('tower'));
-                        recordWanOutageStart('Tower terputus');
-                        towerIssueNotified = true;
-                        notifyIssue('tower', '⚠️ GANGGUAN TOWER: koneksi tower terputus.');
-                    }
-                }
-
-                if (!wasConnected) {
-                    wasInternetOk = false;
-                    // Start a fresh internet-failure debounce after the tower is back.
-                    internetFailCount = 0;
-                    internetSuccessCount = 0;
-                } else if (rawInternetOk) {
-                    internetSuccessCount++;
-                    internetFailCount = 0;
-                    if (!wasInternetOk && internetSuccessCount >= 3) {
-                        wasInternetOk = true;
-                        closeIssuePopup('internet');
-                        const hadWanOutage = !!wanOutageStartedAt;
+            // Missing/invalid signal telemetry is unknown: do not count it as a tower failure.
+            if (signalTelemetryAvailable) {
+                // First sample establishes baseline without a false "recovered" alert.
+                if (wasConnected === null) {
+                    wasConnected = rawTowerConnected;
+                    wasInternetOk = rawTowerConnected && rawInternetOk;
+                    towerSuccessCount = rawTowerConnected ? 1 : 0;
+                    towerFailCount = rawTowerConnected ? 0 : 1;
+                    internetSuccessCount = wasInternetOk ? 1 : 0;
+                    internetFailCount = wasInternetOk ? 0 : 1;
+                    if (wasConnected && wasInternetOk && wanOutageStartedAt) {
+                        // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
                         recordWanReconnect();
-                        if (internetIssueNotified || hadWanOutage) {
-                            addHistoryLog('Internet Kembali Normal', nowTime);
-                            playAlertSound('internet_normal');
-                            showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
-                        }
-                        internetIssueNotified = false;
+                        addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
+                        playAlertSound('internet_normal');
+                        showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
+                    }
+                    if (!wasConnected) {
+                        towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
+                        notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
+                    } else if (!wasInternetOk) {
+                        internetIssueNotified = true; recordWanOutageStart('Tower tersambung, internet gagal');
+                        notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower tersambung, akses internet gagal.');
                     }
                 } else {
-                    internetFailCount++;
-                    internetSuccessCount = 0;
-                    if (internetFailCount >= 3 && !internetIssueNotified) {
+                    // Require repeated readings before changing state; this prevents transient request
+                    // failures from alternating between "gangguan" and "kembali normal".
+                    if (rawTowerConnected) {
+                        towerSuccessCount++;
+                        towerFailCount = 0;
+                        if (!wasConnected && towerSuccessCount >= 3) {
+                            wasConnected = true;
+                            closeIssuePopup('tower');
+                            addHistoryLog('Tower Kembali Normal', nowTime);
+                            playAlertSound('tower_normal');
+                            if (towerIssueNotified) {
+                                showConnectionNotice('recovered', '✅ TOWER KEMBALI NORMAL.', 9000);
+                            }
+                            towerIssueNotified = false;
+                        }
+                    } else {
+                        towerFailCount++;
+                        towerSuccessCount = 0;
+                        if (wasConnected && towerFailCount >= 3) {
+                            wasConnected = false;
+                            wasInternetOk = false;
+                            addHistoryLog('Tower Terputus', nowTime, issueNote('tower'));
+                            recordWanOutageStart('Tower terputus');
+                            towerIssueNotified = true;
+                            notifyIssue('tower', '⚠️ GANGGUAN TOWER: koneksi tower terputus.');
+                        }
+                    }
+    
+                    if (!wasConnected) {
                         wasInternetOk = false;
-                        internetIssueNotified = true;
-                        addHistoryLog('Internet Bermasalah', nowTime, issueNote('internet'));
-                        recordWanOutageStart('Internet bermasalah');
-                        notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.');
+                        // Start a fresh internet-failure debounce after the tower is back.
+                        internetFailCount = 0;
+                        internetSuccessCount = 0;
+                    } else if (rawInternetOk) {
+                        internetSuccessCount++;
+                        internetFailCount = 0;
+                        if (!wasInternetOk && internetSuccessCount >= 3) {
+                            wasInternetOk = true;
+                            closeIssuePopup('internet');
+                            const hadWanOutage = !!wanOutageStartedAt;
+                            recordWanReconnect();
+                            if (internetIssueNotified || hadWanOutage) {
+                                addHistoryLog('Internet Kembali Normal', nowTime);
+                                playAlertSound('internet_normal');
+                                showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
+                            }
+                            internetIssueNotified = false;
+                        }
+                    } else {
+                        internetFailCount++;
+                        internetSuccessCount = 0;
+                        if (internetFailCount >= 3 && !internetIssueNotified) {
+                            wasInternetOk = false;
+                            internetIssueNotified = true;
+                            addHistoryLog('Internet Bermasalah', nowTime, issueNote('internet'));
+                            recordWanOutageStart('Internet bermasalah');
+                            notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.');
+                        }
                     }
                 }
+    
+    
             }
 
             // Keep the visible state tied to the debounced state, not one transient request.
             const isConnected = wasConnected === true;
             const internetOk = isConnected && wasInternetOk === true;
 
-            if (!isConnected) {
+            if (!signalTelemetryAvailable) {
+                towerStatusEl.innerText = 'Telemetry tidak tersedia';
+                towerStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
+                internetStatusEl.innerText = 'Status belum diketahui';
+                internetStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
+            } else if (!isConnected) {
                 towerStatusEl.innerText = 'Terputus';
                 towerStatusEl.className = 'text-[11px] font-bold text-orange-500 mt-0.5 truncate';
                 internetStatusEl.innerText = 'Tidak tersedia';
@@ -4868,11 +4885,11 @@ reconcileUsageCounters({
             if (!routerWanRaw) {
                 towerStatusEl.innerText = 'Belum tersedia dari router';
                 towerStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
-            } else if (routerWanCode.includes('connected') && !routerWanCode.includes('disconnected')) {
+            } else if (data._wan_state === 'connected') {
                 towerStatusEl.innerText = routerWanCode === 'ipv4_connected' ? 'Tersambung (IPv4)' :
                     (routerWanCode === 'ipv6_connected' ? 'Tersambung (IPv6)' : 'Tersambung');
                 towerStatusEl.className = 'text-[11px] font-bold text-emerald-400 mt-0.5 truncate';
-            } else if (/disconnect|offline|no_connection|not_connected|wan_down/.test(routerWanCode)) {
+            } else if (data._wan_state === 'disconnected') {
                 towerStatusEl.innerText = 'Terputus';
                 towerStatusEl.className = 'text-[11px] font-bold text-orange-500 mt-0.5 truncate';
             } else {
@@ -7335,9 +7352,27 @@ class Api:
         merged["_authenticated"] = bool(token)
         return merged
 
+    @staticmethod
+    def _classify_wan_status(value):
+        """Return connected/disconnected/unknown without treating unfamiliar states as outages."""
+        if isinstance(value, dict):
+            value = value.get("value", value.get("status", value.get("state", "")))
+        status = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
+        if not status:
+            return "unknown"
+        if any(token in status for token in (
+            "disconnected", "disconnect", "not_connected", "no_connection",
+            "offline", "wan_down", "link_down", "unconnected",
+        )):
+            return "disconnected"
+        if any(token in status for token in (
+            "connected", "online", "wan_up", "link_up",
+        )):
+            return "connected"
+        return "unknown"
+
     def get_router_data(self):
         data = {}
-        internet_ok = False
         try:
             data = self._router_request(self._router_ip())
         except Exception as e:
@@ -7345,19 +7380,26 @@ class Api:
             self._errors.add("router", "get_router_data", f"{type(e).__name__}: {e}",
                              dedupe_key=("router", type(e).__name__, str(e)[:100]), router_ip=self._router_ip(), timeout_s=3)
 
-        # Do not report internet as normal if router telemetry/tower signal is unavailable.
+        raw_signal = data.get("signalbar")
+        if isinstance(raw_signal, dict):
+            raw_signal = raw_signal.get("value")
+        signal_available = raw_signal is not None and str(raw_signal).strip() != ""
         try:
-            signal_bar = int(str(data.get("signalbar", "0")).strip())
-        except (TypeError, ValueError):
+            signal_bar = int(float(str(raw_signal).strip())) if signal_available else 0
+        except (TypeError, ValueError, OverflowError):
+            signal_available = False
             signal_bar = 0
 
-        if signal_bar > 0:
-            internet_ok = self._internet_state()
+        data["_signal_telemetry_available"] = bool(signal_available)
+        data["_wan_state"] = self._classify_wan_status(data.get("current_wan_status"))
+        if not signal_available:
+            # Missing/invalid telemetry is unknown, not proof that the tower is down.
+            data["internet_ok"] = None
+        elif signal_bar > 0:
+            data["internet_ok"] = self._internet_state()
         else:
-            internet_ok = False
+            data["internet_ok"] = False
             self._reset_internet_cache()
-
-        data["internet_ok"] = internet_ok
         return data
 
     @staticmethod
