@@ -4290,7 +4290,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                     const current=raw[group][direction],oldRaw=Number(prev?.[group]?.[direction]);
                     let offset=samePeriod?Number(offsets[group][direction])||0:0;
                     if(samePeriod&&Number.isFinite(oldRaw)&&current<oldRaw){
-                        offset=Math.max(offset,Math.max(0,prevEffective(group,direction)-current));
+                        offset=Math.max(offset,Math.max(0,prevEffective(group,direction)));
                         resetReasons.push(group.toUpperCase()+' '+direction.toUpperCase());
                     }
                     offsets[group][direction]=offset;
