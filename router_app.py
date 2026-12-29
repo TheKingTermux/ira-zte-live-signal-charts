@@ -4756,7 +4756,10 @@ reconcileUsageCounters({
             }
 
             // This card reports the router's own WAN status, not a ping-derived status.
-            const routerWanRaw = String(data.current_wan_status || '').trim();
+            const routerWanValue = data.current_wan_status && typeof data.current_wan_status === 'object'
+                ? (data.current_wan_status.value ?? data.current_wan_status.address ?? data.current_wan_status.status ?? data.current_wan_status.state ?? '')
+                : data.current_wan_status;
+            const routerWanRaw = String(routerWanValue || '').trim();
             const routerWanState = normalizeWanConnectivity(data.current_wan_status);
             const routerWanCode = routerWanRaw.toLowerCase();
             towerStatusEl.title = routerWanRaw ? `current_wan_status: ${routerWanRaw}` : 'Menunggu current_wan_status dari router';
