@@ -692,6 +692,7 @@ Channel: — · Max. Association: —</div></div>
                     <div class="border-t border-slate-800 pt-2 text-[10px] space-y-1">
                         <div class="text-slate-500">Diagnosis berdasarkan telemetry terakhir</div>
                         <div id="insight-wan-diagnostic-reason" class="text-slate-300">Menunggu data router…</div>
+                        <div id="insight-wan-diagnostic-observed" class="text-slate-500">Belum ada observasi.</div>
                         <div class="text-slate-500">Outage terakhir</div>
                         <div id="insight-wan-diagnostic-outage" class="text-slate-300">Belum ada event tercatat.</div>
                     </div>
@@ -4431,6 +4432,7 @@ reconcileUsageCounters({
             setWanText('insight-wan-diagnostic-interface',interfaceName);
             const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':!wanConnected?'WAN dilaporkan tidak tersambung oleh router.':!towerAvailable?'WAN tersambung, tetapi telemetry tower tidak tersedia.':!internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal.':'WAN, tower, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
+            setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
             const latestOutage=outageHistory[0];
             const outageText=wanOutageStartedAt
