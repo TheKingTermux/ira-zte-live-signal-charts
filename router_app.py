@@ -1511,6 +1511,9 @@ Channel: — · Max. Association: —</div></div>
         let internetSuccessCount = 0;
         let towerIssueNotified = false;
         let internetIssueNotified = false;
+        let wasWanConnected = null;
+        let wanFailCount = 0;
+        let wanSuccessCount = 0;
         let noticeTimer = null;
         let unreadCount = 0;
         let currentIntervalTime = 1000;
@@ -4415,8 +4418,8 @@ reconcileUsageCounters({
             }
             const routerValue=value=>value&&typeof value==='object'?(value.value??value.address??value.status??''):value;
             const wanRaw=String(routerValue(data?.current_wan_status)||'').trim();
-            const wanCode=wanRaw.toLowerCase();
-            const wanConnected=wanCode.includes('connected')&&!wanCode.includes('disconnected');
+            const wanState=normalizeWanConnectivity(wanRaw);
+            const wanConnected=wanState===true;
             const towerAvailable=Number(data?.signalbar)>0;
             const internetAvailable=data?.internet_ok===true;
             const wanIp=String(routerValue(data?.mwan_wanlan1_wan_ipaddr)||routerValue(data?.ipv4_address)||'—');
@@ -4430,7 +4433,11 @@ reconcileUsageCounters({
             setWanText('insight-wan-diagnostic-ip',wanIp);
             setWanText('insight-wan-diagnostic-dns',(dnsPrimary||'—')+' / '+(dnsBackup||'—'));
             setWanText('insight-wan-diagnostic-interface',interfaceName);
-            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':!wanConnected?'WAN dilaporkan tidak tersambung oleh router.':!towerAvailable?'WAN tersambung, tetapi telemetry tower tidak tersedia.':!internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal.':'WAN, tower, dan pemeriksaan internet terpantau normal.';
+            const diagnosis=wanState===null?'Status WAN tidak tersedia atau tidak dikenali; outage WAN tidak dapat divalidasi.':
+                wanState===false?(towerAvailable?'Router melaporkan WAN terputus sementara tower masih terdeteksi.':'WAN dan telemetry tower sama-sama tidak tersedia; penyebab utama belum dapat dipisahkan.') :
+                !towerAvailable?'Router melaporkan WAN tersambung, tetapi telemetry tower kosong; periksa konsistensi data radio.':
+                !internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal; kemungkinan gangguan berada di jalur upstream/DNS.':
+                'WAN, tower, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
             setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
@@ -4581,6 +4588,17 @@ reconcileUsageCounters({
             renderRouterAdditionalData(latestRouterData);
         }
 
+        function normalizeWanConnectivity(value) {
+            const raw=value&&typeof value==='object'?(value.value??value.address??value.status??value.state??''):value;
+            const text=String(raw??'').trim().toLowerCase().replace(/[\\s-]+/g,'_');
+            if(!text)return null;
+            if(/^(0|false|down|offline|disconnected|not_connected)$/.test(text)||
+                /disconnect|offline|no_connection|not_connected|wan_down|link_down/.test(text))return false;
+            if(/^(1|true|up|online|connected|wan_up)$/.test(text)||
+                /(connected|online|wan_up|link_up)/.test(text))return true;
+            return null;
+        }
+
         function updateUI(data) {
             const now = new Date();
             const hours = String(now.getHours()).padStart(2, '0');
@@ -4591,7 +4609,38 @@ reconcileUsageCounters({
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
             const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
             const rawInternetOk = data.internet_ok === true;
+            const rawWanConnected = normalizeWanConnectivity(data.current_wan_status);
             if (rawTowerConnected) recordSignalSample(data);
+
+            // WAN status is router-reported telemetry. Treat explicit WAN-down as its own
+            // failure class; never infer it from a failed internet probe alone.
+            if(rawWanConnected!==null){
+                if(wasWanConnected===null){
+                    wasWanConnected=rawWanConnected;
+                    wanSuccessCount=rawWanConnected?1:0;
+                    wanFailCount=rawWanConnected?0:1;
+                    if(!rawWanConnected&&rawTowerConnected){
+                        recordWanOutageStart('WAN dilaporkan terputus oleh router');
+                        addHistoryLog('WAN Terputus',nowTime,'Tower masih terdeteksi; current_wan_status melaporkan WAN down.');
+                    }
+                }else if(rawWanConnected){
+                    wanSuccessCount++;wanFailCount=0;
+                    if(!wasWanConnected&&wanSuccessCount>=3){
+                        wasWanConnected=true;
+                        addHistoryLog('WAN Kembali Normal',nowTime);
+                        if(rawInternetOk&&wanOutageStartedAt)recordWanReconnect();
+                    }
+                }else{
+                    wanFailCount++;wanSuccessCount=0;
+                    if(wasWanConnected&&wanFailCount>=3){
+                        wasWanConnected=false;
+                        if(rawTowerConnected){
+                            recordWanOutageStart('WAN terputus menurut telemetry router');
+                            addHistoryLog('WAN Terputus',nowTime,'Tower masih terdeteksi; router melaporkan WAN disconnected.');
+                        }
+                    }
+                }
+            }
 
             const towerStatusEl = document.getElementById('tower-status-val');
             const internetStatusEl = document.getElementById('internet-status-val');
@@ -4653,6 +4702,10 @@ reconcileUsageCounters({
                     // Start a fresh internet-failure debounce after the tower is back.
                     internetFailCount = 0;
                     internetSuccessCount = 0;
+                } else if (rawWanConnected === false) {
+                    // WAN-down is the primary cause; do not emit a second generic internet outage.
+                    internetFailCount = 0;
+                    internetSuccessCount = 0;
                 } else if (rawInternetOk) {
                     internetSuccessCount++;
                     internetFailCount = 0;
@@ -4704,20 +4757,18 @@ reconcileUsageCounters({
 
             // This card reports the router's own WAN status, not a ping-derived status.
             const routerWanRaw = String(data.current_wan_status || '').trim();
+            const routerWanState = normalizeWanConnectivity(data.current_wan_status);
             const routerWanCode = routerWanRaw.toLowerCase();
             towerStatusEl.title = routerWanRaw ? `current_wan_status: ${routerWanRaw}` : 'Menunggu current_wan_status dari router';
-            if (!routerWanRaw) {
-                towerStatusEl.innerText = 'Belum tersedia dari router';
-                towerStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
-            } else if (routerWanCode.includes('connected') && !routerWanCode.includes('disconnected')) {
-                towerStatusEl.innerText = routerWanCode === 'ipv4_connected' ? 'Tersambung (IPv4)' :
-                    (routerWanCode === 'ipv6_connected' ? 'Tersambung (IPv6)' : 'Tersambung');
+            if (routerWanState === true) {
+                towerStatusEl.innerText = routerWanCode.includes('ipv4') ? 'Tersambung (IPv4)' :
+                    (routerWanCode.includes('ipv6') ? 'Tersambung (IPv6)' : 'Tersambung');
                 towerStatusEl.className = 'text-[11px] font-bold text-emerald-400 mt-0.5 truncate';
-            } else if (/disconnect|offline|no_connection|not_connected|wan_down/.test(routerWanCode)) {
-                towerStatusEl.innerText = 'Terputus';
+            } else if (routerWanState === false) {
+                towerStatusEl.innerText = 'WAN Terputus';
                 towerStatusEl.className = 'text-[11px] font-bold text-orange-500 mt-0.5 truncate';
             } else {
-                towerStatusEl.innerText = routerWanRaw;
+                towerStatusEl.innerText = routerWanRaw || 'Status WAN belum tersedia';
                 towerStatusEl.className = 'text-[11px] font-bold text-amber-300 mt-0.5 truncate';
             }
 
