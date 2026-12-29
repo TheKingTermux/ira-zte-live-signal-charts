@@ -7206,7 +7206,7 @@ class Api:
                     if isinstance(error, dict):
                         error_message = str(error.get("message", "")).lower()
                         if (error.get("code") in (-32000, -32601) and
-                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601)): 
+                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601)):
                             with self._router_method_lock:
                                 self._unsupported_router_methods.add(label)
                         if self._is_invalid_router_session_error(error):
@@ -7308,7 +7308,7 @@ class Api:
             with self._router_method_lock:
                 unsupported_methods = set(self._unsupported_router_methods)
             radio_calls = {call_id: call for call_id, call in radio_calls.items()
-                if f"{call[1]}.{call[2]}" not in unsupported_methods}
+                if f"{call[1]}.{call[2]}:{call[0]}" not in unsupported_methods}
             if radio_calls:
                 try:
                     radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
@@ -7339,7 +7339,7 @@ class Api:
                                 "object not found" in error_message or "method not found" in error_message or radio_error.get("code") == -32601
                             ):
                                 with self._router_method_lock:
-                                    self._unsupported_router_methods.add(f"{radio_service}.{radio_method}")
+                                    self._unsupported_router_methods.add(f"{radio_service}.{radio_method}:{radio_name}")
                     for item in radio_items if isinstance(radio_items, list) else [radio_items]:
                         if not isinstance(item, dict):
                             continue
