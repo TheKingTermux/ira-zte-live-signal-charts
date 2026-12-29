@@ -661,6 +661,16 @@ Channel: — · Max. Association: —</div></div>
                 <!-- Tab: Monitoring -->
                 <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
                     <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, dan event sistem.</p>
+                    <section id="api-connection-monitor" class="rounded-xl border border-indigo-900/50 bg-slate-950/60 p-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div><h4 class="text-[11px] font-bold text-indigo-300">🛰️ API CONNECTION MONITOR</h4><p class="text-[9px] text-slate-500">Health endpoint ubus/WebUI · histori lokal api_monitor.json</p></div>
+                            <button type="button" onclick="refreshApiMonitor(true)" class="rounded border border-indigo-800 px-2 py-1 text-[9px] font-semibold text-indigo-300 hover:bg-indigo-950/60">Refresh</button>
+                        </div>
+                        <div id="api-monitor-summary" class="text-[10px] text-slate-400">Menunggu telemetry router…</div>
+                        <div id="api-monitor-endpoints" class="space-y-1"></div>
+                        <div id="api-monitor-recent" class="space-y-1 border-t border-slate-800 pt-2"></div>
+                    </section>
+
                     <section id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
@@ -1511,6 +1521,9 @@ Channel: — · Max. Association: —</div></div>
         let internetSuccessCount = 0;
         let towerIssueNotified = false;
         let internetIssueNotified = false;
+        let wasWanConnected = null;
+        let wanFailCount = 0;
+        let wanSuccessCount = 0;
         let noticeTimer = null;
         let unreadCount = 0;
         let currentIntervalTime = 1000;
@@ -3247,18 +3260,18 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                 : group === 'usage' ? 'usage_history_paused_phase'
                 : 'signal_history_paused_phase';
         }
+        function storedChartAnimPhase(group){
+            const value=Number(safeStorage.getItem(chartAnimPhaseKey(group)));
+            return Number.isFinite(value)?((value%CHART_ANIMATION_CYCLE)+CHART_ANIMATION_CYCLE)%CHART_ANIMATION_CYCLE:0;
+        }
         function ensureChartAnimEpoch(group){
             if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
-            const rawStored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0);
-            const stored = Number.isFinite(rawStored) ? ((rawStored % CHART_ANIMATION_CYCLE) + CHART_ANIMATION_CYCLE) % CHART_ANIMATION_CYCLE : 0;
+            const stored = storedChartAnimPhase(group);
             chartAnimEpoch[group] = performance.now() - stored;
             return chartAnimEpoch[group];
         }
         function currentChartAnimPhase(group, paused){
-            if (paused) {
-                const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0);
-                return Number.isFinite(stored) ? ((stored % CHART_ANIMATION_CYCLE) + CHART_ANIMATION_CYCLE) % CHART_ANIMATION_CYCLE : 0;
-            }
+            if (paused) return storedChartAnimPhase(group);
             return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
         }
         function setChartAnimationPhase(group, paused, charts){
@@ -3271,7 +3284,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             if (paused) {
                 phase = currentChartAnimPhase(group, false);
             } else {
-                phase = Number(safeStorage.getItem(phaseKey) || 0) % CHART_ANIMATION_CYCLE;
+                phase = storedChartAnimPhase(group);
             }
             safeStorage.setItem(phaseKey, String(phase));
             safeStorage.setItem(key, String(!!paused));
@@ -3287,6 +3300,22 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             return phase;
         }
         let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
+        function persistChartAnimationPhases(){
+            const groups=[
+                ['signal',signalHistoryAnimationPaused],
+                ['quality',qualityScoreAnimationPaused],
+                ['usage',usageHistoryAnimationPaused]
+            ];
+            groups.forEach(([group,paused])=>{
+                const phase=currentChartAnimPhase(group,paused);
+                const key=chartAnimPhaseKey(group);
+                safeStorage.setItem(key,String(phase));
+                try{window.AndroidBridge?.setChartPreference?.(key,String(phase));}catch(_){}
+            });
+        }
+        // Capture the live phase when the WebView is hidden/closed, not only when Pause/Play is clicked.
+        window.addEventListener('pagehide',persistChartAnimationPhases);
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistChartAnimationPhases();});
         let historyPointerDetailsBySection=(()=>{try{const migrated=safeStorage.getItem("history_pointer_defaults_v2")==="true",value=JSON.parse(safeStorage.getItem("history_pointer_details_by_section")||"null");if(migrated&&value&&typeof value==="object")return {usage:value.usage===true,quality:value.quality===true,signal:value.signal===true};}catch(_){}const defaults={usage:false,quality:false,signal:false};try{safeStorage.setItem("history_pointer_details_by_section",JSON.stringify(defaults));safeStorage.setItem("history_pointer_defaults_v2","true");}catch(_){}return defaults;})();
         const historyPointerOpacity={usage:historyPointerDetailsBySection.usage?1:0,quality:historyPointerDetailsBySection.quality?1:0,signal:historyPointerDetailsBySection.signal?1:0};
         const signalHistoryTracePlugin={
@@ -4196,7 +4225,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
         // Persistent usage archive v3: calendar boundaries and timestamps use WIB (Asia/Jakarta).
-        let dataUsageState={version:4,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
+        let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
         let dataUsageFileLoaded=false,dataUsageSaveTimer=0,pendingUsageSnapshot=null;
         const usageAnimations={day:null,month:null},usageRenderers={};
         const USAGE_HISTORY_LIMITS={speed:30,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
@@ -4229,78 +4258,69 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
         function updateUsagePeriod(period,date,rx,tx,now){const group=period==='day'?'daily':'monthly',bucket=dataUsageState[group],stamp={date,timestamp:now,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'router',status:'actual'};const previous=bucket.latest;if(previous&&previous.date!==date){if(!bucket.last||bucket.last.date!==previous.date||bucket.last.status!=='recovered')bucket.last=previous;dataUsageState.rollover[period]={pending:true,from_date:previous.date,to_date:date,from_total:Number(previous.total_bytes)||0,target_total:stamp.total_bytes};}else if(dataUsageState.rollover[period]?.pending)dataUsageState.rollover[period].target_total=stamp.total_bytes;bucket.latest=stamp;if(period==='month')upsertUsageMonth(stamp);else appendUsageHistory('daily',stamp,60000);}
         function reconcileUsageCounters(input){
             if(!dataUsageFileLoaded){pendingUsageSnapshot=input;return;}
-            const keys=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'];
-            const rawValues=keys.map(key=>input[key]);
-            if(rawValues.some(value=>value===null||value===undefined||String(value).trim()===''||!Number.isFinite(Number(value))||Number(value)<0))return;
-            const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=rawValues.map(Number);
-            const now=Date.now(),date=usageDateKey(now),month=date.slice(0,7),prev=dataUsageState.last_snapshot;
-            const zeroPair=()=>({rx:0,tx:0});
-            const offsets=dataUsageState.counter_offsets||(dataUsageState.counter_offsets={day:zeroPair(),month:zeroPair(),total:zeroPair()});
-            offsets.day={...zeroPair(),...(offsets.day||{})};
-            offsets.month={...zeroPair(),...(offsets.month||{})};
-            offsets.total={...zeroPair(),...(offsets.total||{})};
-            const previousRaw=prev?.raw||{day:prev?.day||zeroPair(),month:prev?.month||zeroPair(),total:prev?.total||zeroPair()};
-            const resetKinds=[];
-            if(prev&&prev.dayKey!==date)offsets.day=zeroPair();
-            if(prev&&prev.monthKey!==month){offsets.month=zeroPair();offsets.day=zeroPair();}
-            if(prev&&prev.dayKey===date){
-                if(dayRx<Number(previousRaw.day?.rx)||dayTx<Number(previousRaw.day?.tx)){
-                    offsets.day.rx+=Number(previousRaw.day?.rx)||0;
-                    offsets.day.tx+=Number(previousRaw.day?.tx)||0;
-                    resetKinds.push('harian');
+            const fields=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'];
+            const vals=fields.map(key=>Number(input?.[key]));
+            if(vals.some(value=>!Number.isFinite(value)||value<0))return;
+            const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=vals;
+            const now=Date.now(),date=usageDateKey(now),month=date.slice(0,7);
+            const prev=dataUsageState.last_snapshot&&typeof dataUsageState.last_snapshot==='object'?dataUsageState.last_snapshot:null;
+            const offsets=dataUsageState.counter_offsets||(dataUsageState.counter_offsets={});
+            for(const group of ['day','month','total']){
+                if(!offsets[group]||typeof offsets[group]!=='object')offsets[group]={rx:0,tx:0};
+                for(const direction of ['rx','tx']){
+                    const n=Number(offsets[group][direction]);
+                    offsets[group][direction]=Number.isFinite(n)&&n>=0?n:0;
                 }
             }
-            if(prev&&prev.monthKey===month){
-                if(monthRx<Number(previousRaw.month?.rx)||monthTx<Number(previousRaw.month?.tx)){
-                    offsets.month.rx+=Number(previousRaw.month?.rx)||0;
-                    offsets.month.tx+=Number(previousRaw.month?.tx)||0;
-                    resetKinds.push('bulanan');
+            const sameDay=!!prev&&prev.dayKey===date,sameMonth=!!prev&&prev.monthKey===month;
+            const raw={day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}};
+            const effective={day:{},month:{},total:{}},resetReasons=[];
+            const previousEffective={day:{},month:{},total:{}};
+            for(const group of ['day','month','total']){
+                for(const direction of ['rx','tx']){
+                    const saved=Number(prev?.effective?.[group]?.[direction]),oldRaw=Number(prev?.[group]?.[direction]);
+                    previousEffective[group][direction]=Number.isFinite(saved)?saved:
+                        Number.isFinite(oldRaw)?oldRaw+Number(offsets[group][direction]||0):0;
                 }
             }
-            if(prev){
-                if(totalRx<Number(previousRaw.total?.rx)||totalTx<Number(previousRaw.total?.tx)){
-                    offsets.total.rx+=Number(previousRaw.total?.rx)||0;
-                    offsets.total.tx+=Number(previousRaw.total?.tx)||0;
-                    resetKinds.push('total');
+            const prevEffective=(group,direction)=>previousEffective[group][direction];
+            for(const group of ['day','month','total']){
+                const samePeriod=group==='day'?sameDay:group==='month'?sameMonth:!!prev;
+                for(const direction of ['rx','tx']){
+                    const current=raw[group][direction],oldRaw=Number(prev?.[group]?.[direction]);
+                    let offset=samePeriod?Number(offsets[group][direction])||0:0;
+                    if(samePeriod&&Number.isFinite(oldRaw)&&current<oldRaw){
+                        offset=Math.max(offset,Math.max(0,prevEffective(group,direction)-current));
+                        resetReasons.push(group.toUpperCase()+' '+direction.toUpperCase());
+                    }
+                    offsets[group][direction]=offset;
+                    effective[group][direction]=current+offset;
                 }
             }
-            const logical={
-                day:{rx:dayRx+offsets.day.rx,tx:dayTx+offsets.day.tx},
-                month:{rx:monthRx+offsets.month.rx,tx:monthTx+offsets.month.tx},
-                total:{rx:totalRx+offsets.total.rx,tx:totalTx+offsets.total.tx}
-            };
-            const snap={
-                timestamp:now,iso:usageIsoWib(now),dayKey:date,monthKey:month,
-                raw:{day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}},
-                day:{...logical.day},month:{...logical.month},total:{...logical.total},
-                offsets:{day:{...offsets.day},month:{...offsets.month},total:{...offsets.total}}
-            };
-            let totalDeltaRx=null,totalDeltaTx=null;
-            if(prev){
-                const previousLogical=prev.total||previousRaw.total||zeroPair();
-                totalDeltaRx=Math.max(0,logical.total.rx-Number(previousLogical.rx||0));
-                totalDeltaTx=Math.max(0,logical.total.tx-Number(previousLogical.tx||0));
-            }
-            if(resetKinds.length){
+            const counterReset=resetReasons.length>0;
+            if(counterReset){
                 dataUsageState.recovery.counter_reset=true;
-                dataUsageState.recovery.last_counter_reset_at=snap.iso;
-                addUsageGap(prev?.iso||prev?.dayKey||date,snap.iso,0,0,
-                    'Counter router terdeteksi reset ('+resetKinds.join(', ')+'); offset diterapkan agar histori tetap monoton. Trafik di antara observasi terakhir dan reset tidak dapat dipastikan.');
+                addUsageGap(prev?.dayKey||date,date,0,0,'Counter router turun pada '+[...new Set(resetReasons)].join(', ')+
+                    '; offset lokal diterapkan agar total periode tidak mundur. Detail selama reset tetap tidak dapat dipastikan.');
+                if(prev?.dayKey)markUsagePeriodIncomplete('day',prev.dayKey);
+                if(prev?.monthKey)markUsagePeriodIncomplete('month',prev.monthKey);
             }
-            if(prev&&totalDeltaRx!==null){
+            if(prev&&!counterReset){
+                const totalDeltaRx=Math.max(0,effective.total.rx-prevEffective('total','rx'));
+                const totalDeltaTx=Math.max(0,effective.total.tx-prevEffective('total','tx'));
                 const dayGap=usageDayDiff(date,prev.dayKey),monthGap=usageMonthDiff(month,prev.monthKey);
                 if(monthGap===0&&dayGap>0){
-                    const mdRx=logical.month.rx-Number(prev.month?.rx||0),mdTx=logical.month.tx-Number(prev.month?.tx||0);
-                    const missRx=mdRx-logical.day.rx,missTx=mdTx-logical.day.tx;
+                    const mdRx=effective.month.rx-prevEffective('month','rx'),mdTx=effective.month.tx-prevEffective('month','tx');
+                    const missRx=mdRx-effective.day.rx,missTx=mdTx-effective.day.tx;
                     if(mdRx>=0&&mdTx>=0&&missRx>=0&&missTx>=0){
                         if(dayGap===1){
-                            const rx=Number(prev.day?.rx||0)+missRx,tx=Number(prev.day?.tx||0)+missTx;
+                            const rx=prevEffective('day','rx')+missRx,tx=prevEffective('day','tx')+missTx;
                             const recovered={date:prev.dayKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};
                             dataUsageState.daily.last=recovered;
-                            const a=dataUsageState.history.daily||(dataUsageState.history.daily=[]);
-                            const index=a.findIndex(item=>item.date===recovered.date);
-                            if(index>=0)a[index]=recovered;else a.push(recovered);
-                            if(a.length>USAGE_HISTORY_LIMITS.daily)a.splice(0,a.length-USAGE_HISTORY_LIMITS.daily);
+                            const archive=dataUsageState.history.daily||(dataUsageState.history.daily=[]);
+                            const index=archive.findIndex(item=>item.date===recovered.date);
+                            if(index>=0)archive[index]=recovered;else archive.push(recovered);
+                            if(archive.length>USAGE_HISTORY_LIMITS.daily)archive.splice(0,archive.length-USAGE_HISTORY_LIMITS.daily);
                         }else{
                             markUsagePeriodIncomplete('day',prev.dayKey);
                             addUsageGap(prev.dayKey,date,missRx,missTx,'Lebih dari satu pergantian hari; counter bulanan hanya memberi total gabungan.');
@@ -4308,40 +4328,39 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                     }else addUsageGap(prev.dayKey,date,Math.max(0,missRx),Math.max(0,missTx),'Counter bulanan tidak konsisten dengan counter harian.');
                 }
                 if(monthGap>0){
-                    const tailRx=totalDeltaRx-logical.month.rx,tailTx=totalDeltaTx-logical.month.tx;
+                    const tailRx=totalDeltaRx-effective.month.rx,tailTx=totalDeltaTx-effective.month.tx;
                     if(monthGap===1&&tailRx>=0&&tailTx>=0){
-                        const rx=Number(prev.month?.rx||0)+tailRx,tx=Number(prev.month?.tx||0)+tailTx;
+                        const rx=prevEffective('month','rx')+tailRx,tx=prevEffective('month','tx')+tailTx;
                         const recovered={date:prev.monthKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};
-                        dataUsageState.monthly.last=recovered;
-                        upsertUsageMonth(recovered);
+                        dataUsageState.monthly.last=recovered;upsertUsageMonth(recovered);
                     }else if(monthGap>1){
                         markUsagePeriodIncomplete('month',prev.monthKey);
                         addUsageGap(prev.monthKey,month,Math.max(0,tailRx),Math.max(0,tailTx),'Lebih dari satu pergantian bulan; total tidak dapat dibagi per bulan.');
                     }else addUsageGap(prev.monthKey,month,0,0,'Counter total/bulanan tidak konsisten; pemakaian bulan sebelumnya tidak dapat dipulihkan.');
-                    if(dayGap>0){
-                        markUsagePeriodIncomplete('day',prev.dayKey);
-                        addUsageGap(prev.dayKey,date,0,0,'Rincian harian selama pergantian bulan tidak tersedia.');
-                    }
+                    if(dayGap>0){markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,0,0,'Rincian harian selama pergantian bulan tidak tersedia.');}
                 }
             }
-            updateUsagePeriod('day',date,logical.day.rx,logical.day.tx,now);
-            updateUsagePeriod('month',month,logical.month.rx,logical.month.tx,now);
-            const totalStamp={date:'lifetime',timestamp:now,download_bytes:logical.total.rx,upload_bytes:logical.total.tx,total_bytes:logical.total.rx+logical.total.tx,source:'router',status:'actual'};
-            if(dataUsageState.total.latest&&(logical.total.rx!==Number(dataUsageState.total.latest.download_bytes)||logical.total.tx!==Number(dataUsageState.total.latest.upload_bytes)))dataUsageState.total.last=dataUsageState.total.latest;
-            dataUsageState.total.latest=totalStamp;
-            appendUsageHistory('total',totalStamp,300000);
-            dataUsageState.last_snapshot=snap;
-            dataUsageState.recovery.last_sync=snap.iso;
+            updateUsagePeriod('day',date,effective.day.rx,effective.day.tx,now);
+            updateUsagePeriod('month',month,effective.month.rx,effective.month.tx,now);
+            const totalStamp={date:'lifetime',timestamp:now,download_bytes:effective.total.rx,upload_bytes:effective.total.tx,
+                total_bytes:effective.total.rx+effective.total.tx,source:counterReset?'router · offset lokal':'router',
+                status:counterReset?'adjusted':'actual'};
+            if(dataUsageState.total.latest)dataUsageState.total.last=dataUsageState.total.latest;
+            dataUsageState.total.latest=totalStamp;appendUsageHistory('total',totalStamp,300000);
+            dataUsageState.last_snapshot={timestamp:now,iso:usageIsoWib(now),dayKey:date,monthKey:month,
+                day:raw.day,month:raw.month,total:raw.total,effective};
+            dataUsageState.recovery.last_sync=usageIsoWib(now);
             dataUsageState.recovery.missed_days=prev?Math.max(0,usageDayDiff(date,prev.dayKey)-1):0;
             dataUsageState.recovery.missed_months=prev?Math.max(0,usageMonthDiff(month,prev.monthKey)-1):0;
-            saveDataUsageFile();
-            renderUsageHistoryCharts();
+            saveDataUsageFile();renderUsageHistoryCharts();
         }
-        function saveDataUsageFile(){if(!dataUsageFileLoaded)return;dataUsageState.updated_at=usageIsoWib();clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=setTimeout(()=>{const payload=JSON.stringify(dataUsageState);try{if(window.pywebview?.api?.save_data_usage_json)Promise.resolve(window.pywebview.api.save_data_usage_json(payload)).then(result=>{if(!result?.success)console.warn('Penyimpanan data_usage.json gagal:',result?.error||'hasil tidak tersedia');}).catch(e=>console.warn('data_usage.json:',e));else if(window.AndroidBridge?.saveDataUsageJson&&!window.AndroidBridge.saveDataUsageJson(payload))console.warn('Gagal menyimpan data_usage.json');}catch(e){console.warn('data_usage.json:',e);}},180);}
+        function flushDataUsageFile(){if(!dataUsageFileLoaded)return;clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=0;dataUsageState.updated_at=usageIsoWib();const payload=JSON.stringify(dataUsageState);try{if(window.pywebview?.api?.save_data_usage_json)Promise.resolve(window.pywebview.api.save_data_usage_json(payload)).catch(e=>console.warn('data_usage.json:',e));else if(window.AndroidBridge?.saveDataUsageJson&&!window.AndroidBridge.saveDataUsageJson(payload))console.warn('Gagal menyimpan data_usage.json');}catch(e){console.warn('data_usage.json:',e);}}
+        function saveDataUsageFile(){if(!dataUsageFileLoaded)return;clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=setTimeout(flushDataUsageFile,180);}
+        window.addEventListener('pagehide',flushDataUsageFile);
         function isUsageValueVisible(el){if(!el||!el.isConnected||document.visibilityState==='hidden')return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
         function animateUsageRollover(period){const roll=dataUsageState.rollover[period],renderer=usageRenderers[period];if(!roll?.pending||!renderer||!isUsageValueVisible(renderer.el)||usageAnimations[period])return;const anim={from:Math.max(0,Number(roll.from_total)||0),target:Math.max(0,Number(roll.target_total)||0),startedAt:0};usageAnimations[period]=anim;const tick=ts=>{if(!isUsageValueVisible(renderer.el)){usageAnimations[period]=null;return;}if(!anim.startedAt)anim.startedAt=ts;const p=Math.min(1,(ts-anim.startedAt)/3000),e=.5-Math.cos(Math.PI*p)/2;renderer.el.textContent=renderer.format(anim.from+(anim.target-anim.from)*e);if(p<1)requestAnimationFrame(tick);else{renderer.el.textContent=renderer.format(anim.target);dataUsageState.rollover[period].pending=false;usageAnimations[period]=null;saveDataUsageFile();}};renderer.el.textContent=renderer.format(anim.from);requestAnimationFrame(tick);}
         function renderUsagePeriodValue(period,el,total,fmt){if(!el)return;usageRenderers[period]={el,format:fmt};const roll=dataUsageState.rollover[period],target=Math.max(0,Number(total)||0);if(roll?.pending){roll.target_total=target;if(usageAnimations[period])usageAnimations[period].target=target;else animateUsageRollover(period);if(!usageAnimations[period])el.textContent=fmt(target);saveDataUsageFile();}else el.textContent=fmt(target);}
-        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));if(!dataUsageState.counter_offsets)dataUsageState.counter_offsets={day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}};['day','month','total'].forEach(kind=>{dataUsageState.counter_offsets[kind]={rx:Math.max(0,Number(dataUsageState.counter_offsets[kind]?.rx)||0),tx:Math.max(0,Number(dataUsageState.counter_offsets[kind]?.tx)||0)};});dataUsageState.version=4;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
+        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.counter_offsets||typeof dataUsageState.counter_offsets!=='object')dataUsageState.counter_offsets={day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}};for(const group of ['day','month','total']){if(!dataUsageState.counter_offsets[group]||typeof dataUsageState.counter_offsets[group]!=='object')dataUsageState.counter_offsets[group]={rx:0,tx:0};for(const direction of ['rx','tx']){const n=Number(dataUsageState.counter_offsets[group][direction]);dataUsageState.counter_offsets[group][direction]=Number.isFinite(n)&&n>=0?n:0;}}if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
@@ -4480,16 +4499,18 @@ reconcileUsageCounters({
         let persistedDeviceHistory = {};
         let persistedLanDevices = [];
         let persistedKeylogEvents = [];
-        const monitoringFileWritable = { device: false, keylog: false };
+        // Keep write permission independent: a failed keylog read must not block
+        // a valid device archive (and vice versa), nor allow overwriting bad data.
+        let monitoringFileWritable = {device:false,keylog:false};
         function saveMonitoringFile(kind, payload) {
             if (!monitoringFileWritable[kind]) return;
             const json = JSON.stringify(payload);
             try {
                 if (window.pywebview?.api) {
                     const fn = kind === 'device' ? window.pywebview.api.save_device_json : window.pywebview.api.save_keylog_json;
-                    if (typeof fn === 'function') Promise.resolve(fn(json)).then(result => {
-                        if (!result?.success) console.warn('Penyimpanan ' + kind + '.json gagal:', result?.error || 'hasil tidak tersedia');
-                    }).catch(error => console.warn('Gagal menyimpan ' + kind + '.json:', error));
+                    if (typeof fn === 'function') Promise.resolve(fn(json))
+                        .then(result => { if (result?.success === false) console.warn('Gagal menyimpan ' + kind + '.json:', result.error || 'backend menolak penyimpanan'); })
+                        .catch(error => console.warn('Gagal menyimpan ' + kind + '.json:', error));
                 } else if (window.AndroidBridge) {
                     const fn = kind === 'device' ? window.AndroidBridge.saveDeviceJson : window.AndroidBridge.saveKeylogJson;
                     if (typeof fn === 'function' && fn.call(window.AndroidBridge, json) === false) console.warn('Gagal menyimpan ' + kind + '.json');
@@ -4498,33 +4519,89 @@ reconcileUsageCounters({
         }
         async function loadMonitoringFiles() {
             let devices = {}, keylog = {};
+            let deviceReadOk = false, keylogReadOk = false;
             try {
                 if (window.pywebview?.api) {
-                    const [d, k] = await Promise.all([window.pywebview.api.get_device_json?.(), window.pywebview.api.get_keylog_json?.()]);
-                    if (d?.success && d.data && typeof d.data === 'object') {
-                        devices = d.data;
-                        monitoringFileWritable.device = true;
-                    } else {
-                        console.warn('device.json tidak dapat dibaca; penulisan ditunda agar data lama tidak tertimpa:', d?.error || 'hasil baca tidak valid');
-                    }
-                    if (k?.success && k.data && typeof k.data === 'object') {
-                        keylog = k.data;
-                        monitoringFileWritable.keylog = true;
-                    } else {
-                        console.warn('keylog.json tidak dapat dibaca; penulisan ditunda agar data lama tidak tertimpa:', k?.error || 'hasil baca tidak valid');
-                    }
+                    const [d, k] = await Promise.all([
+                        window.pywebview.api.get_device_json?.(),
+                        window.pywebview.api.get_keylog_json?.()
+                    ]);
+                    deviceReadOk = d?.success === true && !!d.data && typeof d.data === 'object' && !Array.isArray(d.data);
+                    keylogReadOk = k?.success === true && !!k.data && typeof k.data === 'object' && !Array.isArray(k.data);
+                    if (deviceReadOk) devices = d.data;
+                    else console.warn('device.json tidak dapat dibaca; penulisan file ini ditunda:', d?.error || 'hasil baca tidak valid');
+                    if (keylogReadOk) keylog = k.data;
+                    else console.warn('keylog.json tidak dapat dibaca; penulisan file ini ditunda:', k?.error || 'hasil baca tidak valid');
                 } else if (window.AndroidBridge) {
-                    const deviceRaw = window.AndroidBridge.getDeviceJson?.();
-                    const keylogRaw = window.AndroidBridge.getKeylogJson?.();
-                    if (typeof deviceRaw === 'string') { devices = JSON.parse(deviceRaw || '{}'); monitoringFileWritable.device = true; }
-                    if (typeof keylogRaw === 'string') { keylog = JSON.parse(keylogRaw || '{}'); monitoringFileWritable.keylog = true; }
+                    try {
+                        const raw = window.AndroidBridge.getDeviceJson?.();
+                        if (typeof raw === 'string') { devices = JSON.parse(raw || '{}'); deviceReadOk = !!devices && typeof devices === 'object' && !Array.isArray(devices); }
+                    } catch (error) { console.warn('device.json tidak dapat dibaca:', error); }
+                    try {
+                        const raw = window.AndroidBridge.getKeylogJson?.();
+                        if (typeof raw === 'string') { keylog = JSON.parse(raw || '{}'); keylogReadOk = !!keylog && typeof keylog === 'object' && !Array.isArray(keylog); }
+                    } catch (error) { console.warn('keylog.json tidak dapat dibaca:', error); }
+                } else {
+                    monitoringFileWritable = {device:false,keylog:false};
+                    return false;
                 }
-                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' && !Array.isArray(devices.devices) ? devices.devices : {};
-                persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
-                persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
+                monitoringFileWritable = {device:deviceReadOk,keylog:keylogReadOk};
+                if (deviceReadOk) {
+                    persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' && !Array.isArray(devices.devices) ? devices.devices : {};
+                    persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
+                }
+                if (keylogReadOk) persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
+                if (!deviceReadOk || !keylogReadOk) {
+                    console.warn('Histori monitoring yang berhasil dibaca tetap aktif; penulisan hanya diizinkan untuk file yang valid.', {deviceReadOk,keylogReadOk});
+                    const status = document.getElementById('insight-device-count');
+                    if (status) status.textContent = 'Sebagian histori monitoring tidak dapat dibaca; file terkait dilindungi dari penimpaan.';
+                }
+                return deviceReadOk && keylogReadOk;
             } catch (error) {
+                monitoringFileWritable = {device:deviceReadOk,keylog:keylogReadOk};
                 console.warn('Gagal memuat device.json/keylog.json; penulisan file yang belum tervalidasi ditunda:', error);
+                return false;
             }
+        }
+
+        let apiMonitorRefreshPending = false;
+        async function refreshApiMonitor(showStatus=false){
+            if(apiMonitorRefreshPending)return;
+            const summary=document.getElementById('api-monitor-summary');
+            const endpointsEl=document.getElementById('api-monitor-endpoints');
+            const recentEl=document.getElementById('api-monitor-recent');
+            if(!summary||!window.pywebview?.api?.get_api_monitor)return;
+            apiMonitorRefreshPending=true;
+            try{
+                const result=await window.pywebview.api.get_api_monitor();
+                const endpoints=Object.entries(result?.endpoints||{}).sort((a,b)=>String(b[1]?.last_seen||'').localeCompare(String(a[1]?.last_seen||'')));
+                const ok=endpoints.filter(([,v])=>v.last_status==='success').length;
+                const bad=endpoints.length-ok;
+                summary.textContent=(result?.read_error?'Gagal membaca api_monitor.json · ':'')+
+                    endpoints.length+' endpoint · '+ok+' terakhir sukses · '+bad+' perlu perhatian';
+                endpointsEl.replaceChildren();
+                endpoints.slice(0,12).forEach(([name,v])=>{
+                    const row=document.createElement('div');row.className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-2 py-1.5';
+                    const left=document.createElement('div');left.className='min-w-0 flex-1';
+                    const title=document.createElement('div');title.className='text-[9px] font-mono text-slate-200 break-all';title.textContent=name;
+                    const meta=document.createElement('div');meta.className='text-[9px] text-slate-500';meta.textContent='Sukses '+(v.success_count||0)+' · Gagal '+(v.failure_count||0)+' · streak '+(v.failure_streak||0)+' · latensi '+(v.last_latency_scope==='batch'?'batch':'request')+' '+(Number(v.last_latency_ms||0).toFixed(1))+' ms';
+                    left.append(title,meta);
+                    const badge=document.createElement('span');badge.className='text-[9px] font-bold '+(v.last_status==='success'?'text-emerald-300':'text-rose-300');
+                    badge.textContent=v.last_status==='success'?'OK':String(v.last_status||'unknown').replaceAll('_',' ').toUpperCase();
+                    row.append(left,badge);endpointsEl.append(row);
+                });
+                recentEl.replaceChildren();
+                const recent=(result?.records||[]).slice(-6).reverse();
+                if(!recent.length){recentEl.textContent='Belum ada request yang tercatat.';}
+                else recent.forEach(item=>{
+                    const row=document.createElement('div');row.className='flex flex-wrap justify-between gap-2 text-[9px]';
+                    const left=document.createElement('span');left.className='font-mono text-slate-400 break-all';left.textContent=item.endpoint||'endpoint';
+                    const right=document.createElement('span');right.className=item.success?'text-emerald-300':'text-rose-300';
+                    right.textContent=(item.status||'unknown')+' · latensi '+(item.latency_scope==='batch'?'batch':'request')+' '+Number(item.latency_ms||0).toFixed(1)+' ms'+(item.http_status?' · HTTP '+item.http_status:'')+(item.ubus_code!==null&&item.ubus_code!==undefined?' · ubus '+item.ubus_code:'');
+                    row.append(left,right);recentEl.append(row);
+                });
+            }catch(error){if(summary)summary.textContent='Monitor API belum tersedia: '+String(error?.message||error);}
+            finally{apiMonitorRefreshPending=false;}
         }
 
         function renderRouterInsights(data){
@@ -4539,11 +4616,9 @@ reconcileUsageCounters({
             }
             const routerValue=value=>value&&typeof value==='object'?(value.value??value.address??value.status??''):value;
             const wanRaw=String(routerValue(data?.current_wan_status)||'').trim();
-            const wanState=data?._wan_state||'unknown';
-            const wanConnected=wanState==='connected';
-            const signalTelemetryAvailable=data?._signal_telemetry_available===true;
-            const towerAvailable=signalTelemetryAvailable&&Number(data?.signalbar)>0;
-            const internetKnown=typeof data?.internet_ok==='boolean';
+            const wanState=normalizeWanConnectivity(wanRaw);
+            const wanConnected=wanState===true;
+            const towerAvailable=Number(data?.signalbar)>0;
             const internetAvailable=data?.internet_ok===true;
             const wanIp=String(routerValue(data?.mwan_wanlan1_wan_ipaddr)||routerValue(data?.ipv4_address)||'—');
             const dnsPrimary=String(routerValue(data?.mwan_wanlan1_prefer_dns_auto)||'');
@@ -4556,7 +4631,11 @@ reconcileUsageCounters({
             setWanText('insight-wan-diagnostic-ip',wanIp);
             setWanText('insight-wan-diagnostic-dns',(dnsPrimary||'—')+' / '+(dnsBackup||'—'));
             setWanText('insight-wan-diagnostic-interface',interfaceName);
-            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':wanState==='disconnected'?(internetAvailable?'Router melaporkan WAN terputus, tetapi pemeriksaan internet berhasil; status router dan probe tidak konsisten.':'Router melaporkan WAN terputus.'):wanState==='unknown'?'Status WAN tidak dikenali; belum cukup bukti untuk menyatakan WAN normal atau terputus.':wanIp==='—'||wanIp==='0.0.0.0'?'Router melaporkan WAN tersambung, tetapi alamat IP WAN belum valid/tersedia.':interfaceName==='—'?'WAN dilaporkan tersambung, tetapi interface WAN tidak tersedia.':!signalTelemetryAvailable?'WAN dilaporkan tersambung, tetapi telemetry tower tidak tersedia pada observasi ini.':!towerAvailable?'WAN dilaporkan tersambung, tetapi signalbar menunjukkan tower tidak terdeteksi.':!internetKnown?'WAN dan tower terdeteksi, tetapi hasil pemeriksaan internet belum tersedia.':!internetAvailable?'WAN dan tower terdeteksi, tetapi pemeriksaan internet gagal.':'WAN, tower, IP, interface, dan pemeriksaan internet terpantau normal.';
+            const diagnosis=wanState===null?'Status WAN tidak tersedia atau tidak dikenali; outage WAN tidak dapat divalidasi.':
+                wanState===false?(towerAvailable?'Router melaporkan WAN terputus sementara tower masih terdeteksi.':'WAN dan telemetry tower sama-sama tidak tersedia; penyebab utama belum dapat dipisahkan.') :
+                !towerAvailable?'Router melaporkan WAN tersambung, tetapi telemetry tower kosong; periksa konsistensi data radio.':
+                !internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal; kemungkinan gangguan berada di jalur upstream/DNS.':
+                'WAN, tower, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
             setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
@@ -4567,6 +4646,7 @@ reconcileUsageCounters({
                     ?new Date(latestOutage.ended_at).toLocaleString('id-ID')+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
                     :'Belum ada event outage yang tercatat selama aplikasi berjalan.';
             setWanText('insight-wan-diagnostic-outage',outageText);
+            refreshApiMonitor(false);
             const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
@@ -4578,43 +4658,50 @@ reconcileUsageCounters({
             const onlineRoot=r['zwrt_router.api.router_wireless_access_list']||{};
             const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
             const lanRoot=r['zwrt_router.api.router_get_modified_lan_hostname']||{};
-            const rows=(input,keys)=>{
-                const wrappers=[...keys,'data','result','response','records','items','entries','hosts','host_list','clients','list'];
-                const seen=new Set();
-                const visit=(value,depth=0)=>{
-                    if(depth>6||value===null||value===undefined)return [];
-                    if(typeof value==='string'){
-                        const raw=value.trim();
-                        if(!raw||(!raw.startsWith('{')&&!raw.startsWith('[')))return [];
-                        try{return visit(JSON.parse(raw),depth+1);}catch(_){return [];}
+            const rows=(value,keys)=>{
+                const visited=new Set();
+                const walk=(node,depth=0)=>{
+                    if(node===null||node===undefined||depth>7)return [];
+                    if(Array.isArray(node)){
+                        const objects=node.filter(v=>v&&typeof v==='object'&&!Array.isArray(v));
+                        // Some firmware wraps the client array in a one-item response array.
+                        for(const child of objects){
+                            if(keys.some(name=>Object.prototype.hasOwnProperty.call(child,name))){
+                                const found=walk(child,depth+1);
+                                if(found.length)return found;
+                            }
+                        }
+                        if(objects.length)return objects;
+                        for(const child of node){const found=walk(child,depth+1);if(found.length)return found;}
+                        return [];
                     }
-                    if(typeof value!=='object'||seen.has(value))return [];
-                    seen.add(value);
-                    if(Array.isArray(value)){
-                        const direct=value.filter(v=>v&&typeof v==='object'&&!Array.isArray(v));
-                        if(direct.length)return direct;
-                        return value.flatMap(v=>visit(v,depth+1));
+                    if(typeof node!=='object'||visited.has(node))return [];
+                    visited.add(node);
+                    for(const name of keys){
+                        if(Object.prototype.hasOwnProperty.call(node,name)){
+                            const found=walk(node[name],depth+1);
+                            if(found.length)return found;
+                        }
                     }
-                    const looksLikeDevice=['mac_address','mac','macaddr','mac_addr','device_mac','station_mac','ip_address','ip','ipv4','ipaddr','hostname','host_name','device_name','client_name']
-                        .some(key=>value[key]!==undefined&&value[key]!==null);
-                    if(looksLikeDevice)return [value];
-                    for(const name of wrappers){
-                        if(value[name]===undefined||value[name]===null)continue;
-                        const found=visit(value[name],depth+1);
-                        if(found.length)return found;
+                    // Firmware revisions wrap the same list under result/data/response/payload.
+                    for(const name of ['result','data','response','payload','list','info','value']){
+                        if(Object.prototype.hasOwnProperty.call(node,name)){
+                            const found=walk(node[name],depth+1);
+                            if(found.length)return found;
+                        }
                     }
                     return [];
                 };
-                return visit(input);
+                return walk(value);
             };
             const online=rows(onlineRoot.wireless_access_list_info||onlineRoot,['wireless_access_list_info','devices','list','clients']);
             const offline=rows(offlineRoot.offline_list_info||offlineRoot,['offline_list_info','devices','list','clients']);
             const lan=rows(lanRoot.devices||lanRoot,['devices','list','clients']);
-            const pick=(v,names)=>{for(const name of names){const value=v?.[name];if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';};
+            const pick=(v,names)=>{for(const name of names){let value=v?.[name];if(value!==undefined&&value!==null&&typeof value==='object'&&!Array.isArray(value))value=value.value??value.address??value.name??value.mac??value.ip??'';if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';};
             const macOf=v=>{
                 const raw=String(pick(v,['mac_address','mac','macaddr','mac_addr','device_mac','station_mac'])||'').trim().toUpperCase();
-                if(!/^[0-9A-F]{2}([:-]?[0-9A-F]{2}){5}$/.test(raw))return '';
-                const compact=raw.replace(/[:-]/g,'');
+                const compact=raw.replace(/[.:-]/g,'');
+                if(!/^[0-9A-F]{12}$/.test(compact))return '';
                 if(compact==='000000000000'||compact==='FFFFFFFFFFFF')return '';
                 return compact.match(/.{2}/g).join(':');
             };
@@ -4626,29 +4713,42 @@ reconcileUsageCounters({
             };
             const storageKey='ira_router_connected_device_history_v1';let history={...persistedDeviceHistory};
             try{const legacy=JSON.parse(localStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
+            // Migrate legacy IP/hostname keys to stable MAC keys and merge duplicate records.
+            const normalizedHistory={};
+            for(const [oldId,old] of Object.entries(history)){
+                if(!old||typeof old!=='object'||Array.isArray(old))continue;
+                const mac=macOf(old),ip=ipOf(old),canonical=mac?'mac:'+mac:(oldId.startsWith('mac:')?oldId:ip?'ip:'+ip:oldId);
+                const prior=normalizedHistory[canonical];
+                if(!prior){normalizedHistory[canonical]=old;continue;}
+                const first=[prior.first_seen,old.first_seen].filter(Boolean).sort()[0]||'';
+                const last=[prior.last_seen,old.last_seen].filter(Boolean).sort().slice(-1)[0]||'';
+                const names=[...(Array.isArray(prior.name_history)?prior.name_history:[]),...(Array.isArray(old.name_history)?old.name_history:[])];
+                const uniqueNames=names.filter((item,index)=>item&&names.findIndex(x=>x?.name===item.name&&x?.changed_at===item.changed_at)===index).slice(-20);
+                normalizedHistory[canonical]={...prior,...old,first_seen:first,last_seen:last,name_history:uniqueNames};
+            }
+            history=normalizedHistory;
             const current=new Map();
             const mergeCurrent=(v,status,source)=>{
-                let id=key(v);if(!id)return;
-                const incomingMac=macOf(v),ip=ipOf(v);
+                const mac=macOf(v),ip=ipOf(v);
+                let id=mac?'mac:'+mac:key(v);if(!id)return;
                 let previous=current.get(id),previousId=id;
+                // IP is only a fallback bridge when at least one side has no MAC.
+                // Two different valid MACs must never collapse just because DHCP reused an IP.
                 if(!previous&&ip){
                     for(const [candidateId,candidate] of current){
                         const candidateMac=macOf(candidate);
-                        // IP may bridge a MAC-less record to a MAC identity, but must never
-                        // collapse two different devices that happen to share/reuse an IP.
-                        const compatible=!incomingMac||!candidateMac||incomingMac===candidateMac;
-                        if(compatible&&ipOf(candidate)===ip){previous=candidate;previousId=candidateId;break;}
+                        if(ipOf(candidate)===ip&&(!mac||!candidateMac)){
+                            previous=candidate;previousId=candidateId;break;
+                        }
                     }
                 }
                 if(previous&&previousId!==id)current.delete(previousId);
-                if(previous&&!incomingMac)id=previousId;
-                const mergedMac=incomingMac||macOf(previous||{})||'';
-                if(mergedMac)id='mac:'+mergedMac;
+                if(previous&&!mac)id=previousId;
                 current.set(id,{...previous,...v,
-                    mac_address:mergedMac,
+                    mac_address:mac||previous?.mac_address||'',
                     ip_address:ip||previous?.ip_address||'',
                     hostname:nameOf(v)||previous?.hostname||'',
-                    _status:previous?._status==='online'||status==='online'?'online':status,
+                    _status:status==='online'||previous?._status!=='online'?status:previous._status,
                     _source:source});
             };
             offline.forEach(v=>mergeCurrent(v,'offline','ZTE Wi-Fi offline list'));
@@ -4668,16 +4768,13 @@ reconcileUsageCounters({
             }
             const nowMs=Date.now(),now=new Date(nowMs).toISOString();
             for(const [id,v] of current){
-                let oldId=id,old=history[id];
-                if(!old){
-                    for(const [candidateId,candidate] of Object.entries(history)){
-                        const candidateMac=macOf(candidate);
-                        const compatible=v.mac_address?(!candidateMac||candidateMac===v.mac_address):!candidateMac;
-                        if(compatible&&v.ip_address&&ipOf(candidate)===v.ip_address){oldId=candidateId;old=candidate;break;}
-                    }
-                    if(old){history[id]=old;if(oldId!==id)delete history[oldId];}
-                }
-                old=old||{};
+                const mac=macOf(v),ip=ipOf(v);
+                let oldEntry=history[id]? [id,history[id]] : null;
+                if(!oldEntry&&mac)oldEntry=Object.entries(history).find(([,item])=>macOf(item)===mac)||null;
+                if(!oldEntry&&ip)oldEntry=Object.entries(history).find(([,item])=>ipOf(item)===ip&&(!mac||!macOf(item)))||null;
+                const old=oldEntry?.[1]||{};
+                const canonicalId=mac?'mac:'+mac:(macOf(old)?'mac:'+macOf(old):id);
+                if(oldEntry&&oldEntry[0]!==canonicalId)delete history[oldEntry[0]];
                 const access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
                 const validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
                 const hostname=(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device';
@@ -4688,7 +4785,7 @@ reconcileUsageCounters({
                 const measuredOnline=Number(old.detected_duration_ms)||0;
                 const detectedDuration=measuredOnline+(old.status==='online'&&v._status==='online'&&observedGap>0&&observedGap<=15000?observedGap:0);
                 const becameOffline=v._status==='offline'&&old.status==='online';
-                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname,
+                history[canonicalId]={...old,mac_address:v.mac_address||old.mac_address||'',hostname,
                     ip_address:v.ip_address||old.ip_address||'',
                     interface_type:pick(v,['interface_type','connection_type','network_type','type'])||old.interface_type||'Wi-Fi',
                     band:pick(v,['band','wifi_band','frequency_band','radio'])||old.band||'',
@@ -4746,6 +4843,17 @@ reconcileUsageCounters({
             renderRouterAdditionalData(latestRouterData);
         }
 
+        function normalizeWanConnectivity(value) {
+            const raw=value&&typeof value==='object'?(value.value??value.address??value.status??value.state??''):value;
+            const text=String(raw??'').trim().toLowerCase().replace(/[\s-]+/g,'_');
+            if(!text)return null;
+            if(/^(0|false|down|offline|disconnected|not_connected)$/.test(text)||
+                /disconnect|offline|no_connection|not_connected|wan_down|link_down/.test(text))return false;
+            if(/^(1|true|up|online|connected|wan_up)$/.test(text)||
+                /(connected|online|wan_up|link_up)/.test(text))return true;
+            return null;
+        }
+
         function updateUI(data) {
             const now = new Date();
             const hours = String(now.getHours()).padStart(2, '0');
@@ -4754,119 +4862,138 @@ reconcileUsageCounters({
             const nowTime = `${hours}:${minutes}:${seconds}`;
 
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
-            const signalTelemetryAvailable = data._signal_telemetry_available === true && Number.isFinite(parsedSignalBar);
-            const rawTowerConnected = signalTelemetryAvailable && parsedSignalBar > 0;
+            const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
             const rawInternetOk = data.internet_ok === true;
-            const wanReportedDown = data._wan_state === 'disconnected';
-            const internetOutageReason = wanReportedDown ? 'WAN router terputus' : 'Internet bermasalah';
-            const internetOutageMessage = wanReportedDown
-                ? '⚠️ GANGGUAN WAN: router melaporkan koneksi WAN terputus.'
-                : '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.';
+            const rawWanConnected = normalizeWanConnectivity(data.current_wan_status);
             if (rawTowerConnected) recordSignalSample(data);
+
+            // WAN status is router-reported telemetry. Treat explicit WAN-down as its own
+            // failure class; never infer it from a failed internet probe alone.
+            if(rawWanConnected!==null){
+                if(wasWanConnected===null){
+                    wasWanConnected=rawWanConnected;
+                    wanSuccessCount=rawWanConnected?1:0;
+                    wanFailCount=rawWanConnected?0:1;
+                    if(!rawWanConnected&&rawTowerConnected){
+                        recordWanOutageStart('WAN dilaporkan terputus oleh router');
+                        addHistoryLog('WAN Terputus',nowTime,'Tower masih terdeteksi; current_wan_status melaporkan WAN down.');
+                    }
+                }else if(rawWanConnected){
+                    wanSuccessCount++;wanFailCount=0;
+                    if(!wasWanConnected&&wanSuccessCount>=3){
+                        wasWanConnected=true;
+                        addHistoryLog('WAN Kembali Normal',nowTime);
+                        if(rawInternetOk&&wasInternetOk===true&&wanOutageStartedAt)recordWanReconnect();
+                    }
+                }else{
+                    wanFailCount++;wanSuccessCount=0;
+                    if(wasWanConnected&&wanFailCount>=3){
+                        wasWanConnected=false;
+                        if(rawTowerConnected){
+                            recordWanOutageStart('WAN terputus menurut telemetry router');
+                            addHistoryLog('WAN Terputus',nowTime,'Tower masih terdeteksi; router melaporkan WAN disconnected.');
+                        }
+                    }
+                }
+            }
 
             const towerStatusEl = document.getElementById('tower-status-val');
             const internetStatusEl = document.getElementById('internet-status-val');
             const floatingAlert = document.getElementById('floating-alert');
 
-            // Missing/invalid signal telemetry is unknown: do not count it as a tower failure.
-            if (signalTelemetryAvailable) {
-                // First sample establishes baseline without a false "recovered" alert.
-                if (wasConnected === null) {
-                    wasConnected = rawTowerConnected;
-                    wasInternetOk = rawTowerConnected && rawInternetOk;
-                    towerSuccessCount = rawTowerConnected ? 1 : 0;
-                    towerFailCount = rawTowerConnected ? 0 : 1;
-                    internetSuccessCount = wasInternetOk ? 1 : 0;
-                    internetFailCount = wasInternetOk ? 0 : 1;
-                    if (wasConnected && wasInternetOk && wanOutageStartedAt) {
-                        // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
-                        recordWanReconnect();
-                        addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
-                        playAlertSound('internet_normal');
-                        showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
-                    }
-                    if (!wasConnected) {
-                        towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
-                        notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
-                    } else if (!wasInternetOk) {
-                        internetIssueNotified = true; recordWanOutageStart(internetOutageReason);
-                        notifyIssue('internet', internetOutageMessage);
+            // First sample establishes baseline without a false "recovered" alert.
+            if (wasConnected === null) {
+                wasConnected = rawTowerConnected;
+                wasInternetOk = rawTowerConnected && rawInternetOk;
+                towerSuccessCount = rawTowerConnected ? 1 : 0;
+                towerFailCount = rawTowerConnected ? 0 : 1;
+                internetSuccessCount = wasInternetOk ? 1 : 0;
+                internetFailCount = wasInternetOk ? 0 : 1;
+                if (wasConnected && wasInternetOk && wanOutageStartedAt) {
+                    // Menutup outage yang sebelumnya tersimpan bila koneksi sudah pulih saat aplikasi dibuka lagi.
+                    recordWanReconnect();
+                    addHistoryLog('Internet Kembali Normal', nowTime, 'Koneksi sudah pulih saat aplikasi kembali dijalankan.');
+                    playAlertSound('internet_normal');
+                    showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
+                }
+                if (!wasConnected) {
+                    towerIssueNotified = true; recordWanOutageStart('Tower tidak terdeteksi');
+                    notifyIssue('tower', '⚠️ GANGGUAN TOWER: sinyal tower tidak terdeteksi.');
+                } else if (!wasInternetOk && rawWanConnected !== false) {
+                    internetIssueNotified = true; recordWanOutageStart('Tower tersambung, internet gagal');
+                    notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower tersambung, akses internet gagal.');
+                }
+            } else {
+                // Require repeated readings before changing state; this prevents transient request
+                // failures from alternating between "gangguan" and "kembali normal".
+                if (rawTowerConnected) {
+                    towerSuccessCount++;
+                    towerFailCount = 0;
+                    if (!wasConnected && towerSuccessCount >= 3) {
+                        wasConnected = true;
+                        closeIssuePopup('tower');
+                        addHistoryLog('Tower Kembali Normal', nowTime);
+                        playAlertSound('tower_normal');
+                        if (towerIssueNotified) {
+                            showConnectionNotice('recovered', '✅ TOWER KEMBALI NORMAL.', 9000);
+                        }
+                        towerIssueNotified = false;
                     }
                 } else {
-                    // Require repeated readings before changing state; this prevents transient request
-                    // failures from alternating between "gangguan" and "kembali normal".
-                    if (rawTowerConnected) {
-                        towerSuccessCount++;
-                        towerFailCount = 0;
-                        if (!wasConnected && towerSuccessCount >= 3) {
-                            wasConnected = true;
-                            closeIssuePopup('tower');
-                            addHistoryLog('Tower Kembali Normal', nowTime);
-                            playAlertSound('tower_normal');
-                            if (towerIssueNotified) {
-                                showConnectionNotice('recovered', '✅ TOWER KEMBALI NORMAL.', 9000);
-                            }
-                            towerIssueNotified = false;
-                        }
-                    } else {
-                        towerFailCount++;
-                        towerSuccessCount = 0;
-                        if (wasConnected && towerFailCount >= 3) {
-                            wasConnected = false;
-                            wasInternetOk = false;
-                            addHistoryLog('Tower Terputus', nowTime, issueNote('tower'));
-                            recordWanOutageStart('Tower terputus');
-                            towerIssueNotified = true;
-                            notifyIssue('tower', '⚠️ GANGGUAN TOWER: koneksi tower terputus.');
-                        }
-                    }
-    
-                    if (!wasConnected) {
+                    towerFailCount++;
+                    towerSuccessCount = 0;
+                    if (wasConnected && towerFailCount >= 3) {
+                        wasConnected = false;
                         wasInternetOk = false;
-                        // Start a fresh internet-failure debounce after the tower is back.
-                        internetFailCount = 0;
-                        internetSuccessCount = 0;
-                    } else if (rawInternetOk) {
-                        internetSuccessCount++;
-                        internetFailCount = 0;
-                        if (!wasInternetOk && internetSuccessCount >= 3) {
-                            wasInternetOk = true;
-                            closeIssuePopup('internet');
-                            const hadWanOutage = !!wanOutageStartedAt;
-                            recordWanReconnect();
-                            if (internetIssueNotified || hadWanOutage) {
-                                addHistoryLog('Internet Kembali Normal', nowTime);
-                                playAlertSound('internet_normal');
-                                showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
-                            }
-                            internetIssueNotified = false;
-                        }
-                    } else {
-                        internetFailCount++;
-                        internetSuccessCount = 0;
-                        if (internetFailCount >= 3 && !internetIssueNotified) {
-                            wasInternetOk = false;
-                            internetIssueNotified = true;
-                            addHistoryLog(wanReportedDown ? 'WAN Terputus' : 'Internet Bermasalah', nowTime, issueNote('internet'));
-                            recordWanOutageStart(internetOutageReason);
-                            notifyIssue('internet', internetOutageMessage);
-                        }
+                        addHistoryLog('Tower Terputus', nowTime, issueNote('tower'));
+                        recordWanOutageStart('Tower terputus');
+                        towerIssueNotified = true;
+                        notifyIssue('tower', '⚠️ GANGGUAN TOWER: koneksi tower terputus.');
                     }
                 }
-    
-    
+
+                if (!wasConnected) {
+                    wasInternetOk = false;
+                    // Start a fresh internet-failure debounce after the tower is back.
+                    internetFailCount = 0;
+                    internetSuccessCount = 0;
+                } else if (rawWanConnected === false) {
+                    // WAN-down is the primary cause; do not emit a second generic internet outage.
+                    internetFailCount = 0;
+                    internetSuccessCount = 0;
+                } else if (rawInternetOk) {
+                    internetSuccessCount++;
+                    internetFailCount = 0;
+                    if (!wasInternetOk && internetSuccessCount >= 3) {
+                        wasInternetOk = true;
+                        closeIssuePopup('internet');
+                        const hadWanOutage = !!wanOutageStartedAt;
+                        recordWanReconnect();
+                        if (internetIssueNotified || hadWanOutage) {
+                            addHistoryLog('Internet Kembali Normal', nowTime);
+                            playAlertSound('internet_normal');
+                            showConnectionNotice('recovered', '✅ INTERNET KEMBALI NORMAL.', 9000);
+                        }
+                        internetIssueNotified = false;
+                    }
+                } else {
+                    internetFailCount++;
+                    internetSuccessCount = 0;
+                    if (internetFailCount >= 3 && !internetIssueNotified) {
+                        wasInternetOk = false;
+                        internetIssueNotified = true;
+                        addHistoryLog('Internet Bermasalah', nowTime, issueNote('internet'));
+                        recordWanOutageStart('Internet bermasalah');
+                        notifyIssue('internet', '🌐 GANGGUAN INTERNET: tower aktif, tetapi akses internet gagal.');
+                    }
+                }
             }
 
             // Keep the visible state tied to the debounced state, not one transient request.
             const isConnected = wasConnected === true;
             const internetOk = isConnected && wasInternetOk === true;
 
-            if (!signalTelemetryAvailable) {
-                towerStatusEl.innerText = 'Telemetry tidak tersedia';
-                towerStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
-                internetStatusEl.innerText = 'Status belum diketahui';
-                internetStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
-            } else if (!isConnected) {
+            if (!isConnected) {
                 towerStatusEl.innerText = 'Terputus';
                 towerStatusEl.className = 'text-[11px] font-bold text-orange-500 mt-0.5 truncate';
                 internetStatusEl.innerText = 'Tidak tersedia';
@@ -4884,21 +5011,22 @@ reconcileUsageCounters({
             }
 
             // This card reports the router's own WAN status, not a ping-derived status.
-            const routerWanRaw = String(data.current_wan_status || '').trim();
+            const routerWanValue = data.current_wan_status && typeof data.current_wan_status === 'object'
+                ? (data.current_wan_status.value ?? data.current_wan_status.address ?? data.current_wan_status.status ?? data.current_wan_status.state ?? '')
+                : data.current_wan_status;
+            const routerWanRaw = String(routerWanValue || '').trim();
+            const routerWanState = normalizeWanConnectivity(data.current_wan_status);
             const routerWanCode = routerWanRaw.toLowerCase();
             towerStatusEl.title = routerWanRaw ? `current_wan_status: ${routerWanRaw}` : 'Menunggu current_wan_status dari router';
-            if (!routerWanRaw) {
-                towerStatusEl.innerText = 'Belum tersedia dari router';
-                towerStatusEl.className = 'text-[11px] font-bold text-amber-400 mt-0.5 truncate';
-            } else if (data._wan_state === 'connected') {
-                towerStatusEl.innerText = routerWanCode === 'ipv4_connected' ? 'Tersambung (IPv4)' :
-                    (routerWanCode === 'ipv6_connected' ? 'Tersambung (IPv6)' : 'Tersambung');
+            if (routerWanState === true) {
+                towerStatusEl.innerText = routerWanCode.includes('ipv4') ? 'Tersambung (IPv4)' :
+                    (routerWanCode.includes('ipv6') ? 'Tersambung (IPv6)' : 'Tersambung');
                 towerStatusEl.className = 'text-[11px] font-bold text-emerald-400 mt-0.5 truncate';
-            } else if (data._wan_state === 'disconnected') {
-                towerStatusEl.innerText = 'Terputus';
+            } else if (routerWanState === false) {
+                towerStatusEl.innerText = 'WAN Terputus';
                 towerStatusEl.className = 'text-[11px] font-bold text-orange-500 mt-0.5 truncate';
             } else {
-                towerStatusEl.innerText = routerWanRaw;
+                towerStatusEl.innerText = routerWanRaw || 'Status WAN belum tersedia';
                 towerStatusEl.className = 'text-[11px] font-bold text-amber-300 mt-0.5 truncate';
             }
 
@@ -6274,6 +6402,9 @@ class Api:
         self._router_refresh_lock = threading.Lock()
         self._router_method_lock = threading.Lock()
         self._unsupported_router_methods = set()
+        self._api_monitor_file = self._config_file.with_name("api_monitor.json")
+        self._api_monitor_lock = threading.Lock()
+        self._api_monitor_state = None
         # WebUI keylog authentication cookie; volatile in-memory only.
         self._router_webtoken = None
         self._router_webtoken_lock = threading.Lock()
@@ -6287,6 +6418,7 @@ class Api:
             "device.json": str(self._device_file.resolve()),
             "keylog.json": str(self._keylog_file.resolve()),
             "data_usage.json": str(self._data_usage_file.resolve()),
+            "api_monitor.json": str(self._api_monitor_file.resolve()),
             "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
         }
 
@@ -6555,26 +6687,22 @@ class Api:
                 except OSError:
                     pass
 
-    def _read_aux_json_result(self, path):
+    def _read_aux_json(self, path):
         with self._aux_json_lock:
             try:
                 if not path.is_file():
                     data = {}
                     self._record_json_io(path, "read", "missing", data=data, default_initialized=True)
-                    return {"success": True, "data": data, "missing": True}
+                    return data
                 raw_text = path.read_text(encoding="utf-8")
                 data = json.loads(raw_text)
                 if not isinstance(data, (dict, list)):
                     raise ValueError("Root JSON harus berupa objek atau array.")
                 self._record_json_io(path, "read", "loaded", data=data, size_bytes=len(raw_text.encode("utf-8")))
-                return {"success": True, "data": data}
+                return data
             except (OSError, ValueError) as e:
                 self._record_json_io(path, "read", "error", error=e)
-                return {"success": False, "error": f"{type(e).__name__}: {e}"}
-
-    def _read_aux_json(self, path):
-        result = self._read_aux_json_result(path)
-        return result.get("data", {}) if result.get("success") else {}
+                return None
 
     def _save_aux_json(self, path, payload):
         try:
@@ -6596,13 +6724,15 @@ class Api:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def get_device_json(self):
-        return self._read_aux_json_result(self._device_file)
+        data = self._read_aux_json(self._device_file)
+        return {"success": data is not None, "data": data if data is not None else {}}
 
     def save_device_json(self, payload):
         return self._save_aux_json(self._device_file, payload)
 
     def get_keylog_json(self):
-        return self._read_aux_json_result(self._keylog_file)
+        data = self._read_aux_json(self._keylog_file)
+        return {"success": data is not None, "data": data if data is not None else {}}
 
     def save_keylog_json(self, payload):
         return self._save_aux_json(self._keylog_file, payload)
@@ -7192,12 +7322,130 @@ class Api:
         )
         return any(phrase in message for phrase in invalid_phrases)
 
+    @staticmethod
+    def _api_failure_kind(error=None, http_status=None, ubus_error=None):
+        """Classify router API failures without retaining raw payloads or credentials."""
+        message = str(error or "")
+        if isinstance(ubus_error, dict):
+            message += " " + str(ubus_error.get("message") or "")
+            code = ubus_error.get("code")
+        else:
+            code = None
+        lowered = message.lower()
+        if isinstance(error, requests.exceptions.Timeout) or "timed out" in lowered or "timeout" in lowered:
+            return "timeout"
+        # Explicit session/token text must win over generic HTTP 401/403 wording.
+        if any(x in lowered for x in ("session expired", "session is expired", "invalid session",
+                "session invalid", "session not found", "invalid token", "token expired",
+                "not authenticated", "authentication required")):
+            return "session_expired"
+        if http_status == 405 or code == -32601 or (code == -32000 and "object not found" in lowered) or "method not found" in lowered:
+            return "unsupported"
+        if http_status in (401, 403) or any(x in lowered for x in ("access denied", "permission denied", "forbidden", "unauthorized")):
+            return "access_denied"
+        # HTTP responses with error status are server/protocol failures, not network outages.
+        if http_status is not None and int(http_status) >= 400:
+            return "http_error"
+        if isinstance(error, requests.exceptions.ConnectionError) or isinstance(error, requests.exceptions.RequestException):
+            return "network_error"
+        return "ubus_error"
+
+    def _record_api_monitor(self, endpoint, success, latency_ms, http_status=None,
+                            ubus_error=None, error=None, latency_scope="request"):
+        """Persist a bounded, credential-free endpoint health history."""
+        endpoint = str(endpoint or "unknown")[:160]
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        kind = "success" if success else self._api_failure_kind(error, http_status, ubus_error)
+        ubus_code = ubus_error.get("code") if isinstance(ubus_error, dict) else None
+        safe = {
+            "timestamp": now, "endpoint": endpoint, "status": kind,
+            "success": bool(success),
+            "latency_ms": round(max(0.0, float(latency_ms or 0.0)), 2),
+            "latency_scope": "batch" if latency_scope == "batch" else "request",
+            "http_status": int(http_status) if isinstance(http_status, int) else None,
+            "ubus_code": ubus_code if isinstance(ubus_code, (int, str)) else None,
+        }
+        with self._api_monitor_lock:
+            if self._api_monitor_state is None:
+                try:
+                    raw = json.loads(self._api_monitor_file.read_text(encoding="utf-8"))
+                    if not isinstance(raw, dict):
+                        raise ValueError("Root api_monitor.json harus berupa objek.")
+                    self._api_monitor_state = raw
+                except FileNotFoundError:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}}
+                except (OSError, ValueError, TypeError) as exc:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}, "read_error": True}
+                    self._errors.add("api_monitor", "read_failed", type(exc).__name__,
+                        dedupe_key=("api_monitor", "read_failed", type(exc).__name__))
+                    return
+            state = self._api_monitor_state
+            if state.get("read_error"):
+                return
+            records = state.get("records")
+            records = records if isinstance(records, list) else []
+            records.append(safe)
+            state["version"] = 1
+            state["records"] = records[-500:]
+            endpoints = state.get("endpoints")
+            endpoints = endpoints if isinstance(endpoints, dict) else {}
+            previous = endpoints.get(endpoint) if isinstance(endpoints.get(endpoint), dict) else {}
+            failures = int(previous.get("failure_count") or 0)
+            successes = int(previous.get("success_count") or 0)
+            streak = int(previous.get("failure_streak") or 0)
+            if success:
+                successes += 1
+                streak = 0
+            else:
+                failures += 1
+                streak += 1
+            endpoints[endpoint] = {
+                "last_status": kind, "last_seen": now,
+                "last_success_at": now if success else previous.get("last_success_at"),
+                "last_failure_at": now if not success else previous.get("last_failure_at"),
+                "success_count": successes, "failure_count": failures,
+                "failure_streak": streak, "last_latency_ms": safe["latency_ms"],
+                "last_latency_scope": safe["latency_scope"],
+                "http_status": safe["http_status"], "ubus_code": safe["ubus_code"],
+            }
+            state["endpoints"] = endpoints
+            try:
+                self._api_monitor_file.parent.mkdir(parents=True, exist_ok=True)
+                temp = self._api_monitor_file.with_suffix(".tmp")
+                temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(temp, self._api_monitor_file)
+            except OSError as exc:
+                self._errors.add("api_monitor", "persist_failed", type(exc).__name__,
+                    dedupe_key=("api_monitor", "persist_failed", type(exc).__name__))
+
+    def get_api_monitor(self):
+        with self._api_monitor_lock:
+            if self._api_monitor_state is None:
+                try:
+                    raw = json.loads(self._api_monitor_file.read_text(encoding="utf-8"))
+                    if not isinstance(raw, dict):
+                        raise ValueError("Root api_monitor.json harus berupa objek.")
+                    self._api_monitor_state = raw
+                except FileNotFoundError:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}}
+                except (OSError, ValueError, TypeError) as exc:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}, "read_error": True}
+                    self._errors.add("api_monitor", "read_failed", type(exc).__name__,
+                        dedupe_key=("api_monitor", "read_failed", type(exc).__name__))
+            state = self._api_monitor_state
+            return {
+                "version": 1,
+                "records": list(state.get("records") or [])[-100:],
+                "endpoints": dict(state.get("endpoints") or {}),
+                "read_error": bool(state.get("read_error")),
+            }
+
     def _router_request(self, ip, timeout=3):
         """Read public telemetry and, when logged in, the protected router/WAN/data endpoints."""
         url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
         zero_session = "00000000000000000000000000000000"
         responses, merged, field_sources = {}, {}, {}
-        def absorb(reply_items, id_to_method):
+        def absorb(reply_items, id_to_method, http_status=None, latency_ms=0):
             if isinstance(reply_items, dict): reply_items = [reply_items]
             if not isinstance(reply_items, list): return
             for item in reply_items:
@@ -7207,16 +7455,19 @@ class Api:
                 label = f"{service}.{method}"
                 obj = self._ubus_result_object(item)
                 if obj is not None:
+                    self._record_api_monitor(label, True, latency_ms, http_status=http_status, latency_scope="batch")
                     responses[label] = obj
                     for key, value in obj.items():
                         merged[key] = value
                         field_sources[key] = label
                 elif "error" in item:
                     error = item.get("error")
+                    self._record_api_monitor(label, False, latency_ms, http_status=http_status, ubus_error=error, latency_scope="batch")
                     responses[label] = {"_error": error}
                     if isinstance(error, dict):
                         error_message = str(error.get("message", "")).lower()
-                        if error.get("code") == -32000 and "object not found" in error_message:
+                        if (error.get("code") in (-32000, -32601) and
+                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601)):
                             with self._router_method_lock:
                                 self._unsupported_router_methods.add(label)
                         if self._is_invalid_router_session_error(error):
@@ -7231,18 +7482,29 @@ class Api:
             2: ("zwrt_zte_mdm.api", "get_sim_info_before"),
             3: ("zte_nwinfo_api", "nwinfo_get_netinfo"),
         }
-        try:
-            public_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
-                "params": [zero_session, service, method, {}]}
-                for call_id, (service, method) in public_calls.items()]
-            resp = requests.post(url, json=public_payload,
-                headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
-            resp.raise_for_status()
-            self._capture_router_webtoken(resp)
-            absorb(resp.json(), public_calls)
-        except Exception as e:
-            self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
-                dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
+        with self._router_method_lock:
+            unsupported_methods = set(self._unsupported_router_methods)
+        public_calls = {call_id: call for call_id, call in public_calls.items()
+            if f"{call[0]}.{call[1]}" not in unsupported_methods}
+        if public_calls:
+            try:
+                public_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                    "params": [zero_session, service, method, {}]}
+                    for call_id, (service, method) in public_calls.items()]
+                request_started = time.perf_counter()
+                resp = requests.post(url, json=public_payload,
+                    headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
+                resp.raise_for_status()
+                self._capture_router_webtoken(resp)
+                absorb(resp.json(), public_calls, resp.status_code, (time.perf_counter() - request_started) * 1000)
+            except Exception as e:
+                elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
+                for _, (service, method) in public_calls.items():
+                    self._record_api_monitor(f"{service}.{method}", False, elapsed,
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e,
+                        latency_scope="batch")
+                self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
+                    dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
 
         with self._router_session_lock:
             token = self._router_session_token if time.monotonic() < self._router_session_expiry else None
@@ -7281,12 +7543,19 @@ class Api:
                 auth_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
                     "params": [token, service, method, params]}
                     for call_id, (service, method, params) in authenticated_calls.items()]
+                request_started = time.perf_counter()
                 resp = requests.post(url, json=auth_payload,
                     headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
                 resp.raise_for_status()
                 self._capture_router_webtoken(resp)
-                absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()})
+                absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()},
+                       resp.status_code, (time.perf_counter() - request_started) * 1000)
             except Exception as e:
+                elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
+                for _, (service, method, _) in authenticated_calls.items():
+                    self._record_api_monitor(f"{service}.{method}", False, elapsed,
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e,
+                        latency_scope="batch")
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
@@ -7297,34 +7566,67 @@ class Api:
                 120: ("radio2", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio2"}),
                 121: ("radio5", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio5"}),
             }
-            try:
-                radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
-                    "params": [token, service, method, params]}
-                    for call_id, (_, service, method, params) in radio_calls.items()]
-                radio_resp = requests.post(url, json=radio_payload,
-                    headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
-                radio_resp.raise_for_status()
-                self._capture_router_webtoken(radio_resp)
-                radio_items = radio_resp.json()
-                for item in radio_items if isinstance(radio_items, list) else [radio_items]:
-                    if not isinstance(item, dict):
-                        continue
-                    radio = radio_calls.get(item.get("id"), (None,))[0]
-                    obj = self._ubus_result_object(item)
-                    if radio and isinstance(obj, dict):
-                        for field in ("channel", "maxassoc"):
-                            if field in obj:
-                                key = "wifi_" + radio + "_" + field
-                                merged[key] = obj[field]
-                                field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
-            except Exception as e:
-                self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
-                    dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
-                    router_ip=ip, timeout_s=max(timeout, 8))
+            with self._router_method_lock:
+                unsupported_methods = set(self._unsupported_router_methods)
+            radio_calls = {call_id: call for call_id, call in radio_calls.items()
+                if f"{call[1]}.{call[2]}:{call[0]}" not in unsupported_methods}
+            if radio_calls:
+                try:
+                    radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                        "params": [token, service, method, params]}
+                        for call_id, (_, service, method, params) in radio_calls.items()]
+                    radio_started = time.perf_counter()
+                    radio_resp = requests.post(url, json=radio_payload,
+                        headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
+                    radio_resp.raise_for_status()
+                    self._capture_router_webtoken(radio_resp)
+                    radio_items = radio_resp.json()
+                    radio_elapsed = (time.perf_counter() - radio_started) * 1000
+                    for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                        if not isinstance(item, dict):
+                            continue
+                        radio_id = item.get("id")
+                        radio_info = radio_calls.get(radio_id)
+                        if not radio_info:
+                            continue
+                        radio_name, radio_service, radio_method, _ = radio_info
+                        radio_error = item.get("error")
+                        self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}",
+                            self._ubus_result_object(item) is not None, radio_elapsed,
+                            http_status=radio_resp.status_code, ubus_error=radio_error, latency_scope="batch")
+                        if isinstance(radio_error, dict):
+                            error_message = str(radio_error.get("message") or "").lower()
+                            if radio_error.get("code") in (-32000, -32601) and (
+                                "object not found" in error_message or "method not found" in error_message or radio_error.get("code") == -32601
+                            ):
+                                with self._router_method_lock:
+                                    self._unsupported_router_methods.add(f"{radio_service}.{radio_method}:{radio_name}")
+                    for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                        if not isinstance(item, dict):
+                            continue
+                        radio = radio_calls.get(item.get("id"), (None,))[0]
+                        obj = self._ubus_result_object(item)
+                        if radio and isinstance(obj, dict):
+                            for field in ("channel", "maxassoc"):
+                                if field in obj:
+                                    key = "wifi_" + radio + "_" + field
+                                    merged[key] = obj[field]
+                                    field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
+                except Exception as e:
+                    elapsed = (time.perf_counter() - radio_started) * 1000 if "radio_started" in locals() else 0
+                    for radio_name, radio_service, radio_method, _ in radio_calls.values():
+                        self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}", False, elapsed,
+                            http_status=getattr(getattr(e, "response", None), "status_code", None), error=e,
+                            latency_scope="batch")
+                    self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
+                        dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
+                        router_ip=ip, timeout_s=max(timeout, 8))
 
             # Key log is served by the WebUI and authenticates with its rotating webtoken cookie.
             webtoken = self._current_router_webtoken()
-            if webtoken:
+            with self._router_method_lock:
+                keylog_unsupported = "GET /log/keylog/keylog.type" in self._unsupported_router_methods
+            if webtoken and not keylog_unsupported:
                 try:
                     log_headers = {
                         "Accept": "text/plain, */*",
@@ -7332,15 +7634,25 @@ class Api:
                         "Referer": f"http://{ip}/index.html",
                         "X-Requested-With": "XMLHttpRequest",
                     }
+                    log_started = time.perf_counter()
                     log_response = requests.get(
                         f"http://{ip}/log/keylog/keylog.type?_={int(time.time() * 1000)}",
                         headers=log_headers, timeout=max(timeout, 8), verify=False)
                     log_response.raise_for_status()
+                    self._record_api_monitor("GET /log/keylog/keylog.type", True,
+                        (time.perf_counter() - log_started) * 1000, http_status=log_response.status_code)
                     if len(log_response.content) <= 2 * 1024 * 1024:
                         merged["_router_log_insights"] = self._parse_router_keylog(log_response.text)
                     else:
                         merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
                 except Exception as e:
+                    elapsed = (time.perf_counter() - log_started) * 1000 if "log_started" in locals() else 0
+                    keylog_status = getattr(getattr(e, "response", None), "status_code", None)
+                    self._record_api_monitor("GET /log/keylog/keylog.type", False, elapsed,
+                        http_status=keylog_status, error=e)
+                    if keylog_status == 405:
+                        with self._router_method_lock:
+                            self._unsupported_router_methods.add("GET /log/keylog/keylog.type")
                     merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
                     self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
                         dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
@@ -7357,27 +7669,9 @@ class Api:
         merged["_authenticated"] = bool(token)
         return merged
 
-    @staticmethod
-    def _classify_wan_status(value):
-        """Return connected/disconnected/unknown without treating unfamiliar states as outages."""
-        if isinstance(value, dict):
-            value = value.get("value", value.get("status", value.get("state", "")))
-        status = str(value or "").strip().lower().replace("-", "_").replace(" ", "_")
-        if not status:
-            return "unknown"
-        if any(token in status for token in (
-            "disconnected", "disconnect", "not_connected", "no_connection",
-            "offline", "wan_down", "link_down", "unconnected",
-        )):
-            return "disconnected"
-        if any(token in status for token in (
-            "connected", "online", "wan_up", "link_up",
-        )):
-            return "connected"
-        return "unknown"
-
     def get_router_data(self):
         data = {}
+        internet_ok = False
         try:
             data = self._router_request(self._router_ip())
         except Exception as e:
@@ -7385,26 +7679,19 @@ class Api:
             self._errors.add("router", "get_router_data", f"{type(e).__name__}: {e}",
                              dedupe_key=("router", type(e).__name__, str(e)[:100]), router_ip=self._router_ip(), timeout_s=3)
 
-        raw_signal = data.get("signalbar")
-        if isinstance(raw_signal, dict):
-            raw_signal = raw_signal.get("value")
-        signal_available = raw_signal is not None and str(raw_signal).strip() != ""
+        # Do not report internet as normal if router telemetry/tower signal is unavailable.
         try:
-            signal_bar = int(float(str(raw_signal).strip())) if signal_available else 0
-        except (TypeError, ValueError, OverflowError):
-            signal_available = False
+            signal_bar = int(str(data.get("signalbar", "0")).strip())
+        except (TypeError, ValueError):
             signal_bar = 0
 
-        data["_signal_telemetry_available"] = bool(signal_available)
-        data["_wan_state"] = self._classify_wan_status(data.get("current_wan_status"))
-        if not signal_available:
-            # Missing/invalid telemetry is unknown, not proof that the tower is down.
-            data["internet_ok"] = None
-        elif signal_bar > 0:
-            data["internet_ok"] = self._internet_state()
+        if signal_bar > 0:
+            internet_ok = self._internet_state()
         else:
-            data["internet_ok"] = False
+            internet_ok = False
             self._reset_internet_cache()
+
+        data["internet_ok"] = internet_ok
         return data
 
     @staticmethod
