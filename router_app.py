@@ -4395,30 +4395,101 @@ reconcileUsageCounters({
             if(liveEvents.length){persistedKeylogEvents=liveEvents;saveMonitoringFile('keylog',{version:1,events:persistedKeylogEvents});}
             const events=(liveEvents.length?liveEvents:persistedKeylogEvents).slice(-6).reverse();
             if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
-            const online=Array.isArray(r['zwrt_router.api.router_wireless_access_list']?.wireless_access_list_info)?r['zwrt_router.api.router_wireless_access_list'].wireless_access_list_info:[];
-            const offline=Array.isArray(r['zwrt_router.api.router_offline_list']?.offline_list_info)?r['zwrt_router.api.router_offline_list'].offline_list_info:[];
-            const lan=Array.isArray(r['zwrt_router.api.router_get_modified_lan_hostname']?.devices)?r['zwrt_router.api.router_get_modified_lan_hostname'].devices:[];
-            const validMac=v=>{const m=String(v||'').toUpperCase();return /^[0-9A-F]{2}(?::[0-9A-F]{2}){5}$/.test(m)&&m!=='00:00:00:00:00:00'&&m!=='FF:FF:FF:FF:FF:FF';};
-            const key=v=>validMac(v.mac_address||v.mac)?String(v.mac_address||v.mac).toUpperCase():'unknown:'+String(v.ip_address||'')+':'+String(v.hostname||'');
+            const onlineRoot=r['zwrt_router.api.router_wireless_access_list']||{};
+            const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
+            const lanRoot=r['zwrt_router.api.router_get_modified_lan_hostname']||{};
+            const rows=(value,keys)=>{
+                if(Array.isArray(value))return value.filter(v=>v&&typeof v==='object');
+                if(!value||typeof value!=='object')return [];
+                for(const name of keys)if(Array.isArray(value[name]))return value[name].filter(v=>v&&typeof v==='object');
+                return [];
+            };
+            const online=rows(onlineRoot.wireless_access_list_info||onlineRoot,['wireless_access_list_info','devices','list','clients']);
+            const offline=rows(offlineRoot.offline_list_info||offlineRoot,['offline_list_info','devices','list','clients']);
+            const lan=rows(lanRoot.devices||lanRoot,['devices','list','clients']);
+            const pick=(v,names)=>{for(const name of names){const value=v?.[name];if(value!==undefined&&value!==null&&String(value).trim()!=='')return value;}return '';};
+            const macOf=v=>{
+                const raw=String(pick(v,['mac_address','mac','macaddr','mac_addr','device_mac','station_mac'])||'').trim().toUpperCase();
+                if(!/^[0-9A-F]{2}([:-]?[0-9A-F]{2}){5}$/.test(raw))return '';
+                const compact=raw.replace(/[:-]/g,'');
+                if(compact==='000000000000'||compact==='FFFFFFFFFFFF')return '';
+                return compact.match(/.{2}/g).join(':');
+            };
+            const ipOf=v=>String(pick(v,['ip_address','ip','ipv4','ipaddr','address'])||'').trim();
+            const nameOf=v=>String(pick(v,['hostname','host_name','device_name','name','client_name'])||'').trim();
+            const key=v=>{
+                const mac=macOf(v),ip=ipOf(v),name=nameOf(v).toLowerCase();
+                return mac?'mac:'+mac:ip?'ip:'+ip:name?'host:'+name:'';
+            };
             const storageKey='ira_router_connected_device_history_v1';let history={...persistedDeviceHistory};
             try{const legacy=JSON.parse(localStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
             const current=new Map();
-            offline.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'offline'});});
-            online.forEach(v=>{if(v&&typeof v==='object')current.set(key(v),{...v,_status:'online'});});
-            const now=new Date().toISOString();
-            for(const [id,v] of current){if(id==='unknown::')continue;const old=history[id]||{},access=String(v.access_time||''),validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
-                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname:(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device',ip_address:v.ip_address||old.ip_address||'',interface_type:v.interface_type||old.interface_type||'',address_source:v.address_source||old.address_source||'',first_seen:old.first_seen||(validTime?access:now),last_seen:validTime?access:(old.last_seen||''),last_offline:v.offline_time||old.last_offline||'',status:v._status,last_observed:now,source:'ZTE Wi-Fi'};
+            const mergeCurrent=(v,status,source)=>{
+                const id=key(v);if(!id)return;
+                const previous=current.get(id)||{};
+                current.set(id,{...previous,...v,
+                    mac_address:macOf(v)||previous.mac_address||'',
+                    ip_address:ipOf(v)||previous.ip_address||'',
+                    hostname:nameOf(v)||previous.hostname||'',
+                    _status:status==='online'||previous._status!=='online'?status:previous._status,
+                    _source:source});
+            };
+            offline.forEach(v=>mergeCurrent(v,'offline','ZTE Wi-Fi offline list'));
+            online.forEach(v=>mergeCurrent(v,'online','ZTE Wi-Fi connected list'));
+            const lanByMac=new Map();
+            lan.forEach(v=>{const mac=macOf(v);if(mac)lanByMac.set(mac,v);});
+            // Endpoint ini berisi registry hostname LAN, bukan bukti bahwa client sedang online.
+            // Gunakan hanya untuk memperkaya record Wi-Fi dengan MAC yang sama.
+            for(const value of current.values()){
+                const lanMatch=value.mac_address?lanByMac.get(value.mac_address):null;
+                if(lanMatch){
+                    const lanName=nameOf(lanMatch);
+                    if((!value.hostname||value.hostname==='--')&&lanName)value.hostname=lanName;
+                    value.lan_hostname=lanName||value.lan_hostname||'';
+                    value.lan_registered=true;
+                }
+            }
+            const nowMs=Date.now(),now=new Date(nowMs).toISOString();
+            for(const [id,v] of current){
+                const old=history[id]||{},access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
+                const validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
+                const hostname=(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device';
+                const names=Array.isArray(old.name_history)?old.name_history.slice(-19):[];
+                if(old.hostname&&hostname!=='Unknown Device'&&old.hostname!==hostname)names.push({name:hostname,changed_at:now});
+                const previousObserved=Date.parse(old.last_observed||'');
+                const observedGap=Number.isFinite(previousObserved)?nowMs-previousObserved:0;
+                const measuredOnline=Number(old.detected_duration_ms)||0;
+                const detectedDuration=measuredOnline+(old.status==='online'&&v._status==='online'&&observedGap>0&&observedGap<=15000?observedGap:0);
+                const becameOffline=v._status==='offline'&&old.status==='online';
+                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname,
+                    ip_address:v.ip_address||old.ip_address||'',
+                    interface_type:pick(v,['interface_type','connection_type','network_type','type'])||old.interface_type||'Wi-Fi',
+                    band:pick(v,['band','wifi_band','frequency_band','radio'])||old.band||'',
+                    address_source:pick(v,['address_source','ip_source'])||old.address_source||'',
+                    first_seen:old.first_seen||(validTime?access:now),
+                    last_seen:v._status==='online'?(validTime?access:now):(old.last_seen||''),
+                    router_access_time:validTime?access:(old.router_access_time||''),
+                    last_offline:pick(v,['offline_time','disconnect_time'])||(becameOffline?now:old.last_offline||''),
+                    last_status_change:old.status!==v._status?now:(old.last_status_change||now),
+                    status:v._status,last_observed:now,detected_duration_ms:detectedDuration,
+                    name_history:names,lan_hostname:v.lan_hostname||old.lan_hostname||'',
+                    lan_registered:!!(v.lan_registered||old.lan_registered),
+                    source:v._source||old.source||'ZTE Wi-Fi'};
             }
             persistedDeviceHistory=history;
             if(lan.length)persistedLanDevices=lan.slice(0,128);
             try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
-            saveMonitoringFile('device',{version:1,devices:history,lan_devices:persistedLanDevices});
+            saveMonitoringFile('device',{version:2,devices:history,lan_devices:persistedLanDevices});
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
-            const lines=entries.slice(0,64).map(v=>(v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN')+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · Interface: '+(v.interface_type||'Wi-Fi')+'\\nLast seen: '+(v.last_seen||'Tidak diketahui')+(v.last_offline?'\\nOffline sejak: '+v.last_offline:''));
+            const lines=entries.slice(0,64).map(v=>{
+                const state=v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN';
+                const names=Array.isArray(v.name_history)&&v.name_history.length?'\\nNama sebelumnya: '+v.name_history.slice(-3).map(item=>item.name).join(' → '):'';
+                return state+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · '+(v.band||v.interface_type||'Interface tidak diketahui')+'\\nFirst seen: '+(v.first_seen||'Tidak diketahui')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+'\\nDurasi terdeteksi: '+formatDurationMs(v.detected_duration_ms||0)+(v.last_offline?'\\nOffline sejak: '+v.last_offline:'')+names;
+            });
             const noLive=!online.length&&!offline.length;
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
             const lanDisplay=lan.length?lan:persistedLanDevices;
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(v.hostname||'Unknown')+'\\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\\n\\n'):'');
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(nameOf(v)||'Unknown')+'\\nMAC: '+(macOf(v)||'MAC tidak tersedia')).join('\\n\\n'):'');
             // Ignore absent/blank router fields: Number(null) and Number('') are 0,
             // which previously produced false Quality Scores (often 100/100) for missing metrics.
             const scores=[];
