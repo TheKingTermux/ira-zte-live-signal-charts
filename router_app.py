@@ -4796,7 +4796,7 @@ def _embed_frontend_runtime(html, marker, filename):
             "window.__iraFrontendRuntimeErrors=window.__iraFrontendRuntimeErrors||[];"
             "window.__iraFrontendRuntimeStatus.chartSource='CDN';"
             "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
-            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';"
+            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
             "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
             "<\\/script>');"
             "window.__iraFrontendRuntimeStatus.chartFallbackReason='Aset lokal gagal dibaca: " + detail + "';"
@@ -4813,7 +4813,7 @@ def _embed_frontend_runtime(html, marker, filename):
             "if(st.chartFallbackStarted)return;st.chartFallbackStarted=true;st.chartFallbackReason=String(reason||'');"
             "st.chartSource='CDN';"
             "document.write('<script src=\\"https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js\\" "
-            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=typeof window.Chart===\\'function\\';"
+            "onload=\\"window.__iraFrontendRuntimeStatus.chartGlobalAvailable=!!window.Chart;"
             "window.__iraFrontendRuntimeStatus.chartFallbackLoaded=window.__iraFrontendRuntimeStatus.chartGlobalAvailable;\\">"
             "<\\/script>');};</script>"
         )
