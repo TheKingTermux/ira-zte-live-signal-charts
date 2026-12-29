@@ -3257,14 +3257,18 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                 : group === 'usage' ? 'usage_history_paused_phase'
                 : 'signal_history_paused_phase';
         }
+        function storedChartAnimPhase(group){
+            const value=Number(safeStorage.getItem(chartAnimPhaseKey(group)));
+            return Number.isFinite(value)?((value%CHART_ANIMATION_CYCLE)+CHART_ANIMATION_CYCLE)%CHART_ANIMATION_CYCLE:0;
+        }
         function ensureChartAnimEpoch(group){
             if (chartAnimEpoch[group] != null) return chartAnimEpoch[group];
-            const stored = Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            const stored = storedChartAnimPhase(group);
             chartAnimEpoch[group] = performance.now() - stored;
             return chartAnimEpoch[group];
         }
         function currentChartAnimPhase(group, paused){
-            if (paused) return Number(safeStorage.getItem(chartAnimPhaseKey(group)) || 0) % CHART_ANIMATION_CYCLE;
+            if (paused) return storedChartAnimPhase(group);
             return (performance.now() - ensureChartAnimEpoch(group)) % CHART_ANIMATION_CYCLE;
         }
         function setChartAnimationPhase(group, paused, charts){
@@ -3277,7 +3281,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             if (paused) {
                 phase = currentChartAnimPhase(group, false);
             } else {
-                phase = Number(safeStorage.getItem(phaseKey) || 0) % CHART_ANIMATION_CYCLE;
+                phase = storedChartAnimPhase(group);
             }
             safeStorage.setItem(phaseKey, String(phase));
             safeStorage.setItem(key, String(!!paused));
@@ -3293,6 +3297,22 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             return phase;
         }
         let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
+        function persistChartAnimationPhases(){
+            const groups=[
+                ['signal',signalHistoryAnimationPaused],
+                ['quality',qualityScoreAnimationPaused],
+                ['usage',usageHistoryAnimationPaused]
+            ];
+            groups.forEach(([group,paused])=>{
+                const phase=currentChartAnimPhase(group,paused);
+                const key=chartAnimPhaseKey(group);
+                safeStorage.setItem(key,String(phase));
+                try{window.AndroidBridge?.setChartPreference?.(key,String(phase));}catch(_){}
+            });
+        }
+        // Capture the live phase when the WebView is hidden/closed, not only when Pause/Play is clicked.
+        window.addEventListener('pagehide',persistChartAnimationPhases);
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistChartAnimationPhases();});
         let historyPointerDetailsBySection=(()=>{try{const migrated=safeStorage.getItem("history_pointer_defaults_v2")==="true",value=JSON.parse(safeStorage.getItem("history_pointer_details_by_section")||"null");if(migrated&&value&&typeof value==="object")return {usage:value.usage===true,quality:value.quality===true,signal:value.signal===true};}catch(_){}const defaults={usage:false,quality:false,signal:false};try{safeStorage.setItem("history_pointer_details_by_section",JSON.stringify(defaults));safeStorage.setItem("history_pointer_defaults_v2","true");}catch(_){}return defaults;})();
         const historyPointerOpacity={usage:historyPointerDetailsBySection.usage?1:0,quality:historyPointerDetailsBySection.quality?1:0,signal:historyPointerDetailsBySection.signal?1:0};
         const signalHistoryTracePlugin={
@@ -4202,7 +4222,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
         // Persistent usage archive v3: calendar boundaries and timestamps use WIB (Asia/Jakarta).
-        let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
+        let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
         let dataUsageFileLoaded=false,dataUsageSaveTimer=0,pendingUsageSnapshot=null;
         const usageAnimations={day:null,month:null},usageRenderers={};
         const USAGE_HISTORY_LIMITS={speed:30,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
@@ -4233,16 +4253,111 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
         function addUsageGap(from,to,rx,tx,reason){if(!dataUsageState.unallocated)dataUsageState.unallocated=[];dataUsageState.unallocated.push({from,to,timestamp:Date.now(),download_bytes:Math.max(0,Number(rx)||0),upload_bytes:Math.max(0,Number(tx)||0),reason,status:'incomplete'});if(dataUsageState.unallocated.length>120)dataUsageState.unallocated.splice(0,dataUsageState.unallocated.length-120);dataUsageState.recovery.data_gap=true;}
         function recordUsageSpeed(down,up){if(!dataUsageFileLoaded)return;const now=Date.now(),sample={timestamp:now,download_mbps:Math.max(0,Number(down)||0)*8/1000000,upload_mbps:Math.max(0,Number(up)||0)*8/1000000};appendUsageHistory('speed',sample,1000);const speed=dataUsageState.history.speed;if(speed.length>30)speed.splice(0,speed.length-30);saveDataUsageFile();renderUsageHistoryCharts();}
         function updateUsagePeriod(period,date,rx,tx,now){const group=period==='day'?'daily':'monthly',bucket=dataUsageState[group],stamp={date,timestamp:now,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'router',status:'actual'};const previous=bucket.latest;if(previous&&previous.date!==date){if(!bucket.last||bucket.last.date!==previous.date||bucket.last.status!=='recovered')bucket.last=previous;dataUsageState.rollover[period]={pending:true,from_date:previous.date,to_date:date,from_total:Number(previous.total_bytes)||0,target_total:stamp.total_bytes};}else if(dataUsageState.rollover[period]?.pending)dataUsageState.rollover[period].target_total=stamp.total_bytes;bucket.latest=stamp;if(period==='month')upsertUsageMonth(stamp);else appendUsageHistory('daily',stamp,60000);}
-        function reconcileUsageCounters(input){if(!dataUsageFileLoaded){pendingUsageSnapshot=input;return;}const vals=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'].map(k=>Number(input[k]));if(vals.some(v=>!Number.isFinite(v)||v<0))return;const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=vals,now=Date.now(),date=usageDateKey(now),month=date.slice(0,7),snap={timestamp:now,iso:usageIsoWib(now),dayKey:date,monthKey:month,day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}};const prev=dataUsageState.last_snapshot;let totalDeltaRx=null,totalDeltaTx=null;if(prev){if(month===prev.monthKey&&(monthRx<Number(prev.month?.rx)||monthTx<Number(prev.month?.tx))){dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter bulanan turun tanpa pergantian bulan; kemungkinan reset router atau reset statistik.');}if(date===prev.dayKey&&(dayRx<Number(prev.day?.rx)||dayTx<Number(prev.day?.tx))){dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter harian turun tanpa pergantian tanggal; kemungkinan reset router atau reset statistik.');}if(totalRx>=Number(prev.total?.rx)&&totalTx>=Number(prev.total?.tx)){totalDeltaRx=totalRx-Number(prev.total.rx);totalDeltaTx=totalTx-Number(prev.total.tx);}else{dataUsageState.recovery.counter_reset=true;addUsageGap(prev.dayKey,date,0,0,'Counter total router menurun; kemungkinan reset/restart atau counter berganti.');}}
-            if(prev&&totalDeltaRx!==null){const dayGap=usageDayDiff(date,prev.dayKey),monthGap=usageMonthDiff(month,prev.monthKey);if(monthGap===0&&dayGap>0){const mdRx=monthRx-Number(prev.month?.rx),mdTx=monthTx-Number(prev.month?.tx),missRx=mdRx-dayRx,missTx=mdTx-dayTx;if(mdRx>=0&&mdTx>=0&&missRx>=0&&missTx>=0){if(dayGap===1){const rx=Number(prev.day?.rx||0)+missRx,tx=Number(prev.day?.tx||0)+missTx,recovered={date:prev.dayKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};dataUsageState.daily.last=recovered;const a=dataUsageState.history.daily||(dataUsageState.history.daily=[]);a.push(recovered);if(a.length>USAGE_HISTORY_LIMITS.daily)a.splice(0,a.length-USAGE_HISTORY_LIMITS.daily);}else{markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,missRx,missTx,'Lebih dari satu pergantian hari; counter bulanan hanya memberi total gabungan.');}}else addUsageGap(prev.dayKey,date,Math.max(0,missRx),Math.max(0,missTx),'Counter bulanan tidak konsisten dengan counter harian.');}
-                if(monthGap>0){const tailRx=totalDeltaRx-monthRx,tailTx=totalDeltaTx-monthTx;if(monthGap===1&&tailRx>=0&&tailTx>=0){const rx=Number(prev.month?.rx||0)+tailRx,tx=Number(prev.month?.tx||0)+tailTx,recovered={date:prev.monthKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};dataUsageState.monthly.last=recovered;upsertUsageMonth(recovered);}else if(monthGap>1){markUsagePeriodIncomplete('month',prev.monthKey);addUsageGap(prev.monthKey,month,Math.max(0,tailRx),Math.max(0,tailTx),'Lebih dari satu pergantian bulan; total tidak dapat dibagi per bulan.');}else addUsageGap(prev.monthKey,month,0,0,'Counter total/bulanan tidak konsisten; pemakaian bulan sebelumnya tidak dapat dipulihkan.');if(dayGap>0){markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,0,0,'Rincian harian selama pergantian bulan tidak tersedia.');}}
+        function reconcileUsageCounters(input){
+            if(!dataUsageFileLoaded){pendingUsageSnapshot=input;return;}
+            const fields=['dayRx','dayTx','monthRx','monthTx','totalRx','totalTx'];
+            const vals=fields.map(key=>Number(input?.[key]));
+            if(vals.some(value=>!Number.isFinite(value)||value<0))return;
+            const [dayRx,dayTx,monthRx,monthTx,totalRx,totalTx]=vals;
+            const now=Date.now(),date=usageDateKey(now),month=date.slice(0,7);
+            const prev=dataUsageState.last_snapshot&&typeof dataUsageState.last_snapshot==='object'?dataUsageState.last_snapshot:null;
+            const offsets=dataUsageState.counter_offsets||(dataUsageState.counter_offsets={});
+            for(const group of ['day','month','total']){
+                if(!offsets[group]||typeof offsets[group]!=='object')offsets[group]={rx:0,tx:0};
+                for(const direction of ['rx','tx']){
+                    const n=Number(offsets[group][direction]);
+                    offsets[group][direction]=Number.isFinite(n)&&n>=0?n:0;
+                }
             }
-            const dayChanged=!!prev&&prev.dayKey!==date;updateUsagePeriod('day',date,dayRx,dayTx,now);updateUsagePeriod('month',month,monthRx,monthTx,now);const totalStamp={date:'lifetime',timestamp:now,download_bytes:totalRx,upload_bytes:totalTx,total_bytes:totalRx+totalTx,source:'router',status:'actual'};if(dataUsageState.total.latest)dataUsageState.total.last=dataUsageState.total.latest;dataUsageState.total.latest=totalStamp;appendUsageHistory('total',totalStamp,300000);dataUsageState.last_snapshot=snap;dataUsageState.recovery.last_sync=snap.iso;dataUsageState.recovery.missed_days=prev?Math.max(0,usageDayDiff(date,prev.dayKey)-1):0;dataUsageState.recovery.missed_months=prev?Math.max(0,usageMonthDiff(month,prev.monthKey)-1):0;saveDataUsageFile();renderUsageHistoryCharts();}
-        function saveDataUsageFile(){if(!dataUsageFileLoaded)return;dataUsageState.updated_at=usageIsoWib();clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=setTimeout(()=>{const payload=JSON.stringify(dataUsageState);try{if(window.pywebview?.api?.save_data_usage_json)Promise.resolve(window.pywebview.api.save_data_usage_json(payload)).catch(e=>console.warn('data_usage.json:',e));else if(window.AndroidBridge?.saveDataUsageJson&&!window.AndroidBridge.saveDataUsageJson(payload))console.warn('Gagal menyimpan data_usage.json');}catch(e){console.warn('data_usage.json:',e);}},180);}
+            const sameDay=!!prev&&prev.dayKey===date,sameMonth=!!prev&&prev.monthKey===month;
+            const raw={day:{rx:dayRx,tx:dayTx},month:{rx:monthRx,tx:monthTx},total:{rx:totalRx,tx:totalTx}};
+            const effective={day:{},month:{},total:{}},resetReasons=[];
+            const previousEffective={day:{},month:{},total:{}};
+            for(const group of ['day','month','total']){
+                for(const direction of ['rx','tx']){
+                    const saved=Number(prev?.effective?.[group]?.[direction]),oldRaw=Number(prev?.[group]?.[direction]);
+                    previousEffective[group][direction]=Number.isFinite(saved)?saved:
+                        Number.isFinite(oldRaw)?oldRaw+Number(offsets[group][direction]||0):0;
+                }
+            }
+            const prevEffective=(group,direction)=>previousEffective[group][direction];
+            for(const group of ['day','month','total']){
+                const samePeriod=group==='day'?sameDay:group==='month'?sameMonth:!!prev;
+                for(const direction of ['rx','tx']){
+                    const current=raw[group][direction],oldRaw=Number(prev?.[group]?.[direction]);
+                    let offset=samePeriod?Number(offsets[group][direction])||0:0;
+                    if(samePeriod&&Number.isFinite(oldRaw)&&current<oldRaw){
+                        offset=Math.max(offset,Math.max(0,prevEffective(group,direction)-current));
+                        resetReasons.push(group.toUpperCase()+' '+direction.toUpperCase());
+                    }
+                    offsets[group][direction]=offset;
+                    effective[group][direction]=current+offset;
+                }
+            }
+            const counterReset=resetReasons.length>0;
+            if(counterReset){
+                dataUsageState.recovery.counter_reset=true;
+                addUsageGap(prev?.dayKey||date,date,0,0,'Counter router turun pada '+[...new Set(resetReasons)].join(', ')+
+                    '; offset lokal diterapkan agar total periode tidak mundur. Detail selama reset tetap tidak dapat dipastikan.');
+                if(prev?.dayKey)markUsagePeriodIncomplete('day',prev.dayKey);
+                if(prev?.monthKey)markUsagePeriodIncomplete('month',prev.monthKey);
+            }
+            if(prev&&!counterReset){
+                const totalDeltaRx=Math.max(0,effective.total.rx-prevEffective('total','rx'));
+                const totalDeltaTx=Math.max(0,effective.total.tx-prevEffective('total','tx'));
+                const dayGap=usageDayDiff(date,prev.dayKey),monthGap=usageMonthDiff(month,prev.monthKey);
+                if(monthGap===0&&dayGap>0){
+                    const mdRx=effective.month.rx-prevEffective('month','rx'),mdTx=effective.month.tx-prevEffective('month','tx');
+                    const missRx=mdRx-effective.day.rx,missTx=mdTx-effective.day.tx;
+                    if(mdRx>=0&&mdTx>=0&&missRx>=0&&missTx>=0){
+                        if(dayGap===1){
+                            const rx=prevEffective('day','rx')+missRx,tx=prevEffective('day','tx')+missTx;
+                            const recovered={date:prev.dayKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};
+                            dataUsageState.daily.last=recovered;
+                            const archive=dataUsageState.history.daily||(dataUsageState.history.daily=[]);
+                            const index=archive.findIndex(item=>item.date===recovered.date);
+                            if(index>=0)archive[index]=recovered;else archive.push(recovered);
+                            if(archive.length>USAGE_HISTORY_LIMITS.daily)archive.splice(0,archive.length-USAGE_HISTORY_LIMITS.daily);
+                        }else{
+                            markUsagePeriodIncomplete('day',prev.dayKey);
+                            addUsageGap(prev.dayKey,date,missRx,missTx,'Lebih dari satu pergantian hari; counter bulanan hanya memberi total gabungan.');
+                        }
+                    }else addUsageGap(prev.dayKey,date,Math.max(0,missRx),Math.max(0,missTx),'Counter bulanan tidak konsisten dengan counter harian.');
+                }
+                if(monthGap>0){
+                    const tailRx=totalDeltaRx-effective.month.rx,tailTx=totalDeltaTx-effective.month.tx;
+                    if(monthGap===1&&tailRx>=0&&tailTx>=0){
+                        const rx=prevEffective('month','rx')+tailRx,tx=prevEffective('month','tx')+tailTx;
+                        const recovered={date:prev.monthKey,timestamp:prev.timestamp,download_bytes:rx,upload_bytes:tx,total_bytes:rx+tx,source:'reconciled',status:'recovered'};
+                        dataUsageState.monthly.last=recovered;upsertUsageMonth(recovered);
+                    }else if(monthGap>1){
+                        markUsagePeriodIncomplete('month',prev.monthKey);
+                        addUsageGap(prev.monthKey,month,Math.max(0,tailRx),Math.max(0,tailTx),'Lebih dari satu pergantian bulan; total tidak dapat dibagi per bulan.');
+                    }else addUsageGap(prev.monthKey,month,0,0,'Counter total/bulanan tidak konsisten; pemakaian bulan sebelumnya tidak dapat dipulihkan.');
+                    if(dayGap>0){markUsagePeriodIncomplete('day',prev.dayKey);addUsageGap(prev.dayKey,date,0,0,'Rincian harian selama pergantian bulan tidak tersedia.');}
+                }
+            }
+            updateUsagePeriod('day',date,effective.day.rx,effective.day.tx,now);
+            updateUsagePeriod('month',month,effective.month.rx,effective.month.tx,now);
+            const totalStamp={date:'lifetime',timestamp:now,download_bytes:effective.total.rx,upload_bytes:effective.total.tx,
+                total_bytes:effective.total.rx+effective.total.tx,source:counterReset?'router · offset lokal':'router',
+                status:counterReset?'adjusted':'actual'};
+            if(dataUsageState.total.latest)dataUsageState.total.last=dataUsageState.total.latest;
+            dataUsageState.total.latest=totalStamp;appendUsageHistory('total',totalStamp,300000);
+            dataUsageState.last_snapshot={timestamp:now,iso:usageIsoWib(now),dayKey:date,monthKey:month,
+                day:raw.day,month:raw.month,total:raw.total,effective};
+            dataUsageState.recovery.last_sync=usageIsoWib(now);
+            dataUsageState.recovery.missed_days=prev?Math.max(0,usageDayDiff(date,prev.dayKey)-1):0;
+            dataUsageState.recovery.missed_months=prev?Math.max(0,usageMonthDiff(month,prev.monthKey)-1):0;
+            saveDataUsageFile();renderUsageHistoryCharts();
+        }
+        function flushDataUsageFile(){if(!dataUsageFileLoaded)return;clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=0;dataUsageState.updated_at=usageIsoWib();const payload=JSON.stringify(dataUsageState);try{if(window.pywebview?.api?.save_data_usage_json)Promise.resolve(window.pywebview.api.save_data_usage_json(payload)).catch(e=>console.warn('data_usage.json:',e));else if(window.AndroidBridge?.saveDataUsageJson&&!window.AndroidBridge.saveDataUsageJson(payload))console.warn('Gagal menyimpan data_usage.json');}catch(e){console.warn('data_usage.json:',e);}}
+        function saveDataUsageFile(){if(!dataUsageFileLoaded)return;clearTimeout(dataUsageSaveTimer);dataUsageSaveTimer=setTimeout(flushDataUsageFile,180);}
+        window.addEventListener('pagehide',flushDataUsageFile);
         function isUsageValueVisible(el){if(!el||!el.isConnected||document.visibilityState==='hidden')return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
         function animateUsageRollover(period){const roll=dataUsageState.rollover[period],renderer=usageRenderers[period];if(!roll?.pending||!renderer||!isUsageValueVisible(renderer.el)||usageAnimations[period])return;const anim={from:Math.max(0,Number(roll.from_total)||0),target:Math.max(0,Number(roll.target_total)||0),startedAt:0};usageAnimations[period]=anim;const tick=ts=>{if(!isUsageValueVisible(renderer.el)){usageAnimations[period]=null;return;}if(!anim.startedAt)anim.startedAt=ts;const p=Math.min(1,(ts-anim.startedAt)/3000),e=.5-Math.cos(Math.PI*p)/2;renderer.el.textContent=renderer.format(anim.from+(anim.target-anim.from)*e);if(p<1)requestAnimationFrame(tick);else{renderer.el.textContent=renderer.format(anim.target);dataUsageState.rollover[period].pending=false;usageAnimations[period]=null;saveDataUsageFile();}};renderer.el.textContent=renderer.format(anim.from);requestAnimationFrame(tick);}
         function renderUsagePeriodValue(period,el,total,fmt){if(!el)return;usageRenderers[period]={el,format:fmt};const roll=dataUsageState.rollover[period],target=Math.max(0,Number(total)||0);if(roll?.pending){roll.target_total=target;if(usageAnimations[period])usageAnimations[period].target=target;else animateUsageRollover(period);if(!usageAnimations[period])el.textContent=fmt(target);saveDataUsageFile();}else el.textContent=fmt(target);}
-        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
+        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.counter_offsets||typeof dataUsageState.counter_offsets!=='object')dataUsageState.counter_offsets={day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}};for(const group of ['day','month','total']){if(!dataUsageState.counter_offsets[group]||typeof dataUsageState.counter_offsets[group]!=='object')dataUsageState.counter_offsets[group]={rx:0,tx:0};for(const direction of ['rx','tx']){const n=Number(dataUsageState.counter_offsets[group][direction]);dataUsageState.counter_offsets[group][direction]=Number.isFinite(n)&&n>=0?n:0;}}if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
