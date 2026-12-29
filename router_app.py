@@ -4436,7 +4436,7 @@ reconcileUsageCounters({
             const q=scores.length?Math.max(0,Math.min(100,Math.round(scores.reduce((a,b)=>a+b,0)/scores.length))):null;
             const category=q===null?'Belum tersedia':q>=80?'Sangat Baik':q>=65?'Baik':q>=45?'Cukup':'Buruk';
             if(el('insight-quality-score'))el('insight-quality-score').textContent=q===null?'—':q+'/100';
-            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi';
+            if(el('insight-quality-detail'))el('insight-quality-detail').textContent=scores.length+' metrik · '+category+' · estimasi aplikasi (bukan metrik resmi operator)';
             recordNetworkQualityHistory(q);renderAutoReconnectHistory();renderSpeedBenchmarkHistory();
         }
         function escapeRouterHtml(value){return String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
