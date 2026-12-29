@@ -3283,6 +3283,22 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             return phase;
         }
         let signalHistoryAnimationPaused = safeStorage.getItem("signal_history_paused")==="true",qualityScoreAnimationPaused=safeStorage.getItem("quality_history_paused")==="true",usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true',historyPointerDetailsHidden=safeStorage.getItem("history_pointer_details_hidden")==="true";
+        function persistChartAnimationPhases(){
+            const groups=[
+                ['signal',signalHistoryAnimationPaused],
+                ['quality',qualityScoreAnimationPaused],
+                ['usage',usageHistoryAnimationPaused]
+            ];
+            groups.forEach(([group,paused])=>{
+                const phase=currentChartAnimPhase(group,paused);
+                const key=chartAnimPhaseKey(group);
+                safeStorage.setItem(key,String(phase));
+                try{window.AndroidBridge?.setChartPreference?.(key,String(phase));}catch(_){}
+            });
+        }
+        // Capture the live phase when the WebView is hidden/closed, not only when Pause/Play is clicked.
+        window.addEventListener('pagehide',persistChartAnimationPhases);
+        document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')persistChartAnimationPhases();});
         let historyPointerDetailsBySection=(()=>{try{const migrated=safeStorage.getItem("history_pointer_defaults_v2")==="true",value=JSON.parse(safeStorage.getItem("history_pointer_details_by_section")||"null");if(migrated&&value&&typeof value==="object")return {usage:value.usage===true,quality:value.quality===true,signal:value.signal===true};}catch(_){}const defaults={usage:false,quality:false,signal:false};try{safeStorage.setItem("history_pointer_details_by_section",JSON.stringify(defaults));safeStorage.setItem("history_pointer_defaults_v2","true");}catch(_){}return defaults;})();
         const historyPointerOpacity={usage:historyPointerDetailsBySection.usage?1:0,quality:historyPointerDetailsBySection.quality?1:0,signal:historyPointerDetailsBySection.signal?1:0};
         const signalHistoryTracePlugin={
