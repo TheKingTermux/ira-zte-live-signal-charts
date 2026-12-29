@@ -679,6 +679,23 @@ Channel: — · Max. Association: —</div></div>
                     <div class="sub-card rounded-xl border border-emerald-900/50 bg-slate-950/70 p-3 text-center"><div class="text-[9px] uppercase text-slate-400">Network Quality Score</div><div id="insight-quality-score" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="insight-quality-detail" class="text-[9px] text-slate-500">Estimasi aplikasi dari telemetry yang tersedia; bukan metrik resmi operator.</div></div>
                     
                 </div>
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2">
+                    <h4 class="text-[11px] font-bold text-cyan-300">WAN Diagnostics</h4>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[10px]">
+                        <div><div class="text-slate-500">Status WAN</div><div id="insight-wan-diagnostic-status" class="font-semibold text-slate-200">Menunggu telemetry…</div></div>
+                        <div><div class="text-slate-500">Tower / Internet</div><div id="insight-wan-diagnostic-path" class="font-semibold text-slate-200">—</div></div>
+                        <div><div class="text-slate-500">Sesi router</div><div id="insight-wan-diagnostic-session" class="font-semibold text-slate-200">—</div></div>
+                        <div><div class="text-slate-500">IP WAN</div><div id="insight-wan-diagnostic-ip" class="font-semibold text-slate-200 break-all">—</div></div>
+                        <div><div class="text-slate-500">DNS utama / cadangan</div><div id="insight-wan-diagnostic-dns" class="font-semibold text-slate-200 break-all">—</div></div>
+                        <div><div class="text-slate-500">Interface</div><div id="insight-wan-diagnostic-interface" class="font-semibold text-slate-200 break-all">—</div></div>
+                    </div>
+                    <div class="border-t border-slate-800 pt-2 text-[10px] space-y-1">
+                        <div class="text-slate-500">Diagnosis berdasarkan telemetry terakhir</div>
+                        <div id="insight-wan-diagnostic-reason" class="text-slate-300">Menunggu data router…</div>
+                        <div class="text-slate-500">Outage terakhir</div>
+                        <div id="insight-wan-diagnostic-outage" class="text-slate-300">Belum ada event tercatat.</div>
+                    </div>
+                </section>
                 <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('quality')" data-pointer-group="quality" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Semua sampel skor ditampilkan; data dari history.json digabung dengan live.</p></div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
@@ -4395,6 +4412,32 @@ reconcileUsageCounters({
                     el('insight-wan-uptime').textContent=(days?days+'h ':'')+hours+'j '+minutes+'m '+seconds+'d';
                 }else el('insight-wan-uptime').textContent='—';
             }
+            const wanRaw=String(data?.current_wan_status||'').trim();
+            const wanCode=wanRaw.toLowerCase();
+            const wanConnected=wanCode.includes('connected')&&!wanCode.includes('disconnected');
+            const towerAvailable=Number(data?.signalbar)>0;
+            const internetAvailable=data?.internet_ok===true;
+            const wanIp=String(data?.mwan_wanlan1_wan_ipaddr||data?.ipv4_address||'—');
+            const dnsPrimary=String(data?.mwan_wanlan1_prefer_dns_auto||'');
+            const dnsBackup=String(data?.mwan_wanlan1_standby_dns_auto||'');
+            const interfaceName=String(data?.current_wan_interface||data?.mwan_wanlan1_wan_ifname||'—');
+            const setWanText=(id,value)=>{const node=el(id);if(node)node.textContent=value||'—';};
+            setWanText('insight-wan-diagnostic-status',wanRaw?(wanConnected?'Tersambung · '+wanRaw:'Tidak tersambung · '+wanRaw):'Status WAN tidak tersedia');
+            setWanText('insight-wan-diagnostic-path',(towerAvailable?'Tower terdeteksi':'Tower tidak terdeteksi')+' · '+(internetAvailable?'Internet terjangkau':'Internet gagal/tidak terjangkau'));
+            setWanText('insight-wan-diagnostic-session',data?._authenticated===true?'Sesi terautentikasi':'Login tambahan belum aktif');
+            setWanText('insight-wan-diagnostic-ip',wanIp);
+            setWanText('insight-wan-diagnostic-dns',(dnsPrimary||'—')+' / '+(dnsBackup||'—'));
+            setWanText('insight-wan-diagnostic-interface',interfaceName);
+            const diagnosis=!wanRaw?'Router tidak mengirim current_wan_status.':!wanConnected?'WAN dilaporkan tidak tersambung oleh router.':!towerAvailable?'WAN tersambung, tetapi telemetry tower tidak tersedia.':!internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal.':'WAN, tower, dan pemeriksaan internet terpantau normal.';
+            setWanText('insight-wan-diagnostic-reason',diagnosis);
+            const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
+            const latestOutage=outageHistory[0];
+            const outageText=wanOutageStartedAt
+                ?'Sedang berlangsung sejak '+new Date(wanOutageStartedAt).toLocaleString('id-ID')+' · '+(wanOutageReason||'Gangguan koneksi')
+                :latestOutage
+                    ?new Date(latestOutage.ended_at).toLocaleString('id-ID')+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
+                    :'Belum ada event outage yang tercatat selama aplikasi berjalan.';
+            setWanText('insight-wan-diagnostic-outage',outageText);
             const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
