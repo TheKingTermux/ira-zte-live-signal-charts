@@ -3,6 +3,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 import router_app
 
@@ -55,6 +56,42 @@ class AuxiliaryJsonPersistenceTests(unittest.TestCase):
         result = self.api.get_keylog_json()
         self.assertFalse(result["success"])
         self.assertIn("IsADirectoryError", result["error"])
+
+
+class WanClassificationTests(unittest.TestCase):
+    def test_known_wan_states_and_unknown_states(self):
+        classify = router_app.Api._classify_wan_status
+        self.assertEqual(classify("CONNECTED"), "connected")
+        self.assertEqual(classify("ipv4_connected"), "connected")
+        self.assertEqual(classify("DISCONNECTED"), "disconnected")
+        self.assertEqual(classify("wan_down"), "disconnected")
+        self.assertEqual(classify("connecting"), "unknown")
+        self.assertEqual(classify(None), "unknown")
+
+    def test_missing_signal_telemetry_is_unknown_not_an_outage(self):
+        api = router_app.Api.__new__(router_app.Api)
+        api._router_ip = Mock(return_value="192.168.0.1")
+        api._router_request = Mock(return_value={"current_wan_status": "CONNECTED"})
+        api._internet_state = Mock(return_value=True)
+        api._reset_internet_cache = Mock()
+        result = api.get_router_data()
+        self.assertFalse(result["_signal_telemetry_available"])
+        self.assertEqual(result["_wan_state"], "connected")
+        self.assertIsNone(result["internet_ok"])
+        api._internet_state.assert_not_called()
+        api._reset_internet_cache.assert_not_called()
+
+    def test_explicit_zero_signal_is_a_real_tower_down_observation(self):
+        api = router_app.Api.__new__(router_app.Api)
+        api._router_ip = Mock(return_value="192.168.0.1")
+        api._router_request = Mock(return_value={"signalbar": "0"})
+        api._internet_state = Mock(return_value=True)
+        api._reset_internet_cache = Mock()
+        result = api.get_router_data()
+        self.assertTrue(result["_signal_telemetry_available"])
+        self.assertFalse(result["internet_ok"])
+        api._internet_state.assert_not_called()
+        api._reset_internet_cache.assert_called_once()
 
 
 if __name__ == "__main__":
