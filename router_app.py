@@ -4433,7 +4433,7 @@ reconcileUsageCounters({
                     const row=document.createElement('div');row.className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-2 py-1.5';
                     const left=document.createElement('div');left.className='min-w-0 flex-1';
                     const title=document.createElement('div');title.className='text-[9px] font-mono text-slate-200 break-all';title.textContent=name;
-                    const meta=document.createElement('div');meta.className='text-[9px] text-slate-500';meta.textContent='Sukses '+(v.success_count||0)+' · Gagal '+(v.failure_count||0)+' · streak '+(v.failure_streak||0)+' · '+(Number(v.last_latency_ms||0).toFixed(1))+' ms';
+                    const meta=document.createElement('div');meta.className='text-[9px] text-slate-500';meta.textContent='Sukses '+(v.success_count||0)+' · Gagal '+(v.failure_count||0)+' · streak '+(v.failure_streak||0)+' · latensi '+(v.last_latency_scope==='batch'?'batch':'request')+' '+(Number(v.last_latency_ms||0).toFixed(1))+' ms';
                     left.append(title,meta);
                     const badge=document.createElement('span');badge.className='text-[9px] font-bold '+(v.last_status==='success'?'text-emerald-300':'text-rose-300');
                     badge.textContent=v.last_status==='success'?'OK':String(v.last_status||'unknown').replaceAll('_',' ').toUpperCase();
@@ -4446,7 +4446,7 @@ reconcileUsageCounters({
                     const row=document.createElement('div');row.className='flex flex-wrap justify-between gap-2 text-[9px]';
                     const left=document.createElement('span');left.className='font-mono text-slate-400 break-all';left.textContent=item.endpoint||'endpoint';
                     const right=document.createElement('span');right.className=item.success?'text-emerald-300':'text-rose-300';
-                    right.textContent=(item.status||'unknown')+' · '+Number(item.latency_ms||0).toFixed(1)+' ms'+(item.http_status?' · HTTP '+item.http_status:'')+(item.ubus_code!==null&&item.ubus_code!==undefined?' · ubus '+item.ubus_code:'');
+                    right.textContent=(item.status||'unknown')+' · latensi '+(item.latency_scope==='batch'?'batch':'request')+' '+Number(item.latency_ms||0).toFixed(1)+' ms'+(item.http_status?' · HTTP '+item.http_status:'')+(item.ubus_code!==null&&item.ubus_code!==undefined?' · ubus '+item.ubus_code:'');
                     row.append(left,right);recentEl.append(row);
                 });
             }catch(error){if(summary)summary.textContent='Monitor API belum tersedia: '+String(error?.message||error);}
@@ -7074,12 +7074,15 @@ class Api:
         lowered = message.lower()
         if isinstance(error, requests.exceptions.Timeout) or "timed out" in lowered or "timeout" in lowered:
             return "timeout"
+        # Explicit session/token text must win over generic HTTP 401/403 wording.
+        if any(x in lowered for x in ("session expired", "session is expired", "invalid session",
+                "session invalid", "session not found", "invalid token", "token expired",
+                "not authenticated", "authentication required")):
+            return "session_expired"
+        if http_status == 405 or code == -32601 or (code == -32000 and "object not found" in lowered) or "method not found" in lowered:
+            return "unsupported"
         if http_status in (401, 403) or any(x in lowered for x in ("access denied", "permission denied", "forbidden", "unauthorized")):
             return "access_denied"
-        if http_status == 405 or (code == -32000 and "object not found" in lowered) or "method not found" in lowered:
-            return "unsupported"
-        if any(x in lowered for x in ("session expired", "invalid session", "session invalid", "not authenticated", "authentication required")):
-            return "session_expired"
         if isinstance(error, requests.exceptions.ConnectionError) or isinstance(error, requests.exceptions.RequestException):
             return "network_error"
         if http_status is not None and int(http_status) >= 400:
@@ -7087,7 +7090,7 @@ class Api:
         return "ubus_error"
 
     def _record_api_monitor(self, endpoint, success, latency_ms, http_status=None,
-                            ubus_error=None, error=None):
+                            ubus_error=None, error=None, latency_scope="request"):
         """Persist a bounded, credential-free endpoint health history."""
         endpoint = str(endpoint or "unknown")[:160]
         now = datetime.now().astimezone().isoformat(timespec="seconds")
@@ -7097,6 +7100,7 @@ class Api:
             "timestamp": now, "endpoint": endpoint, "status": kind,
             "success": bool(success),
             "latency_ms": round(max(0.0, float(latency_ms or 0.0)), 2),
+            "latency_scope": "batch" if latency_scope == "batch" else "request",
             "http_status": int(http_status) if isinstance(http_status, int) else None,
             "ubus_code": ubus_code if isinstance(ubus_code, (int, str)) else None,
         }
@@ -7104,10 +7108,19 @@ class Api:
             if self._api_monitor_state is None:
                 try:
                     raw = json.loads(self._api_monitor_file.read_text(encoding="utf-8"))
-                    self._api_monitor_state = raw if isinstance(raw, dict) else {}
-                except (OSError, ValueError, TypeError):
-                    self._api_monitor_state = {}
+                    if not isinstance(raw, dict):
+                        raise ValueError("Root api_monitor.json harus berupa objek.")
+                    self._api_monitor_state = raw
+                except FileNotFoundError:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}}
+                except (OSError, ValueError, TypeError) as exc:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}, "read_error": True}
+                    self._errors.add("api_monitor", "read_failed", type(exc).__name__,
+                        dedupe_key=("api_monitor", "read_failed", type(exc).__name__))
+                    return
             state = self._api_monitor_state
+            if state.get("read_error"):
+                return
             records = state.get("records")
             records = records if isinstance(records, list) else []
             records.append(safe)
@@ -7131,6 +7144,7 @@ class Api:
                 "last_failure_at": now if not success else previous.get("last_failure_at"),
                 "success_count": successes, "failure_count": failures,
                 "failure_streak": streak, "last_latency_ms": safe["latency_ms"],
+                "last_latency_scope": safe["latency_scope"],
                 "http_status": safe["http_status"], "ubus_code": safe["ubus_code"],
             }
             state["endpoints"] = endpoints
@@ -7148,11 +7162,15 @@ class Api:
             if self._api_monitor_state is None:
                 try:
                     raw = json.loads(self._api_monitor_file.read_text(encoding="utf-8"))
-                    self._api_monitor_state = raw if isinstance(raw, dict) else {}
+                    if not isinstance(raw, dict):
+                        raise ValueError("Root api_monitor.json harus berupa objek.")
+                    self._api_monitor_state = raw
                 except FileNotFoundError:
                     self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}}
-                except (OSError, ValueError, TypeError):
+                except (OSError, ValueError, TypeError) as exc:
                     self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}, "read_error": True}
+                    self._errors.add("api_monitor", "read_failed", type(exc).__name__,
+                        dedupe_key=("api_monitor", "read_failed", type(exc).__name__))
             state = self._api_monitor_state
             return {
                 "version": 1,
@@ -7176,18 +7194,19 @@ class Api:
                 label = f"{service}.{method}"
                 obj = self._ubus_result_object(item)
                 if obj is not None:
-                    self._record_api_monitor(label, True, latency_ms, http_status=http_status)
+                    self._record_api_monitor(label, True, latency_ms, http_status=http_status, latency_scope="batch")
                     responses[label] = obj
                     for key, value in obj.items():
                         merged[key] = value
                         field_sources[key] = label
                 elif "error" in item:
                     error = item.get("error")
-                    self._record_api_monitor(label, False, latency_ms, http_status=http_status, ubus_error=error)
+                    self._record_api_monitor(label, False, latency_ms, http_status=http_status, ubus_error=error, latency_scope="batch")
                     responses[label] = {"_error": error}
                     if isinstance(error, dict):
                         error_message = str(error.get("message", "")).lower()
-                        if error.get("code") == -32000 and "object not found" in error_message:
+                        if (error.get("code") in (-32000, -32601) and
+                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601):
                             with self._router_method_lock:
                                 self._unsupported_router_methods.add(label)
                         if self._is_invalid_router_session_error(error):
@@ -7202,23 +7221,29 @@ class Api:
             2: ("zwrt_zte_mdm.api", "get_sim_info_before"),
             3: ("zte_nwinfo_api", "nwinfo_get_netinfo"),
         }
-        try:
-            public_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
-                "params": [zero_session, service, method, {}]}
-                for call_id, (service, method) in public_calls.items()]
-            request_started = time.perf_counter()
-            resp = requests.post(url, json=public_payload,
-                headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
-            resp.raise_for_status()
-            self._capture_router_webtoken(resp)
-            absorb(resp.json(), public_calls, resp.status_code, (time.perf_counter() - request_started) * 1000)
-        except Exception as e:
-            elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
-            for _, (service, method) in public_calls.items():
-                self._record_api_monitor(f"{service}.{method}", False, elapsed,
-                    http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
-            self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
-                dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
+        with self._router_method_lock:
+            unsupported_methods = set(self._unsupported_router_methods)
+        public_calls = {call_id: call for call_id, call in public_calls.items()
+            if f"{call[0]}.{call[1]}" not in unsupported_methods}
+        if public_calls:
+            try:
+                public_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                    "params": [zero_session, service, method, {}]}
+                    for call_id, (service, method) in public_calls.items()]
+                request_started = time.perf_counter()
+                resp = requests.post(url, json=public_payload,
+                    headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
+                resp.raise_for_status()
+                self._capture_router_webtoken(resp)
+                absorb(resp.json(), public_calls, resp.status_code, (time.perf_counter() - request_started) * 1000)
+            except Exception as e:
+                elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
+                for _, (service, method) in public_calls.items():
+                    self._record_api_monitor(f"{service}.{method}", False, elapsed,
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e,
+                        latency_scope="batch")
+                self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
+                    dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
 
         with self._router_session_lock:
             token = self._router_session_token if time.monotonic() < self._router_session_expiry else None
@@ -7279,52 +7304,67 @@ class Api:
                 120: ("radio2", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio2"}),
                 121: ("radio5", "zwrt_wlan", "wlan_uci_get_section", {"section": "radio5"}),
             }
-            try:
-                radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
-                    "params": [token, service, method, params]}
-                    for call_id, (_, service, method, params) in radio_calls.items()]
-                radio_started = time.perf_counter()
-                radio_resp = requests.post(url, json=radio_payload,
-                    headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
-                radio_resp.raise_for_status()
-                self._capture_router_webtoken(radio_resp)
-                radio_items = radio_resp.json()
-                radio_elapsed = (time.perf_counter() - radio_started) * 1000
-                for item in radio_items if isinstance(radio_items, list) else [radio_items]:
-                    if not isinstance(item, dict):
-                        continue
-                    radio_id = item.get("id")
-                    radio_info = radio_calls.get(radio_id)
-                    if not radio_info:
-                        continue
-                    radio_name, radio_service, radio_method, _ = radio_info
-                    radio_error = item.get("error")
-                    self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}",
-                        self._ubus_result_object(item) is not None, radio_elapsed,
-                        http_status=radio_resp.status_code, ubus_error=radio_error)
-                for item in radio_items if isinstance(radio_items, list) else [radio_items]:
-                    if not isinstance(item, dict):
-                        continue
-                    radio = radio_calls.get(item.get("id"), (None,))[0]
-                    obj = self._ubus_result_object(item)
-                    if radio and isinstance(obj, dict):
-                        for field in ("channel", "maxassoc"):
-                            if field in obj:
-                                key = "wifi_" + radio + "_" + field
-                                merged[key] = obj[field]
-                                field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
-            except Exception as e:
-                elapsed = (time.perf_counter() - radio_started) * 1000 if "radio_started" in locals() else 0
-                for radio_name, radio_service, radio_method, _ in radio_calls.values():
-                    self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}", False, elapsed,
-                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
-                self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
-                    dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
-                    router_ip=ip, timeout_s=max(timeout, 8))
+            with self._router_method_lock:
+                unsupported_methods = set(self._unsupported_router_methods)
+            radio_calls = {call_id: call for call_id, call in radio_calls.items()
+                if f"{call[1]}.{call[2]}" not in unsupported_methods}
+            if radio_calls:
+                try:
+                    radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
+                        "params": [token, service, method, params]}
+                        for call_id, (_, service, method, params) in radio_calls.items()]
+                    radio_started = time.perf_counter()
+                    radio_resp = requests.post(url, json=radio_payload,
+                        headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
+                    radio_resp.raise_for_status()
+                    self._capture_router_webtoken(radio_resp)
+                    radio_items = radio_resp.json()
+                    radio_elapsed = (time.perf_counter() - radio_started) * 1000
+                    for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                        if not isinstance(item, dict):
+                            continue
+                        radio_id = item.get("id")
+                        radio_info = radio_calls.get(radio_id)
+                        if not radio_info:
+                            continue
+                        radio_name, radio_service, radio_method, _ = radio_info
+                        radio_error = item.get("error")
+                        self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}",
+                            self._ubus_result_object(item) is not None, radio_elapsed,
+                            http_status=radio_resp.status_code, ubus_error=radio_error, latency_scope="batch")
+                        if isinstance(radio_error, dict):
+                            error_message = str(radio_error.get("message") or "").lower()
+                            if radio_error.get("code") in (-32000, -32601) and (
+                                "object not found" in error_message or "method not found" in error_message or radio_error.get("code") == -32601
+                            ):
+                                with self._router_method_lock:
+                                    self._unsupported_router_methods.add(f"{radio_service}.{radio_method}")
+                    for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                        if not isinstance(item, dict):
+                            continue
+                        radio = radio_calls.get(item.get("id"), (None,))[0]
+                        obj = self._ubus_result_object(item)
+                        if radio and isinstance(obj, dict):
+                            for field in ("channel", "maxassoc"):
+                                if field in obj:
+                                    key = "wifi_" + radio + "_" + field
+                                    merged[key] = obj[field]
+                                    field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
+                except Exception as e:
+                    elapsed = (time.perf_counter() - radio_started) * 1000 if "radio_started" in locals() else 0
+                    for radio_name, radio_service, radio_method, _ in radio_calls.values():
+                        self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}", False, elapsed,
+                            http_status=getattr(getattr(e, "response", None), "status_code", None), error=e,
+                            latency_scope="batch")
+                    self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
+                        dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
+                        router_ip=ip, timeout_s=max(timeout, 8))
 
             # Key log is served by the WebUI and authenticates with its rotating webtoken cookie.
             webtoken = self._current_router_webtoken()
-            if webtoken:
+            with self._router_method_lock:
+                keylog_unsupported = "GET /log/keylog/keylog.type" in self._unsupported_router_methods
+            if webtoken and not keylog_unsupported:
                 try:
                     log_headers = {
                         "Accept": "text/plain, */*",
@@ -7345,8 +7385,12 @@ class Api:
                         merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
                 except Exception as e:
                     elapsed = (time.perf_counter() - log_started) * 1000 if "log_started" in locals() else 0
+                    keylog_status = getattr(getattr(e, "response", None), "status_code", None)
                     self._record_api_monitor("GET /log/keylog/keylog.type", False, elapsed,
-                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
+                        http_status=keylog_status, error=e)
+                    if keylog_status == 405:
+                        with self._router_method_lock:
+                            self._unsupported_router_methods.add("GET /log/keylog/keylog.type")
                     merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
                     self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
                         dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
