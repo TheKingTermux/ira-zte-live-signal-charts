@@ -661,6 +661,16 @@ Channel: — · Max. Association: —</div></div>
                 <!-- Tab: Monitoring -->
                 <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
                     <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, dan event sistem.</p>
+                    <section id="api-connection-monitor" class="rounded-xl border border-indigo-900/50 bg-slate-950/60 p-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div><h4 class="text-[11px] font-bold text-indigo-300">🛰️ API CONNECTION MONITOR</h4><p class="text-[9px] text-slate-500">Health endpoint ubus/WebUI · histori lokal api_monitor.json</p></div>
+                            <button type="button" onclick="refreshApiMonitor(true)" class="rounded border border-indigo-800 px-2 py-1 text-[9px] font-semibold text-indigo-300 hover:bg-indigo-950/60">Refresh</button>
+                        </div>
+                        <div id="api-monitor-summary" class="text-[10px] text-slate-400">Menunggu telemetry router…</div>
+                        <div id="api-monitor-endpoints" class="space-y-1"></div>
+                        <div id="api-monitor-recent" class="space-y-1 border-t border-slate-800 pt-2"></div>
+                    </section>
+
                     <section id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
@@ -4403,6 +4413,46 @@ reconcileUsageCounters({
             monitoringFilesLoaded = true;
         }
 
+        let apiMonitorRefreshPending = false;
+        async function refreshApiMonitor(showStatus=false){
+            if(apiMonitorRefreshPending)return;
+            const summary=document.getElementById('api-monitor-summary');
+            const endpointsEl=document.getElementById('api-monitor-endpoints');
+            const recentEl=document.getElementById('api-monitor-recent');
+            if(!summary||!window.pywebview?.api?.get_api_monitor)return;
+            apiMonitorRefreshPending=true;
+            try{
+                const result=await window.pywebview.api.get_api_monitor();
+                const endpoints=Object.entries(result?.endpoints||{}).sort((a,b)=>String(b[1]?.last_seen||'').localeCompare(String(a[1]?.last_seen||'')));
+                const ok=endpoints.filter(([,v])=>v.last_status==='success').length;
+                const bad=endpoints.length-ok;
+                summary.textContent=(result?.read_error?'Gagal membaca api_monitor.json · ':'')+
+                    endpoints.length+' endpoint · '+ok+' terakhir sukses · '+bad+' perlu perhatian';
+                endpointsEl.replaceChildren();
+                endpoints.slice(0,12).forEach(([name,v])=>{
+                    const row=document.createElement('div');row.className='flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-900/70 px-2 py-1.5';
+                    const left=document.createElement('div');left.className='min-w-0 flex-1';
+                    const title=document.createElement('div');title.className='text-[9px] font-mono text-slate-200 break-all';title.textContent=name;
+                    const meta=document.createElement('div');meta.className='text-[9px] text-slate-500';meta.textContent='Sukses '+(v.success_count||0)+' · Gagal '+(v.failure_count||0)+' · streak '+(v.failure_streak||0)+' · '+(Number(v.last_latency_ms||0).toFixed(1))+' ms';
+                    left.append(title,meta);
+                    const badge=document.createElement('span');badge.className='text-[9px] font-bold '+(v.last_status==='success'?'text-emerald-300':'text-rose-300');
+                    badge.textContent=v.last_status==='success'?'OK':String(v.last_status||'unknown').replaceAll('_',' ').toUpperCase();
+                    row.append(left,badge);endpointsEl.append(row);
+                });
+                recentEl.replaceChildren();
+                const recent=(result?.records||[]).slice(-6).reverse();
+                if(!recent.length){recentEl.textContent='Belum ada request yang tercatat.';}
+                else recent.forEach(item=>{
+                    const row=document.createElement('div');row.className='flex flex-wrap justify-between gap-2 text-[9px]';
+                    const left=document.createElement('span');left.className='font-mono text-slate-400 break-all';left.textContent=item.endpoint||'endpoint';
+                    const right=document.createElement('span');right.className=item.success?'text-emerald-300':'text-rose-300';
+                    right.textContent=(item.status||'unknown')+' · '+Number(item.latency_ms||0).toFixed(1)+' ms'+(item.http_status?' · HTTP '+item.http_status:'')+(item.ubus_code!==null&&item.ubus_code!==undefined?' · ubus '+item.ubus_code:'');
+                    row.append(left,right);recentEl.append(row);
+                });
+            }catch(error){if(summary)summary.textContent='Monitor API belum tersedia: '+String(error?.message||error);}
+            finally{apiMonitorRefreshPending=false;}
+        }
+
         function renderRouterInsights(data){
             const el=id=>document.getElementById(id);
             const uptime=Number(data?.real_time);
@@ -4441,6 +4491,7 @@ reconcileUsageCounters({
                     ?new Date(latestOutage.ended_at).toLocaleString('id-ID')+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
                     :'Belum ada event outage yang tercatat selama aplikasi berjalan.';
             setWanText('insight-wan-diagnostic-outage',outageText);
+            refreshApiMonitor(false);
             const r=data?._ubus_responses||{};
             const log=data?._router_log_insights||{};
             if(el('insight-log-status'))el('insight-log-status').textContent=log.available?'Key log terbaca':'Log tidak tersedia';
@@ -6093,6 +6144,9 @@ class Api:
         self._router_refresh_lock = threading.Lock()
         self._router_method_lock = threading.Lock()
         self._unsupported_router_methods = set()
+        self._api_monitor_file = self._config_file.with_name("api_monitor.json")
+        self._api_monitor_lock = threading.Lock()
+        self._api_monitor_state = None
         # WebUI keylog authentication cookie; volatile in-memory only.
         self._router_webtoken = None
         self._router_webtoken_lock = threading.Lock()
@@ -7007,12 +7061,111 @@ class Api:
         )
         return any(phrase in message for phrase in invalid_phrases)
 
+    @staticmethod
+    def _api_failure_kind(error=None, http_status=None, ubus_error=None):
+        """Classify router API failures without retaining raw payloads or credentials."""
+        message = str(error or "")
+        if isinstance(ubus_error, dict):
+            message += " " + str(ubus_error.get("message") or "")
+            code = ubus_error.get("code")
+        else:
+            code = None
+        lowered = message.lower()
+        if isinstance(error, requests.exceptions.Timeout) or "timed out" in lowered or "timeout" in lowered:
+            return "timeout"
+        if http_status in (401, 403) or any(x in lowered for x in ("access denied", "permission denied", "forbidden", "unauthorized")):
+            return "access_denied"
+        if http_status == 405 or (code == -32000 and "object not found" in lowered) or "method not found" in lowered:
+            return "unsupported"
+        if any(x in lowered for x in ("session expired", "invalid session", "session invalid", "not authenticated", "authentication required")):
+            return "session_expired"
+        if isinstance(error, requests.exceptions.ConnectionError) or isinstance(error, requests.exceptions.RequestException):
+            return "network_error"
+        if http_status is not None and int(http_status) >= 400:
+            return "http_error"
+        return "ubus_error"
+
+    def _record_api_monitor(self, endpoint, success, latency_ms, http_status=None,
+                            ubus_error=None, error=None):
+        """Persist a bounded, credential-free endpoint health history."""
+        endpoint = str(endpoint or "unknown")[:160]
+        now = datetime.now().astimezone().isoformat(timespec="seconds")
+        kind = "success" if success else self._api_failure_kind(error, http_status, ubus_error)
+        ubus_code = ubus_error.get("code") if isinstance(ubus_error, dict) else None
+        safe = {
+            "timestamp": now, "endpoint": endpoint, "status": kind,
+            "success": bool(success),
+            "latency_ms": round(max(0.0, float(latency_ms or 0.0)), 2),
+            "http_status": int(http_status) if isinstance(http_status, int) else None,
+            "ubus_code": ubus_code if isinstance(ubus_code, (int, str)) else None,
+        }
+        with self._api_monitor_lock:
+            if self._api_monitor_state is None:
+                try:
+                    raw = json.loads(self._api_monitor_file.read_text(encoding="utf-8"))
+                    self._api_monitor_state = raw if isinstance(raw, dict) else {}
+                except (OSError, ValueError, TypeError):
+                    self._api_monitor_state = {}
+            state = self._api_monitor_state
+            records = state.get("records")
+            records = records if isinstance(records, list) else []
+            records.append(safe)
+            state["version"] = 1
+            state["records"] = records[-500:]
+            endpoints = state.get("endpoints")
+            endpoints = endpoints if isinstance(endpoints, dict) else {}
+            previous = endpoints.get(endpoint) if isinstance(endpoints.get(endpoint), dict) else {}
+            failures = int(previous.get("failure_count") or 0)
+            successes = int(previous.get("success_count") or 0)
+            streak = int(previous.get("failure_streak") or 0)
+            if success:
+                successes += 1
+                streak = 0
+            else:
+                failures += 1
+                streak += 1
+            endpoints[endpoint] = {
+                "last_status": kind, "last_seen": now,
+                "last_success_at": now if success else previous.get("last_success_at"),
+                "last_failure_at": now if not success else previous.get("last_failure_at"),
+                "success_count": successes, "failure_count": failures,
+                "failure_streak": streak, "last_latency_ms": safe["latency_ms"],
+                "http_status": safe["http_status"], "ubus_code": safe["ubus_code"],
+            }
+            state["endpoints"] = endpoints
+            try:
+                self._api_monitor_file.parent.mkdir(parents=True, exist_ok=True)
+                temp = self._api_monitor_file.with_suffix(".tmp")
+                temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+                os.replace(temp, self._api_monitor_file)
+            except OSError as exc:
+                self._errors.add("api_monitor", "persist_failed", type(exc).__name__,
+                    dedupe_key=("api_monitor", "persist_failed", type(exc).__name__))
+
+    def get_api_monitor(self):
+        with self._api_monitor_lock:
+            if self._api_monitor_state is None:
+                try:
+                    raw = json.loads(self._api_monitor_file.read_text(encoding="utf-8"))
+                    self._api_monitor_state = raw if isinstance(raw, dict) else {}
+                except FileNotFoundError:
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}}
+                except (OSError, ValueError, TypeError):
+                    self._api_monitor_state = {"version": 1, "records": [], "endpoints": {}, "read_error": True}
+            state = self._api_monitor_state
+            return {
+                "version": 1,
+                "records": list(state.get("records") or [])[-100:],
+                "endpoints": dict(state.get("endpoints") or {}),
+                "read_error": bool(state.get("read_error")),
+            }
+
     def _router_request(self, ip, timeout=3):
         """Read public telemetry and, when logged in, the protected router/WAN/data endpoints."""
         url = f"http://{ip}/ubus/?t={int(time.time() * 1000)}"
         zero_session = "00000000000000000000000000000000"
         responses, merged, field_sources = {}, {}, {}
-        def absorb(reply_items, id_to_method):
+        def absorb(reply_items, id_to_method, http_status=None, latency_ms=0):
             if isinstance(reply_items, dict): reply_items = [reply_items]
             if not isinstance(reply_items, list): return
             for item in reply_items:
@@ -7022,13 +7175,15 @@ class Api:
                 label = f"{service}.{method}"
                 obj = self._ubus_result_object(item)
                 if obj is not None:
+                    self._record_api_monitor(label, True, latency_ms, http_status=http_status)
                     responses[label] = obj
                     for key, value in obj.items():
                         merged[key] = value
                         field_sources[key] = label
                 elif "error" in item:
                     error = item.get("error")
-                    responses[label] = {"_error": error}
+                    self._record_api_monitor(label, False, latency_ms, http_status=http_status, ubus_error=error)
+                    responses[label] = {"_error": {"code": error.get("code")} if isinstance(error, dict) else None}
                     if isinstance(error, dict):
                         error_message = str(error.get("message", "")).lower()
                         if error.get("code") == -32000 and "object not found" in error_message:
@@ -7050,12 +7205,17 @@ class Api:
             public_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
                 "params": [zero_session, service, method, {}]}
                 for call_id, (service, method) in public_calls.items()]
+            request_started = time.perf_counter()
             resp = requests.post(url, json=public_payload,
                 headers=self._ubus_headers(ip, "nwinfo_get_netinfo"), timeout=timeout, verify=False)
             resp.raise_for_status()
             self._capture_router_webtoken(resp)
-            absorb(resp.json(), public_calls)
+            absorb(resp.json(), public_calls, resp.status_code, (time.perf_counter() - request_started) * 1000)
         except Exception as e:
+            elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
+            for _, (service, method) in public_calls.items():
+                self._record_api_monitor(f"{service}.{method}", False, elapsed,
+                    http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
             self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
                 dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
 
@@ -7096,12 +7256,18 @@ class Api:
                 auth_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
                     "params": [token, service, method, params]}
                     for call_id, (service, method, params) in authenticated_calls.items()]
+                request_started = time.perf_counter()
                 resp = requests.post(url, json=auth_payload,
                     headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
                 resp.raise_for_status()
                 self._capture_router_webtoken(resp)
-                absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()})
+                absorb(resp.json(), {call_id: (service, method) for call_id, (service, method, _) in authenticated_calls.items()},
+                       resp.status_code, (time.perf_counter() - request_started) * 1000)
             except Exception as e:
+                elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
+                for _, (service, method, _) in authenticated_calls.items():
+                    self._record_api_monitor(f"{service}.{method}", False, elapsed,
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
@@ -7116,11 +7282,25 @@ class Api:
                 radio_payload = [{"jsonrpc": "2.0", "id": call_id, "method": "call",
                     "params": [token, service, method, params]}
                     for call_id, (_, service, method, params) in radio_calls.items()]
+                radio_started = time.perf_counter()
                 radio_resp = requests.post(url, json=radio_payload,
                     headers=self._ubus_headers(ip, "router_get_status"), timeout=max(timeout, 8), verify=False)
                 radio_resp.raise_for_status()
                 self._capture_router_webtoken(radio_resp)
                 radio_items = radio_resp.json()
+                radio_elapsed = (time.perf_counter() - radio_started) * 1000
+                for item in radio_items if isinstance(radio_items, list) else [radio_items]:
+                    if not isinstance(item, dict):
+                        continue
+                    radio_id = item.get("id")
+                    radio_info = radio_calls.get(radio_id)
+                    if not radio_info:
+                        continue
+                    radio_name, radio_service, radio_method, _ = radio_info
+                    radio_error = item.get("error")
+                    self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}",
+                        self._ubus_result_object(item) is not None, radio_elapsed,
+                        http_status=radio_resp.status_code, ubus_error=radio_error)
                 for item in radio_items if isinstance(radio_items, list) else [radio_items]:
                     if not isinstance(item, dict):
                         continue
@@ -7133,6 +7313,10 @@ class Api:
                                 merged[key] = obj[field]
                                 field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
             except Exception as e:
+                elapsed = (time.perf_counter() - radio_started) * 1000 if "radio_started" in locals() else 0
+                for radio_name, radio_service, radio_method, _ in radio_calls.values():
+                    self._record_api_monitor(f"{radio_service}.{radio_method}:{radio_name}", False, elapsed,
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
                 self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
@@ -7147,15 +7331,21 @@ class Api:
                         "Referer": f"http://{ip}/index.html",
                         "X-Requested-With": "XMLHttpRequest",
                     }
+                    log_started = time.perf_counter()
                     log_response = requests.get(
                         f"http://{ip}/log/keylog/keylog.type?_={int(time.time() * 1000)}",
                         headers=log_headers, timeout=max(timeout, 8), verify=False)
                     log_response.raise_for_status()
+                    self._record_api_monitor("GET /log/keylog/keylog.type", True,
+                        (time.perf_counter() - log_started) * 1000, http_status=log_response.status_code)
                     if len(log_response.content) <= 2 * 1024 * 1024:
                         merged["_router_log_insights"] = self._parse_router_keylog(log_response.text)
                     else:
                         merged["_router_log_insights"] = {"available": False, "error": "Ukuran key log melebihi batas 2 MiB."}
                 except Exception as e:
+                    elapsed = (time.perf_counter() - log_started) * 1000 if "log_started" in locals() else 0
+                    self._record_api_monitor("GET /log/keylog/keylog.type", False, elapsed,
+                        http_status=getattr(getattr(e, "response", None), "status_code", None), error=e)
                     merged["_router_log_insights"] = {"available": False, "error": f"{type(e).__name__}: {e}"}
                     self._errors.add("router", "keylog_fetch", f"{type(e).__name__}: {e}",
                         dedupe_key=("router", "keylog_fetch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=max(timeout, 8))
