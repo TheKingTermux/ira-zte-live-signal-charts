@@ -6160,6 +6160,7 @@ class Api:
             "device.json": str(self._device_file.resolve()),
             "keylog.json": str(self._keylog_file.resolve()),
             "data_usage.json": str(self._data_usage_file.resolve()),
+            "api_monitor.json": str(self._api_monitor_file.resolve()),
             "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
         }
 
