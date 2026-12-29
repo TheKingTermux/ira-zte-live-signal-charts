@@ -4412,15 +4412,16 @@ reconcileUsageCounters({
                     el('insight-wan-uptime').textContent=(days?days+'h ':'')+hours+'j '+minutes+'m '+seconds+'d';
                 }else el('insight-wan-uptime').textContent='—';
             }
-            const wanRaw=String(data?.current_wan_status||'').trim();
+            const routerValue=value=>value&&typeof value==='object'?(value.value??value.address??value.status??''):value;
+            const wanRaw=String(routerValue(data?.current_wan_status)||'').trim();
             const wanCode=wanRaw.toLowerCase();
             const wanConnected=wanCode.includes('connected')&&!wanCode.includes('disconnected');
             const towerAvailable=Number(data?.signalbar)>0;
             const internetAvailable=data?.internet_ok===true;
-            const wanIp=String(data?.mwan_wanlan1_wan_ipaddr||data?.ipv4_address||'—');
-            const dnsPrimary=String(data?.mwan_wanlan1_prefer_dns_auto||'');
-            const dnsBackup=String(data?.mwan_wanlan1_standby_dns_auto||'');
-            const interfaceName=String(data?.current_wan_interface||data?.mwan_wanlan1_wan_ifname||'—');
+            const wanIp=String(routerValue(data?.mwan_wanlan1_wan_ipaddr)||routerValue(data?.ipv4_address)||'—');
+            const dnsPrimary=String(routerValue(data?.mwan_wanlan1_prefer_dns_auto)||'');
+            const dnsBackup=String(routerValue(data?.mwan_wanlan1_standby_dns_auto)||'');
+            const interfaceName=String(routerValue(data?.current_wan_interface)||routerValue(data?.mwan_wanlan1_wan_ifname)||'—');
             const setWanText=(id,value)=>{const node=el(id);if(node)node.textContent=value||'—';};
             setWanText('insight-wan-diagnostic-status',wanRaw?(wanConnected?'Tersambung · '+wanRaw:'Tidak tersambung · '+wanRaw):'Status WAN tidak tersedia');
             setWanText('insight-wan-diagnostic-path',(towerAvailable?'Tower terdeteksi':'Tower tidak terdeteksi')+' · '+(internetAvailable?'Internet terjangkau':'Internet gagal/tidak terjangkau'));
