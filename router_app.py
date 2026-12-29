@@ -1383,11 +1383,15 @@ Channel: — · Max. Association: —</div></div>
                 if(window.__iraReportStartup)window.__iraReportStartup('quality_history_chart_update_error',error?.stack||error?.message||error);
                 return;
             }
-            if(!qualityHistoryRenderDiagnosticSent){
+            // Do not report the pre-load placeholder render as the final history state.
+            // Emit the first diagnostic only after the durable file/cache merge is complete.
+            if(historyFileLoaded&&!qualityHistoryRenderDiagnosticSent){
                 qualityHistoryRenderDiagnosticSent=true;
                 if(window.__iraReportStartup)window.__iraReportStartup('quality_history_rendered',
-                    'source=history.json; records='+persistedQualityScoreHistory.length+
-                    '; visible='+visible.length+'; canvas=true; chart=true; period='+period);
+                    'source=history.json+cache; records='+persistedQualityScoreHistory.length+
+                    '; visible='+visible.length+'; canvas=true; chart=true; period='+period+
+                    '; file_loaded=true; last_timestamp='+
+                    (persistedQualityScoreHistory[persistedQualityScoreHistory.length-1]?.timestamp||'none'));
             }
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             if(status){
@@ -3078,26 +3082,51 @@ Channel: — · Max. Association: —</div></div>
             // Never write a partial startup snapshot. Remember the dirty state and flush
             // immediately after the durable file has been read and merged.
             historyFileDirty=true;
-            if(!historyFileLoaded)return;
+            if(!historyFileLoaded){
+                if(window.__iraReportStartup)window.__iraReportStartup('history_file_save_deferred',
+                    'reason=file_not_loaded; immediate='+!!immediate);
+                return;
+            }
             clearTimeout(historyFileSaveTimer);
             const save=()=>{
                 historyFileSavePending=false;
-                const payload=JSON.stringify(currentHistoryFilePayload());
+                const snapshot=currentHistoryFilePayload();
+                const payload=JSON.stringify(snapshot);
                 historyPersistenceDebug.save_attempts++;
+                const attempt=historyPersistenceDebug.save_attempts;
+                const counts='signal_records='+snapshot.signal_history.length+
+                    '; quality_records='+snapshot.quality_score_history.length+
+                    '; daily_records='+snapshot.daily_uptime_history.length+
+                    '; payload_bytes='+new Blob([payload]).size;
+                if(window.__iraReportStartup)window.__iraReportStartup('history_file_write_started',
+                    'attempt='+attempt+'; '+counts);
                 const write=async()=>{
-                    if(window.pywebview?.api?.save_history_json){
-                        const result=await window.pywebview.api.save_history_json(payload);
-                        if(!result?.success)throw new Error(result?.error||'Backend tidak mengonfirmasi penyimpanan history.json');
-                    }else throw new Error('Desktop pywebview history bridge tidak tersedia');
+                    if(!window.pywebview?.api?.save_history_json)
+                        throw new Error('Desktop pywebview history bridge tidak tersedia');
+                    const result=await window.pywebview.api.save_history_json(payload);
+                    if(!result?.success)throw new Error(result?.error||'Backend tidak mengonfirmasi penyimpanan history.json');
+                    if(result.verified!==true)
+                        throw new Error('Backend belum memberikan konfirmasi verifikasi baca-ulang history.json');
                     historyFileDirty=false;
                     markHistoryFileSave(true,null);
+                    if(window.__iraReportStartup)window.__iraReportStartup('history_file_write_verified',
+                        'attempt='+attempt+'; '+counts+
+                        '; file_path='+(result.file_path||'unknown')+
+                        '; file_bytes='+(result.size_bytes??'unknown')+
+                        '; modified_at='+(result.modified_at||'unknown')+
+                        '; quality_file_records='+(result.quality_records??'unknown'));
                     if(historyFileRetryTimer){clearTimeout(historyFileRetryTimer);historyFileRetryTimer=0;}
                 };
                 // Serialize writes so an older async save can never overwrite a newer snapshot.
                 historyFileSaveQueue=historyFileSaveQueue.catch(()=>{}).then(write).catch(error=>{
                     historyFileDirty=true;
                     markHistoryFileSave(false,error);
-                    if(!historyFileRetryTimer)historyFileRetryTimer=setTimeout(()=>{historyFileRetryTimer=0;if(historyFileLoaded&&historyFileDirty)persistHistoryFile(true);},5000);
+                    if(window.__iraReportStartup)window.__iraReportStartup('history_file_write_failed',
+                        'attempt='+attempt+'; '+counts+'; error='+(error?.stack||error?.message||error));
+                    if(!historyFileRetryTimer)historyFileRetryTimer=setTimeout(()=>{
+                        historyFileRetryTimer=0;
+                        if(historyFileLoaded&&historyFileDirty)persistHistoryFile(true);
+                    },5000);
                 });
             };
             if(immediate)save();
@@ -6044,7 +6073,8 @@ class Api:
         return {"success": True, "data": data}
 
     def save_history_json(self, payload):
-        """Atomically persist bounded signal/uptime history; credentials are never accepted."""
+        """Atomically persist history.json and verify the exact file that was written."""
+        temp = None
         try:
             data = json.loads(payload) if isinstance(payload, str) else payload
             if not isinstance(data, dict):
@@ -6055,66 +6085,129 @@ class Api:
             quality_history = data.get("quality_score_history", [])
             if not isinstance(samples, list) or not isinstance(daily, list) or not isinstance(settings, dict) or not isinstance(quality_history, list):
                 raise ValueError("Struktur history.json tidak valid.")
+
             clean_samples = []
             for item in samples[-15000:]:
                 if not isinstance(item, dict):
                     continue
                 stamp = item.get("timestamp")
                 if isinstance(stamp, (int, float)) and stamp > 0:
-                    clean_samples.append({"timestamp": stamp, "rsrp": item.get("rsrp"), "rssi": item.get("rssi"),
-                        "rsrq": item.get("rsrq"), "sinr": item.get("sinr"), "pci": str(item.get("pci") or "")[:40]})
+                    clean_samples.append({
+                        "timestamp": stamp, "rsrp": item.get("rsrp"), "rssi": item.get("rssi"),
+                        "rsrq": item.get("rsrq"), "sinr": item.get("sinr"),
+                        "pci": str(item.get("pci") or "")[:40],
+                    })
+
             clean_daily = []
             for item in daily[:14]:
                 if isinstance(item, dict) and re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", str(item.get("day", ""))):
-                    clean_daily.append({"day": str(item["day"]), "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
-                        "down_ms": max(0, int(item.get("down_ms", 0) or 0)), "samples": max(0, int(item.get("samples", 0) or 0))})
+                    clean_daily.append({
+                        "day": str(item["day"]),
+                        "up_ms": max(0, int(item.get("up_ms", 0) or 0)),
+                        "down_ms": max(0, int(item.get("down_ms", 0) or 0)),
+                        "samples": max(0, int(item.get("samples", 0) or 0)),
+                    })
+
             clean_quality_history = []
             for item in quality_history[-10080:]:
-                if isinstance(item, dict):
-                    stamp, score = item.get("timestamp"), item.get("score")
-                    try:
-                        stamp, score = float(stamp), float(score)
-                        if 0 < stamp < 1000000000000: stamp *= 1000
-                    except (TypeError, ValueError):
-                        stamp, score = 0, -1
-                    if stamp > 0 and 0 <= score <= 100:
-                        clean_quality_history.append({"timestamp": int(stamp) if stamp == int(stamp) else stamp,
-                            "score": int(round(score))})
-            clean_settings = {"enabled": bool(settings.get("enabled", True)),
+                if not isinstance(item, dict):
+                    continue
+                stamp, score = item.get("timestamp"), item.get("score")
+                try:
+                    stamp, score = float(stamp), float(score)
+                    if 0 < stamp < 1000000000000:
+                        stamp *= 1000
+                except (TypeError, ValueError):
+                    stamp, score = 0, -1
+                if stamp > 0 and 0 <= score <= 100:
+                    clean_quality_history.append({
+                        "timestamp": int(stamp) if stamp == int(stamp) else stamp,
+                        "score": int(round(score)),
+                    })
+
+            clean_settings = {
+                "enabled": bool(settings.get("enabled", True)),
                 "rsrp": max(-150, min(-50, float(settings.get("rsrp", -110)))),
                 "rsrq": max(-40, min(0, float(settings.get("rsrq", -18)))),
-                "snr": max(-20, min(50, float(settings.get("snr", 3))))}
-            # Cap history.json at 5 MB by dropping oldest signal/quality samples first.
-            HISTORY_MAX_BYTES = 5 * 1024 * 1024
-            def _encode(sig, qual):
-                payload = {"version": 1, "signal_history": sig,
+                "snr": max(-20, min(50, float(settings.get("snr", 3)))),
+            }
+
+            # Cap history.json at 5 MB by dropping oldest samples first.
+            history_max_bytes = 5 * 1024 * 1024
+
+            def encode_history(sig, qual):
+                result = {
+                    "version": 1,
+                    "signal_history": sig,
                     "quality_score_history": qual,
-                    "smart_signal_settings": clean_settings, "daily_uptime_history": clean_daily}
-                return json.dumps(payload, ensure_ascii=False, indent=2), payload
-            encoded, clean = _encode(clean_samples, clean_quality_history)
-            while len(encoded) > HISTORY_MAX_BYTES and (clean_samples or clean_quality_history):
-                # Drop ~5% oldest from the larger series first so both stay usable.
+                    "smart_signal_settings": clean_settings,
+                    "daily_uptime_history": clean_daily,
+                }
+                encoded_text = json.dumps(result, ensure_ascii=False, indent=2)
+                return encoded_text, result
+
+            encoded, clean = encode_history(clean_samples, clean_quality_history)
+            while len(encoded.encode("utf-8")) > history_max_bytes and (clean_samples or clean_quality_history):
                 if len(clean_samples) >= len(clean_quality_history) and clean_samples:
-                    drop = max(1, len(clean_samples) // 20)
-                    clean_samples = clean_samples[drop:]
+                    clean_samples = clean_samples[max(1, len(clean_samples) // 20):]
                 elif clean_quality_history:
-                    drop = max(1, len(clean_quality_history) // 20)
-                    clean_quality_history = clean_quality_history[drop:]
-                else:
-                    break
-                encoded, clean = _encode(clean_samples, clean_quality_history)
-            if len(encoded) > HISTORY_MAX_BYTES:
+                    clean_quality_history = clean_quality_history[max(1, len(clean_quality_history) // 20):]
+                encoded, clean = encode_history(clean_samples, clean_quality_history)
+            encoded_bytes = encoded.encode("utf-8")
+            if len(encoded_bytes) > history_max_bytes:
                 raise ValueError("Ukuran history.json melebihi batas 5 MB setelah pemangkasan.")
+
             with self._history_lock:
                 self._history_file.parent.mkdir(parents=True, exist_ok=True)
-                temp = self._history_file.with_suffix(".tmp")
-                temp.write_text(encoded, encoding="utf-8")
+                temp = self._history_file.with_name(
+                    f"{self._history_file.name}.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}.tmp"
+                )
+                # Flush bytes to disk before replacing the destination. A unique temporary
+                # filename also prevents stale temp-file collisions between app instances.
+                with temp.open("wb") as stream:
+                    stream.write(encoded_bytes)
+                    stream.flush()
+                    os.fsync(stream.fileno())
                 os.replace(temp, self._history_file)
-            self._record_json_io(self._history_file, "write", "saved", data=clean, size_bytes=len(encoded.encode("utf-8")))
-            return {"success": True}
+                temp = None
+
+                # Verify the destination, not merely the temporary file or API return value.
+                verified_text = self._history_file.read_text(encoding="utf-8")
+                verified_data = json.loads(verified_text)
+                if verified_data != clean:
+                    raise IOError("Verifikasi history.json gagal: isi file berbeda dari payload yang ditulis.")
+                stat = self._history_file.stat()
+                size_bytes = stat.st_size
+                modified_at = datetime.fromtimestamp(
+                    stat.st_mtime, timezone.utc
+                ).astimezone().isoformat(timespec="seconds")
+                verified_quality_count = len(verified_data.get("quality_score_history", []))
+                verified_signal_count = len(verified_data.get("signal_history", []))
+
+            details = {
+                "size_bytes": size_bytes,
+                "verified": True,
+                "quality_records": verified_quality_count,
+                "signal_records": verified_signal_count,
+                "modified_at": modified_at,
+            }
+            self._record_json_io(self._history_file, "write", "saved", data=clean, **details)
+            return {
+                "success": True, "verified": True,
+                "file_path": str(self._history_file.resolve()),
+                "size_bytes": size_bytes, "modified_at": modified_at,
+                "quality_records": verified_quality_count,
+                "signal_records": verified_signal_count,
+            }
         except Exception as e:
             self._record_json_io(self._history_file, "write", "error", error=e)
-            return {"success": False, "error": f"{type(e).__name__}: {e}"}
+            return {"success": False, "verified": False, "error": f"{type(e).__name__}: {e}"}
+        finally:
+            if temp is not None:
+                try:
+                    temp.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
     def _read_aux_json(self, path):
         with self._aux_json_lock:
