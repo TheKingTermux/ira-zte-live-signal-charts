@@ -4389,18 +4389,44 @@ reconcileUsageCounters({
             try {
                 let devices = {}, keylog = {};
                 if (window.pywebview?.api) {
-                    const [d, k] = await Promise.all([window.pywebview.api.get_device_json?.(), window.pywebview.api.get_keylog_json?.()]);
-                    devices = d?.success ? d.data || {} : {};
-                    keylog = k?.success ? k.data || {} : {};
+                    const [d, k] = await Promise.all([
+                        window.pywebview.api.get_device_json?.(),
+                        window.pywebview.api.get_keylog_json?.()
+                    ]);
+                    // Missing files are valid empty archives; unreadable/corrupt files are not.
+                    // Keep writes disabled until both existing archives have been read safely.
+                    if (d?.success !== true || k?.success !== true) {
+                        monitoringFilesLoaded = false;
+                        console.warn('device.json/keylog.json gagal dibaca; histori dipertahankan dan penulisan ditunda.',
+                            {deviceError: d?.error, keylogError: k?.error});
+                        const status = document.getElementById('insight-device-count');
+                        if (status) status.textContent = 'Histori perangkat dipertahankan; pembacaan file perlu diperiksa.';
+                        return false;
+                    }
+                    devices = d.data || {};
+                    keylog = k.data || {};
                 } else if (window.AndroidBridge) {
                     devices = JSON.parse(window.AndroidBridge.getDeviceJson?.() || '{}');
                     keylog = JSON.parse(window.AndroidBridge.getKeylogJson?.() || '{}');
+                } else {
+                    monitoringFilesLoaded = false;
+                    return false;
                 }
-                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' ? devices.devices : {};
+                if (!devices || typeof devices !== 'object' || Array.isArray(devices) ||
+                    !keylog || typeof keylog !== 'object' || Array.isArray(keylog)) {
+                    throw new Error('Root device.json/keylog.json bukan objek.');
+                }
+                persistedDeviceHistory = devices.devices && typeof devices.devices === 'object' && !Array.isArray(devices.devices)
+                    ? devices.devices : {};
                 persistedLanDevices = Array.isArray(devices.lan_devices) ? devices.lan_devices : [];
                 persistedKeylogEvents = Array.isArray(keylog.events) ? keylog.events.slice(-200) : [];
-            } catch (error) { console.warn('Gagal memuat device.json/keylog.json:', error); }
-            monitoringFilesLoaded = true;
+                monitoringFilesLoaded = true;
+                return true;
+            } catch (error) {
+                monitoringFilesLoaded = false;
+                console.warn('Gagal memuat device.json/keylog.json; penulisan ditunda:', error);
+                return false;
+            }
         }
 
         function renderRouterInsights(data){
@@ -4453,10 +4479,33 @@ reconcileUsageCounters({
             const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
             const lanRoot=r['zwrt_router.api.router_get_modified_lan_hostname']||{};
             const rows=(value,keys)=>{
-                if(Array.isArray(value))return value.filter(v=>v&&typeof v==='object');
-                if(!value||typeof value!=='object')return [];
-                for(const name of keys)if(Array.isArray(value[name]))return value[name].filter(v=>v&&typeof v==='object');
-                return [];
+                const visited=new Set();
+                const walk=(node,depth=0)=>{
+                    if(node===null||node===undefined||depth>7)return [];
+                    if(Array.isArray(node)){
+                        const objects=node.filter(v=>v&&typeof v==='object'&&!Array.isArray(v));
+                        if(objects.length)return objects;
+                        for(const child of node){const found=walk(child,depth+1);if(found.length)return found;}
+                        return [];
+                    }
+                    if(typeof node!=='object'||visited.has(node))return [];
+                    visited.add(node);
+                    for(const name of keys){
+                        if(Object.prototype.hasOwnProperty.call(node,name)){
+                            const found=walk(node[name],depth+1);
+                            if(found.length)return found;
+                        }
+                    }
+                    // Firmware revisions wrap the same list under result/data/response/payload.
+                    for(const name of ['result','data','response','payload','list','info','value']){
+                        if(Object.prototype.hasOwnProperty.call(node,name)){
+                            const found=walk(node[name],depth+1);
+                            if(found.length)return found;
+                        }
+                    }
+                    return [];
+                };
+                return walk(value);
             };
             const online=rows(onlineRoot.wireless_access_list_info||onlineRoot,['wireless_access_list_info','devices','list','clients']);
             const offline=rows(offlineRoot.offline_list_info||offlineRoot,['offline_list_info','devices','list','clients']);
@@ -4477,20 +4526,39 @@ reconcileUsageCounters({
             };
             const storageKey='ira_router_connected_device_history_v1';let history={...persistedDeviceHistory};
             try{const legacy=JSON.parse(localStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
+            // Migrate legacy IP/hostname keys to stable MAC keys and merge duplicate records.
+            const normalizedHistory={};
+            for(const [oldId,old] of Object.entries(history)){
+                if(!old||typeof old!=='object'||Array.isArray(old))continue;
+                const mac=macOf(old),ip=ipOf(old),canonical=mac?'mac:'+mac:(oldId.startsWith('mac:')?oldId:ip?'ip:'+ip:oldId);
+                const prior=normalizedHistory[canonical];
+                if(!prior){normalizedHistory[canonical]=old;continue;}
+                const first=[prior.first_seen,old.first_seen].filter(Boolean).sort()[0]||'';
+                const last=[prior.last_seen,old.last_seen].filter(Boolean).sort().slice(-1)[0]||'';
+                const names=[...(Array.isArray(prior.name_history)?prior.name_history:[]),...(Array.isArray(old.name_history)?old.name_history:[])];
+                const uniqueNames=names.filter((item,index)=>item&&names.findIndex(x=>x?.name===item.name&&x?.changed_at===item.changed_at)===index).slice(-20);
+                normalizedHistory[canonical]={...prior,...old,first_seen:first,last_seen:last,name_history:uniqueNames};
+            }
+            history=normalizedHistory;
             const current=new Map();
             const mergeCurrent=(v,status,source)=>{
-                let id=key(v);if(!id)return;
+                const mac=macOf(v),ip=ipOf(v);
+                let id=mac?'mac:'+mac:key(v);if(!id)return;
                 let previous=current.get(id),previousId=id;
-                const ip=ipOf(v);
+                // IP is only a fallback bridge when at least one side has no MAC.
+                // Two different valid MACs must never collapse just because DHCP reused an IP.
                 if(!previous&&ip){
                     for(const [candidateId,candidate] of current){
-                        if(ipOf(candidate)===ip){previous=candidate;previousId=candidateId;break;}
+                        const candidateMac=macOf(candidate);
+                        if(ipOf(candidate)===ip&&(!mac||!candidateMac)){
+                            previous=candidate;previousId=candidateId;break;
+                        }
                     }
                 }
                 if(previous&&previousId!==id)current.delete(previousId);
-                if(previous&&!macOf(v))id=previousId;
+                if(previous&&!mac)id=previousId;
                 current.set(id,{...previous,...v,
-                    mac_address:macOf(v)||previous?.mac_address||'',
+                    mac_address:mac||previous?.mac_address||'',
                     ip_address:ip||previous?.ip_address||'',
                     hostname:nameOf(v)||previous?.hostname||'',
                     _status:status==='online'||previous?._status!=='online'?status:previous._status,
@@ -4513,7 +4581,14 @@ reconcileUsageCounters({
             }
             const nowMs=Date.now(),now=new Date(nowMs).toISOString();
             for(const [id,v] of current){
-                const old=history[id]||{},access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
+                const mac=macOf(v),ip=ipOf(v);
+                let oldEntry=history[id]? [id,history[id]] : null;
+                if(!oldEntry&&mac)oldEntry=Object.entries(history).find(([,item])=>macOf(item)===mac)||null;
+                if(!oldEntry&&ip)oldEntry=Object.entries(history).find(([,item])=>ipOf(item)===ip)||null;
+                const old=oldEntry?.[1]||{};
+                const canonicalId=mac?'mac:'+mac:(macOf(old)?'mac:'+macOf(old):id);
+                if(oldEntry&&oldEntry[0]!==canonicalId)delete history[oldEntry[0]];
+                const access=String(pick(v,['access_time','last_access_time','connect_time'])||'');
                 const validTime=access&&!access.startsWith('2000-01-01')&&!access.startsWith('1970-01-01');
                 const hostname=(v.hostname&&v.hostname!=='--'?v.hostname:old.hostname)||'Unknown Device';
                 const names=Array.isArray(old.name_history)?old.name_history.slice(-19):[];
@@ -4523,7 +4598,7 @@ reconcileUsageCounters({
                 const measuredOnline=Number(old.detected_duration_ms)||0;
                 const detectedDuration=measuredOnline+(old.status==='online'&&v._status==='online'&&observedGap>0&&observedGap<=15000?observedGap:0);
                 const becameOffline=v._status==='offline'&&old.status==='online';
-                history[id]={...old,mac_address:v.mac_address||old.mac_address||'',hostname,
+                history[canonicalId]={...old,mac_address:v.mac_address||old.mac_address||'',hostname,
                     ip_address:v.ip_address||old.ip_address||'',
                     interface_type:pick(v,['interface_type','connection_type','network_type','type'])||old.interface_type||'Wi-Fi',
                     band:pick(v,['band','wifi_band','frequency_band','radio'])||old.band||'',
@@ -6389,7 +6464,7 @@ class Api:
                 return data
             except (OSError, ValueError) as e:
                 self._record_json_io(path, "read", "error", error=e)
-                return {}
+                return None
 
     def _save_aux_json(self, path, payload):
         try:
@@ -6411,13 +6486,15 @@ class Api:
             return {"success": False, "error": f"{type(e).__name__}: {e}"}
 
     def get_device_json(self):
-        return {"success": True, "data": self._read_aux_json(self._device_file)}
+        data = self._read_aux_json(self._device_file)
+        return {"success": data is not None, "data": data if data is not None else {}}
 
     def save_device_json(self, payload):
         return self._save_aux_json(self._device_file, payload)
 
     def get_keylog_json(self):
-        return {"success": True, "data": self._read_aux_json(self._keylog_file)}
+        data = self._read_aux_json(self._keylog_file)
+        return {"success": data is not None, "data": data if data is not None else {}}
 
     def save_keylog_json(self, payload):
         return self._save_aux_json(self._keylog_file, payload)
