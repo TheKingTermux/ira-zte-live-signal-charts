@@ -469,7 +469,7 @@ HTML_CONTENT = """
                         </div>
                     </section>
                     <section id="extra-group-wifi" class="min-w-0 space-y-2">
-                        <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
+                        <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi</div>
                         <div class="space-y-2">
                             <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-24-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-24-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: —
 Channel: — · Max. Association: —</div></div>
@@ -7244,7 +7244,7 @@ class Api:
                                        "confidence": "low", "description": message[:180]})
         # Keep both explicit boot markers and service initializations. Service events remain
         # low-confidence observations and are never treated as proof of a device reboot.
-        events = sorted(explicit + service_events, key=lambda item: item["timestamp"])
+        events = sorted(explicit + service_events, key=lambda item: item["timestamp"])[-200:]
         return {
             "available": True,
             "line_count": len(lines),
