@@ -703,7 +703,7 @@ class TktBackupManager:
             state = self._read_state()
             last = state.get("last_success_epoch", 0)
             if not force and isinstance(last, (int, float)) and time.time() - last < 11 * 3600:
-                return {"success": True, "skipped": True, "reason": "Belum melewati interval 24 jam.", "last_backup": state.get("last_backup")}
+                return {"success": True, "skipped": True, "reason": "Belum mencapai interval backup otomatis berikutnya (11 jam).", "last_backup": state.get("last_backup")}
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
             target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
             result = self.export(target)
