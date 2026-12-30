@@ -1,0 +1,119 @@
+import json
+import tempfile
+import unittest
+import zipfile
+from io import BytesIO
+from pathlib import Path
+
+from backup_manager import TktBackupManager
+
+
+class TktBackupManagerTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name)
+        self.manager = TktBackupManager(self.root)
+        (self.root / "config.json").write_text(json.dumps({
+            "router_ip": "192.168.0.1",
+            "router_ip_confirmed": True,
+            "router_password_protected": "DPAPI-CIPHERTEXT-MUST-NOT-LEAVE-DEVICE",
+            "router_remember_password": True,
+            "router_auto_login": True,
+            "ui_settings": {"router_theme": "dark", "update_channel": "beta"},
+        }), encoding="utf-8")
+        (self.root / "history.json").write_text(json.dumps({
+            "version": 1,
+            "signal_history": [{"timestamp": 1000, "rsrp": -90}],
+            "quality_score_history": [{"timestamp": 1000, "score": 90}],
+            "daily_uptime_history": [],
+            "smart_signal_settings": {"enabled": True, "rsrp": -110, "rsrq": -18, "snr": 3},
+        }), encoding="utf-8")
+        (self.root / "device.json").write_text(json.dumps({"devices": [{"mac": "AA:BB", "ip": "192.168.0.2"}]}), encoding="utf-8")
+        (self.root / "keylog.json").write_text(json.dumps({"events": [{"id": "boot-1"}]}), encoding="utf-8")
+        (self.root / "data_usage.json").write_text(json.dumps({"total": {"download": 123, "upload": 45}}), encoding="utf-8")
+
+    def tearDown(self):
+        self.temp.cleanup()
+
+    def test_export_preview_and_restore_merge(self):
+        target = self.root / "export.tkt"
+        result = self.manager.export(target)
+        self.assertTrue(result["success"])
+        preview = self.manager.inspect(target)
+        self.assertTrue(preview["valid"])
+        self.assertEqual(preview["source_platform"], "windows" if __import__("os").name == "nt" else __import__("platform").system().lower())
+        # Re-importing the same backup is idempotent for list records.
+        self.manager.restore(target, mode="merge")
+        self.manager.restore(target, mode="merge")
+        history = json.loads((self.root / "history.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(history["signal_history"]), 1)
+        self.assertEqual(len(history["quality_score_history"]), 1)
+
+    def test_sensitive_config_is_never_exported(self):
+        target = self.root / "safe.tkt"
+        self.manager.export(target)
+        import zipfile
+        with zipfile.ZipFile(target) as archive:
+            config = json.loads(archive.read("config.json"))
+        self.assertNotIn("router_password_protected", config)
+        self.assertNotIn("router_remember_password", config)
+        self.assertNotIn("router_auto_login", config)
+        self.assertEqual(config["router_ip"], "192.168.0.1")
+
+    def test_replace_preserves_local_router_and_protected_credentials(self):
+        target = self.root / "replace.tkt"
+        self.manager.export(target)
+        config_path = self.root / "config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        config["router_ip"] = "192.168.10.1"
+        config["router_password_protected"] = "LOCAL-DPAPI"
+        config_path.write_text(json.dumps(config), encoding="utf-8")
+        result = self.manager.restore(target, mode="replace")
+        self.assertTrue(result["success"])
+        restored = json.loads(config_path.read_text(encoding="utf-8"))
+        self.assertEqual(restored["router_ip"], "192.168.10.1")
+        self.assertEqual(restored["router_password_protected"], "LOCAL-DPAPI")
+        self.assertTrue(result["recovery_backup"])
+
+    def test_corrupt_checksum_is_rejected(self):
+        target = self.root / "corrupt.tkt"
+        self.manager.export(target)
+        altered = BytesIO()
+        with zipfile.ZipFile(target, "r") as source, zipfile.ZipFile(altered, "w") as dest:
+            for name in source.namelist():
+                data = source.read(name)
+                if name == "history.json":
+                    data += b" "
+                dest.writestr(name, data)
+        target.write_bytes(altered.getvalue())
+        with self.assertRaisesRegex(ValueError, "Checksum|ukuran"):
+            self.manager.inspect(target)
+
+    def test_path_traversal_is_rejected(self):
+        target = self.root / "evil.tkt"
+        with zipfile.ZipFile(target, "w") as archive:
+            archive.writestr("../escape.json", "{}")
+        with self.assertRaisesRegex(ValueError, "Path berbahaya"):
+            self.manager.inspect(target)
+
+    def test_encrypted_backup_authentication(self):
+        try:
+            import cryptography  # noqa: F401
+        except Exception:
+            self.skipTest("cryptography is not installed in this test environment")
+        target = self.root / "encrypted.tkt"
+        self.manager.export(target, password="correct horse battery")
+        self.assertTrue(self.manager.inspect(target, password="correct horse battery")["encrypted"])
+        with self.assertRaisesRegex(ValueError, "Password salah"):
+            self.manager.inspect(target, password="wrong password")
+
+    def test_missing_optional_files_are_allowed(self):
+        (self.root / "device.json").unlink()
+        target = self.root / "partial.tkt"
+        self.manager.export(target)
+        preview = self.manager.inspect(target)
+        self.assertIn("device.json", preview["missing_optional_files"])
+
+
+if __name__ == "__main__":
+    unittest.main()
