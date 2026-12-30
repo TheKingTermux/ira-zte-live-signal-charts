@@ -742,7 +742,7 @@ class TktBackupManager:
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
         last_epoch = state.get("last_success_epoch")
-        next_epoch = last_epoch + 11 * 3600 if isinstance(last_epoch, (int, float)) else None
+        next_epoch = last_epoch + 11 * 3600 if isinstance(last_epoch, (int, float)) and last_epoch > 0 else None
         return {"success": True, "last_backup": state.get("last_backup"),
                 "last_backup_at": state.get("last_backup_at"), "next_due_epoch": next_epoch,
                 "last_error": state.get("last_error"), "automatic_count": len(files),
