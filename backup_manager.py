@@ -578,7 +578,7 @@ class TktBackupManager:
         try:
             state = self._read_state()
             last = state.get("last_success_epoch", 0)
-            if not force and isinstance(last, (int, float)) and time.time() - last < 24 * 3600:
+            if not force and isinstance(last, (int, float)) and time.time() - last < 11 * 3600:
                 return {"success": True, "skipped": True, "reason": "Belum melewati interval 24 jam.", "last_backup": state.get("last_backup")}
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
             target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
@@ -622,7 +622,7 @@ class TktBackupManager:
                 script = Path(sys.argv[0]).resolve()
                 command = f'"{sys.executable}" "{script}" --auto-backup'
             result = subprocess.run(
-                ["schtasks", "/Create", "/SC", "DAILY", "/ST", "03:00", "/TN", TASK_NAME,
+                ["schtasks", "/Create", "/SC", "HOURLY", "/MO", "12", "/TN", TASK_NAME,
                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"],
                 capture_output=True, text=True, timeout=20,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -630,7 +630,7 @@ class TktBackupManager:
             if result.returncode != 0:
                 message = (result.stderr or result.stdout or "Task Scheduler menolak pembuatan jadwal.").strip()
                 return {"success": False, "supported": True, "error": message[:500]}
-            return {"success": True, "supported": True, "schedule": "Harian sekitar 03:00 (waktu lokal Windows)."}
+            return {"success": True, "supported": True, "schedule": "Pemeriksaan setiap 12 jam; backup setelah 11 jam sejak backup terakhir."}
         except Exception as exc:
             return {"success": False, "supported": True, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -652,7 +652,7 @@ class TktBackupManager:
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
         last_epoch = state.get("last_success_epoch")
-        next_epoch = last_epoch + 24 * 3600 if isinstance(last_epoch, (int, float)) else None
+        next_epoch = last_epoch + 11 * 3600 if isinstance(last_epoch, (int, float)) else None
         return {"success": True, "last_backup": state.get("last_backup"),
                 "last_backup_at": state.get("last_backup_at"), "next_due_epoch": next_epoch,
                 "last_error": state.get("last_error"), "automatic_count": len(files),
