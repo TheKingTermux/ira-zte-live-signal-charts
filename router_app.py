@@ -7327,7 +7327,6 @@ class Api:
                 absorb(resp.json(), public_calls, resp.status_code, (time.perf_counter() - request_started) * 1000)
             except Exception as e:
                 elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
-                for _, (service, method) in public_calls.items():
                 self._errors.add("router", "ubus_public_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_public_batch", type(e).__name__, str(e)[:100]), router_ip=ip, timeout_s=timeout)
 
