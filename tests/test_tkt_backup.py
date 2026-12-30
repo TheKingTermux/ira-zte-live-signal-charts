@@ -47,6 +47,10 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(progress["percent"], 100)
         preview = self.manager.inspect(target)
         self.assertTrue(preview["valid"])
+        with zipfile.ZipFile(target) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+        self.assertIn("router_ip", manifest["device_specific_fields"]["config.json"])
+        self.assertIn("preferences.json", manifest["portable_files"])
         self.assertEqual(preview["source_platform"], "windows" if __import__("os").name == "nt" else __import__("platform").system().lower())
         # Re-importing the same backup is idempotent for list records.
         first_restore = self.manager.restore(target, mode="merge")
