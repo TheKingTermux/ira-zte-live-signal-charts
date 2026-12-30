@@ -2559,7 +2559,7 @@ Channel: — · Max. Association: —</div></div>
                 const task = status.task?.success ? 'Terjadwal' : 'Belum terjadwal';
                 const last = status.last_backup_at || 'Belum ada';
                 const next = status.next_due_epoch ? new Date(status.next_due_epoch * 1000).toLocaleString() : 'Menunggu backup pertama';
-                if (node) node.textContent = 'Terakhir: ' + last + ' · Berikutnya: ' + next + ' · Tersimpan: ' + status.automatic_count + '/7 · Task Scheduler: ' + task + (status.last_error ? ' · Error: ' + status.last_error : '');
+                if (node) node.textContent = 'Terakhir: ' + last + ' · Berikutnya: ' + next + ' · Tersimpan: ' + status.automatic_count + '/7 · Task Scheduler: ' + task + (status.task?.error || status.schedule_error ? ' · Jadwal: ' + (status.task?.error || status.schedule_error) : '') + (status.last_error ? ' · Backup error: ' + status.last_error : '');
                 const location = document.getElementById('backup-auto-location');
                 if (location) location.textContent = status.automatic_directory || '';
             } catch (error) {
