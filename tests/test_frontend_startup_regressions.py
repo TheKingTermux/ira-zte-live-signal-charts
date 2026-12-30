@@ -26,5 +26,14 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("renderHistoryStep('quality',renderNetworkQualityHistory);", self.source)
 
 
+
+
 if __name__ == "__main__":
     unittest.main()
+
+    def test_daily_uptime_sampler_is_connected_to_debounced_status_and_persistence(self):
+        self.assertIn("function recordDailyUptimeSample(", self.source)
+        self.assertIn("DAILY_UPTIME_MAX_GAP_MS=120000", self.source)
+        self.assertIn("recordDailyUptimeSample(wasConnected===null?null:isConnected,wasConnected===null?null:internetOk);", self.source)
+        self.assertIn("daily_uptime_sampled", self.source)
+        self.assertIn("dailyUptimeHistory=stored.daily_uptime_history.filter", self.source)
