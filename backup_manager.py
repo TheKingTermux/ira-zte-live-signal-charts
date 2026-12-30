@@ -471,8 +471,11 @@ class TktBackupManager:
                     local = local if isinstance(local, dict) else {}
                     value = dict(value)
                     # Router address and OS-bound protected credentials always remain local.
-                    for key in ("router_ip", "router_ip_confirmed", "router_password_protected",
-                                "router_remember_password", "router_auto_login", "ui_settings"):
+                    preserve_keys = ["router_ip", "router_ip_confirmed", "router_password_protected",
+                                     "router_remember_password", "router_auto_login"]
+                    if "preferences" not in selected:
+                        preserve_keys.append("ui_settings")
+                    for key in preserve_keys:
                         if key in local:
                             value[key] = local[key]
                         else:
