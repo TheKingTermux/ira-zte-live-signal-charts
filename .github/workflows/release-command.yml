@@ -628,7 +628,7 @@ jobs:
   cleanup-build-branch:
     # Selalu jalan setelah semua job build/publish selesai (sukses MAUPUN gagal) agar cabang
     # sementara tidak tertinggal. Hanya untuk perintah /build yang valid.
-    needs: [prepare, build-exe, build-apk, publish]
+    needs: [prepare, announce, build-exe, build-apk, publish]
     if: >-
       always() &&
       needs.prepare.result != 'skipped' &&
@@ -661,6 +661,7 @@ jobs:
         env:
           BUILD_BRANCH: ${{ needs.prepare.outputs.source_ref }}
           IS_PR_BUILD: ${{ needs.prepare.outputs.is_pr_build }}
+          ANNOUNCE_RESULT: ${{ needs.announce.result }}
           PR_RESERVATION_BRANCH: ${{ needs.prepare.outputs.reservation_ref }}
           BOT_READ_TOKEN: ${{ steps.get_actions_token.outputs.token }}
           RUN_TOKEN: ${{ github.token }}
@@ -768,7 +769,7 @@ jobs:
             // Hapus hanya reservation ref yang dibuat oleh run PR ini. Jangan menyapu reservation
             // lain: build PR paralel masih mungkin sedang memakai nomor yang berbeda.
             const reservation = process.env.PR_RESERVATION_BRANCH || '';
-            if (reservation) {
+            if (reservation && process.env.ANNOUNCE_RESULT === 'success') {
               const allowed = /^automation\/pr-build-reservations\/pr-\d+\/build-\d+$/;
               if (!allowed.test(reservation)) {
                 core.setFailed('Refusing to delete unexpected PR reservation branch: ' + reservation);
@@ -792,6 +793,8 @@ jobs:
                 }
                 if (!deleted) core.setFailed('Gagal menghapus reservation branch PR: ' + reservation + '. Periksa izin Contents: write dan aturan perlindungan branch.');
               }
+            } else if (reservation) {
+              core.warning('Riwayat build PR belum berhasil diumumkan; reservation branch dipertahankan agar nomor build tidak terpakai ulang: ' + reservation);
             } else if (process.env.IS_PR_BUILD === 'true') {
               core.warning('Reservation branch PR tidak tersedia dari output prepare; tidak ada branch reservation yang dihapus.');
             }
