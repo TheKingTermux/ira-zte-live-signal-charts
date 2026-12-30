@@ -2194,10 +2194,11 @@ Channel: — · Max. Association: —</div></div>
         }
 
         function switchTab(tabId) {
-            const allTabs = ['tab-general', 'tab-advanced', 'tab-monitoring', 'tab-ping', 'tab-speed', 'tab-about'];
+            const allTabs = ['tab-general', 'tab-advanced', 'tab-monitoring', 'tab-ping', 'tab-speed', 'tab-about', 'tab-backup'];
             if (!allTabs.includes(tabId) || tabId === activeSettingsTab) return;
 
             if(tabId==='tab-monitoring')requestAnimationFrame(()=>renderUsageHistoryCharts());
+            if(tabId==='tab-backup')loadBackupStatus();
             const previousTab = activeSettingsTab;
             activeSettingsTab = tabId;
             const previousPane = document.getElementById(previousTab);
@@ -2237,7 +2238,7 @@ Channel: — · Max. Association: —</div></div>
             }, 250);
             settingsTabTimers.set(previousTab, timer);
 
-            ['general', 'advanced', 'monitoring', 'ping', 'speed', 'about'].forEach(name => {
+            ['general', 'advanced', 'monitoring', 'ping', 'speed', 'about', 'backup'].forEach(name => {
                 const btn = document.getElementById('btn-tab-' + name);
                 const selected = 'tab-' + name === tabId;
                 if (!btn) return;
@@ -2669,6 +2670,7 @@ Channel: — · Max. Association: —</div></div>
             document.getElementById('setting-auto-update-check').checked = safeStorage.getItem('auto_update_check') !== 'false';
             document.getElementById('about-app-version').innerText = APP_VERSION_JS;
             scheduleAutoUpdateChecks();
+            setTimeout(loadBackupStatus, 800);
         }
 
         const APP_VERSION_JS = "__APP_VERSION__";
@@ -6532,11 +6534,11 @@ class Api:
         try:
             schedule = self._backup_manager.ensure_windows_task()
             if not schedule.get("success") and schedule.get("supported"):
-                self._write_startup_log("backup_schedule_warning", schedule.get("error", "Penjadwalan tidak tersedia."))
+                _write_startup_log("backup_schedule_warning", schedule.get("error", "Penjadwalan tidak tersedia."))
             result = self._backup_manager.run_auto_backup()
-            self._write_startup_log("backup_startup_check", json.dumps(result, ensure_ascii=False))
+            _write_startup_log("backup_startup_check", json.dumps(result, ensure_ascii=False))
         except Exception:
-            self._write_startup_log("backup_startup_error", traceback.format_exc())
+            _write_startup_log("backup_startup_error", traceback.format_exc())
 
     @staticmethod
     def _backup_categories(payload):
@@ -8578,6 +8580,18 @@ class Api:
 
 
 if __name__ == '__main__':
+    if "--auto-backup" in sys.argv:
+        try:
+            _write_startup_log("auto_backup_entry", f"frozen={bool(getattr(sys, 'frozen', False))}; executable={sys.executable}")
+            manager = TktBackupManager(_user_config_dir(), app_version=APP_VERSION)
+            result = manager.run_auto_backup()
+            _write_startup_log("auto_backup_result", json.dumps(result, ensure_ascii=False))
+            raise SystemExit(0 if result.get("success") else 1)
+        except SystemExit:
+            raise
+        except BaseException:
+            _write_startup_log("auto_backup_fatal", traceback.format_exc())
+            raise SystemExit(1)
     try:
         _write_startup_log('python_entry', f'frozen={bool(getattr(sys, "frozen", False))}; executable={sys.executable}')
         api = Api()
