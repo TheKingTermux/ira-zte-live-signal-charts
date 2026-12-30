@@ -502,7 +502,6 @@ class TktBackupManager:
                 raise ValueError("Metadata enkripsi pada manifest tidak cocok.")
         elif manifest.get("encryption", {}).get("enabled") is True:
             raise ValueError("Manifest menyatakan terenkripsi tetapi file tidak memakai envelope enkripsi.")
-        payloads = _migrate_archive_payloads(schema, payloads)
         for name, entry in files.items():
             if not isinstance(entry, dict) or entry.get("category") != KNOWN_FILES[name]:
                 raise ValueError(f"Metadata file {name} pada manifest tidak valid.")
@@ -520,6 +519,16 @@ class TktBackupManager:
             _validate_json_file(name, value)
         if set(payloads) - {"manifest.json", "metadata.json"} != set(files):
             raise ValueError("Isi arsip dan daftar file manifest tidak cocok.")
+        # Verify original bytes/checksums first; only then migrate validated schema payloads.
+        payloads = _migrate_archive_payloads(schema, payloads)
+        for name in files:
+            migrated_data = payloads.get(name)
+            if migrated_data is None:
+                raise ValueError(f"Migrasi schema menghilangkan file wajib {name}.")
+            migrated_value = json.loads(migrated_data.decode("utf-8"))
+            if _redact_sensitive(migrated_value) != migrated_value:
+                raise ValueError(f"{name} berisi kredensial atau material sesi yang tidak boleh dipulihkan.")
+            _validate_json_file(name, migrated_value)
         return manifest, payloads, encrypted
 
     def inspect(self, path, password=None):
