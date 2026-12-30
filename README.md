@@ -177,7 +177,7 @@ Settings menyediakan **Backup & Restore** dengan arsip .tkt berbasis ZIP dan man
 - Backup otomatis Windows dijalankan melalui Task Scheduler, memeriksa setiap 12 jam dan membuat backup saat sudah 11 jam sejak backup otomatis terakhir. Maksimum **7 backup otomatis**; backup manual tidak ikut dirotasi.
 - Jika Windows mati, sesi pengguna tidak aktif, atau tugas terlewat, aplikasi mencoba satu backup catch-up saat dibuka kembali. Task Scheduler tidak menjamin backup berjalan ketika perangkat mati atau pengguna tidak masuk.
 
-**Catatan platform:** implementasi dan validasi saat ini difokuskan pada Python/Windows EXE. Format .tkt dirancang lintas platform, tetapi fitur Android dan uji pertukaran Windows↔Android belum termasuk tahap ini.
+**Catatan platform:** implementasi dan validasi saat ini difokuskan pada Python/Windows EXE. Format .tkt dirancang lintas platform, tetapi fitur Android dan uji pertukaran Windows↔Android belum termasuk tahap ini. Untuk menjalankan dari source Python dan memakai Encrypted Backup, pasang dependensi dengan `python -m pip install cryptography`; paket EXE akan membundelnya melalui workflow build.
 
 ### 8. Aplikasi Android
 
