@@ -755,33 +755,37 @@ class TktBackupManager:
             verified = self.inspect(target)
             if not verified.get("valid"):
                 raise ValueError("Verifikasi backup otomatis gagal.")
-            valid = []
-            for path in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
+            candidates = list(self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))
+            valid_count = 0
+            for candidate in candidates:
                 try:
-                    self.inspect(path)
-                    valid.append(path)
+                    self.inspect(candidate)
+                    valid_count += 1
                 except Exception:
+                    # Corrupt automatic archives are still part of the managed
+                    # retention set and must not accumulate forever.
                     continue
-            valid.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+            candidates.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
             retention_errors = []
-            for old in valid[7:]:
+            for old in candidates[7:]:
                 try:
                     old.unlink()
                 except OSError as exc:
                     retention_errors.append(f"{old.name}: {type(exc).__name__}: {exc}")
-            retained_count = 0
+            retained_count = sum(1 for _ in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))
+            valid_count = 0
             for candidate in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
                 try:
                     self.inspect(candidate)
-                    retained_count += 1
+                    valid_count += 1
                 except Exception:
                     continue
             retention_error = "; ".join(retention_errors)[:500] if retention_errors else None
             self._write_state(last_success_epoch=time.time(), last_backup=target.name,
                               last_backup_at=_utc_now(), retained_count=retained_count,
-                              last_error=None, retention_error=retention_error)
+                              valid_count=valid_count, last_error=None, retention_error=retention_error)
             return {"success": True, "path": str(target), "retained_count": retained_count,
-                    "retention_error": retention_error}
+                    "valid_count": valid_count, "retention_error": retention_error}
         except Exception as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
             self._write_state(last_error=self._last_error)
