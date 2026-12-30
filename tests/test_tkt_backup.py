@@ -215,6 +215,19 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertTrue(second["skipped"])
         self.assertEqual(len(list(self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))), 1)
 
+    def test_auto_backup_retention_also_prunes_corrupt_old_archives(self):
+        import os
+        for _ in range(7):
+            result = self.manager.run_auto_backup(force=True)
+            self.assertTrue(result["success"], result)
+        oldest = min(self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"), key=lambda path: path.stat().st_mtime_ns)
+        oldest.write_bytes(b"corrupt automatic archive")
+        os.utime(oldest, (1, 1))
+        result = self.manager.run_auto_backup(force=True)
+        self.assertTrue(result["success"], result)
+        self.assertEqual(len(list(self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))), 7)
+        self.assertEqual(result["retained_count"], 7)
+
     def test_failed_auto_backup_never_deletes_existing_backups(self):
         for _ in range(7):
             result = self.manager.run_auto_backup(force=True)
