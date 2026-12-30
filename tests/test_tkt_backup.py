@@ -42,6 +42,9 @@ class TktBackupManagerTests(unittest.TestCase):
         target = self.root / "export.tkt"
         result = self.manager.export(target)
         self.assertTrue(result["success"])
+        progress = self.manager.operation_status()
+        self.assertTrue(progress["done"])
+        self.assertEqual(progress["percent"], 100)
         preview = self.manager.inspect(target)
         self.assertTrue(preview["valid"])
         self.assertEqual(preview["source_platform"], "windows" if __import__("os").name == "nt" else __import__("platform").system().lower())
