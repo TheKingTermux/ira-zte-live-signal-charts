@@ -6521,6 +6521,19 @@ class SpeedTestEngine:
         })
 
 
+def _classify_ubus_method_error(error):
+    """Classify stable firmware capability/auth errors so polling does not spam retries."""
+    if not isinstance(error, dict):
+        return None
+    code = error.get("code")
+    message = str(error.get("message") or "").strip().lower()
+    if code == -32601 or (code == -32000 and ("object not found" in message or "method not found" in message)):
+        return "unsupported"
+    if code == -32002 and any(term in message for term in ("access denied", "permission denied", "not permitted")):
+        return "denied"
+    return None
+
+
 class Api:
     def __init__(self):
         self._update_progress = {
@@ -6592,6 +6605,16 @@ class Api:
                 _write_startup_log("backup_schedule_warning", schedule.get("error", "Penjadwalan tidak tersedia."))
             result = self._backup_manager.run_auto_backup()
             _write_startup_log("backup_startup_check", json.dumps(result, ensure_ascii=False))
+            # Keep a low-frequency in-process check as a permission-independent fallback.
+            def periodic_backup_check():
+                while True:
+                    time.sleep(3600)
+                    try:
+                        outcome = self._backup_manager.run_auto_backup()
+                        _write_startup_log("backup_periodic_check", json.dumps(outcome, ensure_ascii=False))
+                    except Exception:
+                        _write_startup_log("backup_periodic_check_error", traceback.format_exc())
+            threading.Thread(target=periodic_backup_check, name="tkt-backup-periodic", daemon=True).start()
         except Exception:
             _write_startup_log("backup_startup_error", traceback.format_exc())
 
@@ -7643,18 +7666,24 @@ class Api:
                 elif "error" in item:
                     error = item.get("error")
                     responses[label] = {"_error": error}
-                    if isinstance(error, dict):
-                        error_message = str(error.get("message", "")).lower()
-                        if (error.get("code") in (-32000, -32601) and
-                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601)):
-                            with self._router_method_lock:
-                                self._unsupported_router_methods.add(label)
-                        if self._is_invalid_router_session_error(error):
-                            with self._router_session_lock:
-                                self._router_session_token = None
-                                self._router_session_expiry = 0.0
-                    self._errors.add("router", "ubus_method_error", f"{label}: {error}",
-                        dedupe_key=("router", "ubus_method_error", label, str(error)[:100]), router_ip=ip)
+                    capability = _classify_ubus_method_error(error)
+                    if capability in ("unsupported", "denied"):
+                        with self._router_method_lock:
+                            self._unsupported_router_methods.add(label)
+                        operation = "ubus_method_unavailable"
+                        level = "warning"
+                        message = f"{label} ditandai tidak tersedia untuk sesi router ini ({capability})."
+                    else:
+                        operation = "ubus_method_error"
+                        level = "error"
+                        message = f"{label}: {error}"
+                    if isinstance(error, dict) and self._is_invalid_router_session_error(error):
+                        with self._router_session_lock:
+                            self._router_session_token = None
+                            self._router_session_expiry = 0.0
+                    self._errors.add("router", operation, message, level=level,
+                        dedupe_key=("router", operation, label, str(error)[:100]), router_ip=ip,
+                        error_code=error.get("code") if isinstance(error, dict) else None)
 
         public_calls = {
             1: ("zwrt_router.api", "router_get_status_no_auth"),
