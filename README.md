@@ -165,7 +165,7 @@ Laporan diagnostik dirancang untuk **tidak menyertakan password, cookie, token, 
 
 ### 7.1 Backup & Restore (.tkt) — Windows-first
 
-Settings menyediakan **Backup & Restore** dengan arsip .tkt berbasis ZIP dan manifest berversi.
+Settings menyediakan **Backup & Restore** dengan arsip .tkt berbasis ZIP dan manifest berversi. Spesifikasi lintas platform tersedia di [docs/TKT_BACKUP_FORMAT.md](docs/TKT_BACKUP_FORMAT.md).
 
 - Ekspor Full Backup atau pilih kategori konfigurasi, preferensi, histori monitoring, perangkat, event, dan Data Usage.
 - Import menampilkan preview versi aplikasi, platform sumber, waktu ekspor, ukuran, kategori, dan jumlah record sebelum restore.
