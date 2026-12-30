@@ -2574,7 +2574,21 @@ Channel: — · Max. Association: —</div></div>
             if (encrypted && password.length < 10) return backupStatusText('Password Encrypted Backup minimal 10 karakter.', true);
             const categories = selectedBackupCategories();
             if (!categories.length) return backupStatusText('Pilih minimal satu kategori data.', true);
-            backupStatusText('Menyiapkan arsip .tkt…');
+            backupStatusText('Pilih lokasi penyimpanan backup .tkt…');
+            let polling = true;
+            const pollProgress = async () => {
+                while (polling) {
+                    try {
+                        const progress = await api.backup_operation_status();
+                        if (progress && progress.stage && !progress.done) {
+                            backupStatusText('Ekspor: ' + progress.stage + ' (' + (progress.percent || 0) + '%)…');
+                        }
+                        if (progress?.done && progress?.error) backupStatusText(progress.error, true);
+                    } catch (_) {}
+                    await new Promise(resolve => setTimeout(resolve, 350));
+                }
+            };
+            const progressTask = pollProgress();
             try {
                 const result = await api.backup_export_dialog(JSON.stringify(categories), encrypted, password);
                 if (result?.cancelled) return backupStatusText('Ekspor dibatalkan.');
@@ -2582,6 +2596,7 @@ Channel: — · Max. Association: —</div></div>
                 backupStatusText('Backup berhasil dibuat dan diverifikasi: ' + result.path + ' (' + (result.size_bytes || 0).toLocaleString() + ' byte).');
                 await loadBackupStatus();
             } catch (error) { backupStatusText(error.message || error, true); }
+            finally { polling = false; await progressTask; }
         }
         async function previewTktBackup() {
             const api = window.pywebview && window.pywebview.api;
