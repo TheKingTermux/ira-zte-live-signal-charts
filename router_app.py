@@ -2648,9 +2648,12 @@ Channel: — · Max. Association: —</div></div>
                 const summary = result.summary || {};
                 backupStatusText('Restore berhasil: ' + (result.restored_files || []).join(', ') +
                     ' · Data ditambahkan: ' + (summary.records_added ?? 0) +
+                    ' · File diperbarui: ' + (summary.files_updated ?? 0) +
+                    ' · File diganti: ' + (summary.files_replaced ?? 0) +
                     ' · Duplikat dilewati: ' + (summary.duplicates_skipped ?? 0) +
                     ' · Konflik dipertahankan lokal: ' + (summary.conflicts_preserved_local ?? 0) +
                     ' · Kategori tidak tersedia: ' + (summary.files_skipped_missing_from_backup ?? 0) +
+                    ' · Gagal: ' + (summary.failed ?? 0) +
                     (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') +
                     '. Dashboard akan dimuat ulang…');
                 setTimeout(() => window.location.reload(), 1200);
