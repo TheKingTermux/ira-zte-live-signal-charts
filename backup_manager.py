@@ -257,6 +257,16 @@ class TktBackupManager:
         self._pending_import = None
         self._last_error = None
         self._last_result = None
+        self.event_logger = None
+
+    def _log_event(self, operation, message, level="info", **details):
+        """Emit safe structured diagnostics; never pass passwords or archive payloads."""
+        callback = self.event_logger
+        if callback:
+            try:
+                callback("backup", operation, message, level=level, **details)
+            except Exception:
+                pass
 
     def _set_progress(self, stage, percent, done=False, error=None):
         with self._progress_lock:
@@ -441,6 +451,9 @@ class TktBackupManager:
     def export(self, destination, categories=None, password=None):
         with self._lock:
             try:
+                selected = sorted(set(categories or set(KNOWN_FILES.values())))
+                self._log_event("export_started", "Ekspor backup dimulai.", categories=selected,
+                                encrypted=bool(password), destination_extension=".tkt")
                 self._set_progress("Memulai ekspor backup", 5)
                 raw = self._build_zip(categories)
                 if password:
@@ -455,9 +468,14 @@ class TktBackupManager:
                 self._set_progress("Memverifikasi checksum dan isi arsip", 95)
                 preview = self.inspect(destination, password=password)
                 self._set_progress("Backup selesai dan terverifikasi", 100, done=True)
+                self._log_event("export_succeeded", "Backup berhasil dibuat dan diverifikasi.",
+                                level="success", categories=selected, encrypted=bool(password),
+                                size_bytes=destination.stat().st_size, file_count=len(preview.get("files", [])))
                 return {"success": True, "path": str(destination), "size_bytes": destination.stat().st_size, "preview": preview}
             except Exception as exc:
                 self._set_progress("Ekspor backup gagal", 0, done=True, error=f"{type(exc).__name__}: {exc}")
+                self._log_event("export_failed", f"{type(exc).__name__}: {exc}", level="error",
+                                encrypted=bool(password), categories=sorted(set(categories or set(KNOWN_FILES.values()))))
                 raise
 
     def _read_archive(self, path, password=None):
@@ -569,8 +587,9 @@ class TktBackupManager:
         return manifest, payloads, encrypted
 
     def inspect(self, path, password=None):
-        manifest, payloads, encrypted = self._read_archive(path, password)
-        return {
+        try:
+            manifest, payloads, encrypted = self._read_archive(path, password)
+            result = {
             "valid": True,
             "encrypted": encrypted,
             "app_version": manifest.get("app_version", "unknown"),
@@ -583,7 +602,16 @@ class TktBackupManager:
             "missing_optional_files": manifest.get("missing_optional_files", []),
             "size_bytes": Path(path).stat().st_size,
             "warnings": self._version_warnings(manifest.get("app_version", "unknown")),
-        }
+            }
+            self._log_event("archive_validated", "Arsip .tkt berhasil divalidasi.",
+                            level="success", encrypted=encrypted,
+                            schema_version=result["schema_version"], source_platform=result["source_platform"],
+                            file_count=len(result["files"]), size_bytes=result["size_bytes"])
+            return result
+        except Exception as exc:
+            self._log_event("archive_validation_failed", f"{type(exc).__name__}: {exc}",
+                            level="error", encrypted=bool(password), file_extension=Path(path).suffix.lower())
+            raise
 
     def _version_warnings(self, source_version):
         if source_version == self.app_version:
@@ -595,6 +623,8 @@ class TktBackupManager:
             raise ValueError("Mode restore harus Merge atau Replace.")
         selected = set(categories or set(KNOWN_FILES.values()))
         with self._exclusive_data_operation(), self._lock:
+            self._log_event("restore_started", "Restore dimulai.", mode=mode, categories=sorted(selected),
+                            encrypted=bool(password), source_extension=Path(path).suffix.lower())
             manifest, payloads, encrypted = self._read_archive(path, password)
             available_categories = {KNOWN_FILES[name] for name in manifest.get("files", {}) if name in KNOWN_FILES}
             skipped_categories = sorted(selected - available_categories)
@@ -670,9 +700,13 @@ class TktBackupManager:
                     except Exception as rollback_error:
                         rollback_errors.append(f"{name}: {type(rollback_error).__name__}: {rollback_error}")
                 if rollback_errors:
+                    self._log_event("rollback_failed", "Restore gagal dan rollback tidak sepenuhnya berhasil.",
+                                    level="error", applied_files=applied, rollback_errors=rollback_errors)
                     raise RuntimeError(
                         "Restore gagal dan rollback tidak sepenuhnya berhasil: " + "; ".join(rollback_errors)
                     ) from original_error
+                self._log_event("restore_rolled_back", f"Restore gagal; {len(applied)} file dikembalikan ke kondisi sebelumnya.",
+                                level="warning", applied_files=applied, error_type=type(original_error).__name__)
                 raise
             summary = {
                 "files_written": len(applied),
@@ -685,6 +719,10 @@ class TktBackupManager:
                 "files_replaced": len(applied) if mode == "replace" else 0,
                 "failed": 0,
             }
+            self._log_event("restore_succeeded", "Restore berhasil diterapkan.",
+                            level="success", mode=mode, categories=sorted(selected),
+                            restored_files=sorted(applied), summary=summary, encrypted=encrypted,
+                            recovery_backup_created=bool(mode == "replace"))
             return {"success": True, "mode": mode, "restored_files": sorted(applied),
                     "summary": summary, "preserved_device_settings": True, "encrypted": encrypted,
                     "recovery_backup": str(recovery) if mode == "replace" else None}
@@ -743,11 +781,15 @@ class TktBackupManager:
     def run_auto_backup(self, force=False):
         lock = self._auto_lock()
         if lock is None:
+            self._log_event("auto_backup_skipped_locked", "Backup otomatis dilewati karena proses lain sedang berjalan.",
+                            level="warning")
             return {"success": False, "skipped": True, "error": "Backup otomatis lain sedang berjalan."}
         try:
             state = self._read_state()
             last = state.get("last_success_epoch", 0)
             if not force and isinstance(last, (int, float)) and time.time() - last < 11 * 3600:
+                self._log_event("auto_backup_skipped_interval", "Backup otomatis belum jatuh tempo.",
+                                last_backup=state.get("last_backup"))
                 return {"success": True, "skipped": True, "reason": "Belum mencapai interval backup otomatis berikutnya (11 jam).", "last_backup": state.get("last_backup")}
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
             target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
@@ -784,11 +826,17 @@ class TktBackupManager:
             self._write_state(last_success_epoch=time.time(), last_backup=target.name,
                               last_backup_at=_utc_now(), retained_count=retained_count,
                               valid_count=valid_count, last_error=None, retention_error=retention_error)
+            self._log_event("auto_backup_succeeded", "Backup otomatis berhasil dan diverifikasi.",
+                            level="success", size_bytes=target.stat().st_size,
+                            retained_count=retained_count, valid_count=valid_count,
+                            retention_deleted=max(0, len(candidates) - retained_count),
+                            retention_error=retention_error)
             return {"success": True, "path": str(target), "retained_count": retained_count,
                     "valid_count": valid_count, "retention_error": retention_error}
         except Exception as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
             self._write_state(last_error=self._last_error)
+            self._log_event("auto_backup_failed", self._last_error, level="error")
             return {"success": False, "error": self._last_error}
         finally:
             try:
@@ -818,10 +866,15 @@ class TktBackupManager:
                 )
                 if result.returncode != 0:
                     message = (result.stderr or result.stdout or f"Task Scheduler menolak {label}.").strip()
+                    self._log_event("scheduler_registration_failed", f"{label}: {message[:400]}",
+                                    level="warning", task_label=label, return_code=result.returncode)
                     return {"success": False, "supported": True, "error": f"{label}: {message[:400]}"}
+            self._log_event("scheduler_registered", "Task Scheduler berhasil didaftarkan.",
+                            level="success", triggers=["periodic_12h", "on_logon"])
             return {"success": True, "supported": True,
                     "schedule": "Pemeriksaan periodik setiap 12 jam + catch-up saat login; backup setelah 11 jam sejak backup terakhir."}
         except Exception as exc:
+            self._log_event("scheduler_registration_error", f"{type(exc).__name__}: {exc}", level="error")
             return {"success": False, "supported": True, "error": f"{type(exc).__name__}: {exc}"}
 
     def status(self):
@@ -872,4 +925,6 @@ class TktBackupManager:
                     continue
             self._write_state(last_success_epoch=0, last_backup=None, last_backup_at=None,
                               retained_count=0, last_error=None, retention_error=None)
+        self._log_event("automatic_backups_deleted", "Backup otomatis dihapus atas permintaan pengguna.",
+                        level="warning", deleted_count=removed)
         return {"success": True, "deleted": removed}
