@@ -174,10 +174,12 @@ class TktBackupManager:
         if "preferences" in selected:
             config = {}
             if "config.json" in payloads:
-                try:
-                    config = json.loads(payloads["config.json"].decode("utf-8"))
-                except Exception:
-                    config = {}
+                config = json.loads(payloads["config.json"].decode("utf-8"))
+            else:
+                config_path = self.source_paths()["config.json"]
+                config_value, config_status = _safe_json(config_path)
+                if config_status == "present" and isinstance(config_value, dict):
+                    config = {k: v for k, v in config_value.items() if k not in SENSITIVE_CONFIG_KEYS}
             prefs = config.get("ui_settings", {}) if isinstance(config, dict) else {}
             if prefs:
                 prefs = {k: v for k, v in prefs.items() if k in PORTABLE_PREFERENCE_KEYS}
@@ -332,7 +334,8 @@ class TktBackupManager:
                     raise ValueError("Path berbahaya ditemukan di dalam backup.")
                 if info.filename not in allowed:
                     raise ValueError(f"File tidak dikenal di dalam backup: {info.filename}")
-                if info.is_dir() or info.file_size > MAX_FILE_BYTES:
+                import stat
+                if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16) or info.file_size > MAX_FILE_BYTES:
                     raise ValueError("Ukuran atau struktur file backup tidak diizinkan.")
                 total += info.file_size
                 if total > MAX_ARCHIVE_BYTES:
@@ -408,10 +411,17 @@ class TktBackupManager:
                     continue
                 value = json.loads(raw.decode("utf-8"))
                 incoming[name] = value
-            if "preferences.json" in incoming and "config.json" in incoming:
-                incoming["config.json"].setdefault("ui_settings", {}).update(incoming.pop("preferences.json"))
-            elif "preferences.json" in incoming:
-                incoming["preferences.json"] = incoming.pop("preferences.json")
+            if "preferences.json" in incoming:
+                preference_data = incoming.pop("preferences.json")
+                if "config.json" not in incoming:
+                    local_config, _ = _safe_json(self.source_paths()["config.json"])
+                    incoming["config.json"] = local_config if isinstance(local_config, dict) else {}
+                config_value = incoming["config.json"]
+                current_preferences = config_value.get("ui_settings", {}) if isinstance(config_value.get("ui_settings"), dict) else {}
+                if mode == "merge":
+                    config_value["ui_settings"] = _merge_values(current_preferences, preference_data)
+                else:
+                    config_value["ui_settings"] = preference_data
             if not incoming:
                 raise ValueError("Tidak ada kategori terpilih yang tersedia di backup.")
             paths = self.source_paths()
