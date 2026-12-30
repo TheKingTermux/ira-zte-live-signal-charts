@@ -19,6 +19,7 @@ import threading
 import time
 import zipfile
 from datetime import datetime, timezone
+from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 FORMAT_ID = "ira-zte-live-signal-charts-backup"
@@ -510,7 +511,7 @@ class TktBackupManager:
         if mode not in {"merge", "replace"}:
             raise ValueError("Mode restore harus Merge atau Replace.")
         selected = set(categories or set(KNOWN_FILES.values()))
-        with self._lock:
+        with self._exclusive_data_operation(), self._lock:
             manifest, payloads, encrypted = self._read_archive(path, password)
             available_categories = {KNOWN_FILES[name] for name in manifest.get("files", {}) if name in KNOWN_FILES}
             skipped_categories = sorted(selected - available_categories)
@@ -573,7 +574,8 @@ class TktBackupManager:
                 for name, data in staged.items():
                     _atomic_write(paths[name], data)
                     applied.append(name)
-            except Exception:
+            except Exception as original_error:
+                rollback_errors = []
                 for name in reversed(applied):
                     previous = before[name]
                     try:
@@ -581,8 +583,12 @@ class TktBackupManager:
                             paths[name].unlink(missing_ok=True)
                         else:
                             _atomic_write(paths[name], previous)
-                    except Exception:
-                        pass
+                    except Exception as rollback_error:
+                        rollback_errors.append(f"{name}: {type(rollback_error).__name__}: {rollback_error}")
+                if rollback_errors:
+                    raise RuntimeError(
+                        "Restore gagal dan rollback tidak sepenuhnya berhasil: " + "; ".join(rollback_errors)
+                    ) from original_error
                 raise
             summary = {
                 "files_written": len(applied),
@@ -598,6 +604,19 @@ class TktBackupManager:
             return {"success": True, "mode": mode, "restored_files": sorted(applied),
                     "summary": summary, "preserved_device_settings": True, "encrypted": encrypted,
                     "recovery_backup": str(recovery) if mode == "replace" else None}
+
+    @contextmanager
+    def _exclusive_data_operation(self):
+        lock = self._auto_lock()
+        if lock is None:
+            raise RuntimeError("Backup otomatis sedang berjalan. Coba lagi setelah proses tersebut selesai.")
+        try:
+            yield
+        finally:
+            try:
+                lock.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def _read_state(self):
         try:
@@ -733,13 +752,14 @@ class TktBackupManager:
 
     def delete_automatic(self):
         removed = 0
-        self.auto_dir.mkdir(parents=True, exist_ok=True)
-        for path in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
-            try:
-                path.unlink()
-                removed += 1
-            except OSError:
-                continue
-        self._write_state(last_success_epoch=0, last_backup=None, last_backup_at=None,
-                          retained_count=0, last_error=None)
+        with self._exclusive_data_operation():
+            self.auto_dir.mkdir(parents=True, exist_ok=True)
+            for path in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
+                try:
+                    path.unlink()
+                    removed += 1
+                except OSError:
+                    continue
+            self._write_state(last_success_epoch=0, last_backup=None, last_backup_at=None,
+                              retained_count=0, last_error=None)
         return {"success": True, "deleted": removed}
