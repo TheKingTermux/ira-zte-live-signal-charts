@@ -133,6 +133,20 @@ def _merge_values(local, incoming):
     return local
 
 
+def _migrate_archive_payloads(schema_version, payloads):
+    """Schema migration dispatcher. Add a (version -> migration) step when schema advances."""
+    version = int(schema_version)
+    migrated = dict(payloads)
+    migrations = {}
+    while version < SCHEMA_VERSION:
+        migration = migrations.get(version)
+        if migration is None:
+            raise ValueError(f"Tidak ada migrasi backup dari schema {version} ke {version + 1}.")
+        migrated = migration(migrated)
+        version += 1
+    return migrated
+
+
 def _validate_json_file(name, value):
     expected = {
         "config.json": dict, "preferences.json": dict, "history.json": dict,
@@ -396,6 +410,7 @@ class TktBackupManager:
                 raise ValueError("Metadata enkripsi pada manifest tidak cocok.")
         elif manifest.get("encryption", {}).get("enabled") is True:
             raise ValueError("Manifest menyatakan terenkripsi tetapi file tidak memakai envelope enkripsi.")
+        payloads = _migrate_archive_payloads(schema, payloads)
         for name, entry in files.items():
             data = payloads.get(name)
             if data is None:
@@ -538,11 +553,22 @@ class TktBackupManager:
             return lock
         except FileExistsError:
             try:
-                if time.time() - lock.stat().st_mtime > 6 * 3600:
+                owner_pid = int(lock.read_text(encoding="ascii").strip())
+                try:
+                    os.kill(owner_pid, 0)
+                    owner_alive = True
+                except OSError:
+                    owner_alive = False
+                if not owner_alive or time.time() - lock.stat().st_mtime > 6 * 3600:
                     lock.unlink(missing_ok=True)
                     return self._auto_lock()
-            except OSError:
-                pass
+            except (OSError, ValueError):
+                try:
+                    if time.time() - lock.stat().st_mtime > 6 * 3600:
+                        lock.unlink(missing_ok=True)
+                        return self._auto_lock()
+                except OSError:
+                    pass
             return None
 
     def run_auto_backup(self, force=False):
@@ -554,7 +580,7 @@ class TktBackupManager:
             last = state.get("last_success_epoch", 0)
             if not force and isinstance(last, (int, float)) and time.time() - last < 24 * 3600:
                 return {"success": True, "skipped": True, "reason": "Belum melewati interval 24 jam.", "last_backup": state.get("last_backup")}
-            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
             target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
             result = self.export(target)
             verified = self.inspect(target)
@@ -574,7 +600,7 @@ class TktBackupManager:
                 except OSError:
                     pass
             self._write_state(last_success_epoch=time.time(), last_backup=target.name,
-                              last_backup_at=_utc_now(), retained_count=min(7, len(valid)))
+                              last_backup_at=_utc_now(), retained_count=min(7, len(valid)), last_error=None)
             return {"success": True, "path": str(target), "retained_count": min(7, len(valid))}
         except Exception as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
@@ -642,4 +668,6 @@ class TktBackupManager:
                 removed += 1
             except OSError:
                 continue
+        self._write_state(last_success_epoch=0, last_backup=None, last_backup_at=None,
+                          retained_count=0, last_error=None)
         return {"success": True, "deleted": removed}
