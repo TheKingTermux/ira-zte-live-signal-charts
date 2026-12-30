@@ -292,6 +292,9 @@ class TktBackupManager:
             "exported_at": _utc_now(),
             "files": file_entries,
             "missing_optional_files": sorted(set(missing)),
+            "portable_files": ["preferences.json", "history.json", "device.json", "keylog.json", "data_usage.json"],
+            "device_specific_fields": {"config.json": ["router_ip", "router_ip_confirmed"]},
+            "excluded_device_bound_secrets": ["router_password_protected (DPAPI)", "router_remember_password", "router_auto_login", "session_token", "cookie"],
             "encryption": {"enabled": False},
         }
         metadata = {
