@@ -68,6 +68,21 @@ def _json_bytes(value):
     return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
 
 
+def _redact_sensitive(value):
+    """Recursively remove credentials and session material from every exported JSON source."""
+    sensitive = SENSITIVE_CONFIG_KEYS | {
+        "token", "auth_token", "access_token", "refresh_token", "csrf_token",
+        "authorization", "set_cookie", "session", "sessionid", "session_id",
+        "private_key", "api_key", "secret",
+    }
+    if isinstance(value, dict):
+        return {str(key): _redact_sensitive(item) for key, item in value.items()
+                if str(key).strip().lower() not in sensitive}
+    if isinstance(value, list):
+        return [_redact_sensitive(item) for item in value]
+    return value
+
+
 def _safe_json(path):
     path = Path(path)
     if not path.is_file():
@@ -193,8 +208,8 @@ class TktBackupManager:
             if status == "missing":
                 missing.append(name)
                 continue
+            value = _redact_sensitive(value)
             if name == "config.json":
-                value = {k: v for k, v in value.items() if k not in SENSITIVE_CONFIG_KEYS}
                 ui = value.get("ui_settings")
                 if isinstance(ui, dict):
                     preference_source = {k: v for k, v in ui.items() if k in PORTABLE_PREFERENCE_KEYS}
