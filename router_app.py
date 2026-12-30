@@ -2630,7 +2630,14 @@ Channel: — · Max. Association: —</div></div>
             try {
                 const result = await api.backup_restore(mode, JSON.stringify(categories), password);
                 if (!result?.success) throw new Error(result?.error || 'Restore gagal.');
-                backupStatusText('Restore berhasil: ' + (result.restored_files || []).join(', ') + (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') + '. Dashboard akan dimuat ulang…');
+                const summary = result.summary || {};
+                backupStatusText('Restore berhasil: ' + (result.restored_files || []).join(', ') +
+                    ' · Data ditambahkan: ' + (summary.records_added ?? 0) +
+                    ' · Duplikat dilewati: ' + (summary.duplicates_skipped ?? 0) +
+                    ' · Konflik dipertahankan lokal: ' + (summary.conflicts_preserved_local ?? 0) +
+                    ' · Kategori tidak tersedia: ' + (summary.files_skipped_missing_from_backup ?? 0) +
+                    (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') +
+                    '. Dashboard akan dimuat ulang…');
                 setTimeout(() => window.location.reload(), 1200);
             } catch (error) { backupStatusText(error.message || error, true); }
         }
