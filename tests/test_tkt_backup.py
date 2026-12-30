@@ -125,6 +125,28 @@ class TktBackupManagerTests(unittest.TestCase):
         self.manager.restore(target, mode="replace")
         self.assertEqual(json.loads(device_path.read_text(encoding="utf-8")), local_device)
 
+    def test_auto_backup_retains_seven_and_preserves_manual_exports(self):
+        manual = self.root / "manual-export.tkt"
+        self.manager.export(manual)
+        for _ in range(8):
+            result = self.manager.run_auto_backup(force=True)
+            self.assertTrue(result["success"], result)
+        status = self.manager.status()
+        self.assertEqual(status["automatic_count"], 7)
+        self.assertTrue(manual.is_file())
+
+    def test_failed_auto_backup_never_deletes_existing_backups(self):
+        for _ in range(7):
+            result = self.manager.run_auto_backup(force=True)
+            self.assertTrue(result["success"], result)
+        before = sorted(path.name for path in self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))
+        from unittest.mock import patch
+        with patch.object(self.manager, "export", side_effect=OSError("simulated disk failure")):
+            failed = self.manager.run_auto_backup(force=True)
+        self.assertFalse(failed["success"])
+        after = sorted(path.name for path in self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))
+        self.assertEqual(after, before)
+
     def test_path_traversal_is_rejected(self):
         target = self.root / "evil.tkt"
         with zipfile.ZipFile(target, "w") as archive:
