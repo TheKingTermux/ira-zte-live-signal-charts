@@ -2606,7 +2606,7 @@ Channel: — · Max. Association: —</div></div>
                     ...(preview.missing_optional_files || []).map(x => 'Opsional tidak tersedia: ' + x)
                 ];
                 const pane = document.getElementById('backup-preview');
-                if (pane) { pane.textContent = lines.join('\n'); pane.classList.remove('hidden'); }
+                if (pane) { pane.textContent = lines.join('\\n'); pane.classList.remove('hidden'); }
                 const restore = document.getElementById('backup-restore-button');
                 if (restore) restore.disabled = false;
                 backupStatusText('Backup valid. Periksa preview, pilih mode, lalu jalankan restore.');
