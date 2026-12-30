@@ -586,6 +586,7 @@ class TktBackupManager:
                 raise
             summary = {
                 "files_written": len(applied),
+                "files_updated": len(applied) if mode == "merge" else 0,
                 "files_skipped_missing_from_backup": len(skipped_categories),
                 "skipped_categories": skipped_categories,
                 "records_added": merge_stats["records_added"] if mode == "merge" else _count_records(incoming),
