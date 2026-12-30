@@ -6,6 +6,7 @@ ZIP payload in an AES-256-GCM envelope.
 """
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
