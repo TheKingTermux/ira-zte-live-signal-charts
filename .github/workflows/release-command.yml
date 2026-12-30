@@ -19,7 +19,7 @@ jobs:
       group: pr-build-status-${{ github.event.issue.number }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
-    # Semua API dan komentar memakai token bot pribadi (GitHub App); GITHUB_TOKEN tidak diberi izin apa pun.
+    # Semua operasi API memakai token GitHub App pribadi; token bawaan Actions tidak diberi izin.
     permissions: {}
     steps:
       - name: Generate Bot Token
@@ -554,16 +554,14 @@ jobs:
       version: ${{ needs.prepare.outputs.tag }}
       source_ref: ${{ needs.prepare.outputs.source_ref }}
     secrets: inherit
-    permissions:
-      contents: read
+    permissions: {}
 
   publish:
     needs: [prepare, build-exe, build-apk]
     # Build uji PR (/build beta pada PR) tidak pernah dirilis: lihat job report-pr-build.
     if: needs.prepare.outputs.tag != '' && needs.prepare.outputs.is_pr_build != 'true'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
+    permissions: {}
     steps:
       - name: Generate Bot Token
         id: get_bug_bot_token
