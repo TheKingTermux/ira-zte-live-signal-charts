@@ -7376,7 +7376,6 @@ class Api:
                        resp.status_code, (time.perf_counter() - request_started) * 1000)
             except Exception as e:
                 elapsed = (time.perf_counter() - request_started) * 1000 if "request_started" in locals() else 0
-                for _, (service, method, _) in authenticated_calls.items():
                 self._errors.add("router", "ubus_authenticated_batch", f"{type(e).__name__}: {e}",
                     dedupe_key=("router", "ubus_authenticated_batch", type(e).__name__, str(e)[:100]),
                     router_ip=ip, timeout_s=max(timeout, 8))
@@ -7432,7 +7431,6 @@ class Api:
                                     field_sources[key] = "zwrt_wlan.wlan_uci_get_section:" + radio
                 except Exception as e:
                     elapsed = (time.perf_counter() - radio_started) * 1000 if "radio_started" in locals() else 0
-                    for radio_name, radio_service, radio_method, _ in radio_calls.values():
                     self._errors.add("router", "ubus_wifi_radio_settings", f"{type(e).__name__}: {e}",
                         dedupe_key=("router", "wifi_radio_settings", type(e).__name__, str(e)[:100]),
                         router_ip=ip, timeout_s=max(timeout, 8))
