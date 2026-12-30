@@ -822,5 +822,5 @@ class TktBackupManager:
                 except OSError:
                     continue
             self._write_state(last_success_epoch=0, last_backup=None, last_backup_at=None,
-                              retained_count=0, last_error=None)
+                              retained_count=0, last_error=None, retention_error=None)
         return {"success": True, "deleted": removed}
