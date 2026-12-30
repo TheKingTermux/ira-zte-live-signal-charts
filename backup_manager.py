@@ -456,8 +456,8 @@ class TktBackupManager:
                 value = json.loads(data.decode("utf-8"))
             except Exception as exc:
                 raise ValueError(f"Isi {name} bukan JSON valid.") from exc
-            if name == "config.json" and any(k in value for k in SENSITIVE_CONFIG_KEYS):
-                raise ValueError("config.json berisi field sensitif yang tidak boleh dipindahkan.")
+            if _redact_sensitive(value) != value:
+                raise ValueError(f"{name} berisi kredensial atau material sesi yang tidak boleh dipulihkan.")
             _validate_json_file(name, value)
         if set(payloads) - {"manifest.json", "metadata.json"} != set(files):
             raise ValueError("Isi arsip dan daftar file manifest tidak cocok.")
