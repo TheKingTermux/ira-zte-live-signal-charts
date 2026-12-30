@@ -161,29 +161,24 @@ class TktBackupManagerTests(unittest.TestCase):
     def test_windows_pid_liveness_uses_query_only_process_api(self):
         import ctypes
         from ctypes import wintypes
-        from unittest.mock import patch
+        from types import SimpleNamespace
+        from unittest.mock import MagicMock, patch
         from backup_manager import _pid_is_alive
 
         def get_exit_code(handle, pointer):
             ctypes.cast(pointer, ctypes.POINTER(wintypes.DWORD)).contents.value = 259
             return 1
 
-        class Kernel32:
-            def OpenProcess(self, access, inherit, pid):
-                self.open_args = (access, inherit, pid)
-                return 123
-
-            def GetExitCodeProcess(self, handle, pointer):
-                return get_exit_code(handle, pointer)
-
-            def CloseHandle(self, handle):
-                return 1
-
-        kernel = Kernel32()
+        open_process = MagicMock(return_value=123)
+        kernel = SimpleNamespace(
+            OpenProcess=open_process,
+            GetExitCodeProcess=MagicMock(side_effect=get_exit_code),
+            CloseHandle=MagicMock(return_value=1),
+        )
         with patch("backup_manager.os.name", "nt"), \
              patch("ctypes.WinDLL", return_value=kernel, create=True):
             self.assertTrue(_pid_is_alive(4321))
-        self.assertEqual(kernel.open_args, (0x1000, False, 4321))
+        open_process.assert_called_once_with(0x1000, False, 4321)
 
     def test_windows_scheduler_registers_periodic_and_logon_triggers(self):
         from types import SimpleNamespace
