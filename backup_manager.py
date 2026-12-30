@@ -168,7 +168,7 @@ class TktBackupManager:
                 value = {k: v for k, v in value.items() if k not in SENSITIVE_CONFIG_KEYS}
                 ui = value.get("ui_settings")
                 if isinstance(ui, dict):
-                    value["ui_settings"] = {k: v for k, v in ui.items() if k in PORTABLE_PREFERENCE_KEYS}
+                    value.pop("ui_settings", None)
             _validate_json_file(name, value)
             payloads[name] = _json_bytes(value)
         if "preferences" in selected:
@@ -436,7 +436,7 @@ class TktBackupManager:
                     value = dict(value)
                     # Router address and OS-bound protected credentials always remain local.
                     for key in ("router_ip", "router_ip_confirmed", "router_password_protected",
-                                "router_remember_password", "router_auto_login"):
+                                "router_remember_password", "router_auto_login", "ui_settings"):
                         if key in local:
                             value[key] = local[key]
                         else:
