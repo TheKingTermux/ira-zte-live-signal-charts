@@ -12,8 +12,7 @@ on:
       - ".github/workflows/vendor-frontend-assets.yml"
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 jobs:
   vendor:
