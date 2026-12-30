@@ -648,7 +648,8 @@ class TktBackupManager:
                                        capture_output=True, text=True, timeout=10,
                                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
                 task = {"success": query.returncode == 0, "supported": True,
-                        "status": "Terjadwal" if query.returncode == 0 else "Belum terjadwal"}
+                        "status": "Terjadwal" if query.returncode == 0 else "Belum terjadwal",
+                        "error": None if query.returncode == 0 else (query.stderr or query.stdout or "Task Scheduler belum memiliki tugas backup.").strip()[:400]}
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
         last_epoch = state.get("last_success_epoch")
@@ -657,7 +658,8 @@ class TktBackupManager:
                 "last_backup_at": state.get("last_backup_at"), "next_due_epoch": next_epoch,
                 "last_error": state.get("last_error"), "automatic_count": len(files),
                 "automatic_backups": files, "automatic_directory": str(self.auto_dir),
-                "task": task, "retention": 7}
+                "task": task, "schedule_error": state.get("schedule_error"),
+                "retention": 7}
 
     def delete_automatic(self):
         removed = 0
