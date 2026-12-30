@@ -136,7 +136,7 @@ def _merge_values(local, incoming):
 def _validate_json_file(name, value):
     expected = {
         "config.json": dict, "preferences.json": dict, "history.json": dict,
-        "device.json": (dict, list), "keylog.json": (dict, list), "data_usage.json": dict,
+        "device.json": dict, "keylog.json": dict, "data_usage.json": dict,
     }[name]
     if not isinstance(value, expected):
         raise ValueError(f"Format isi {name} tidak sesuai.")
