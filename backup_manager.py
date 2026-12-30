@@ -90,6 +90,8 @@ def _redact_sensitive(value):
 
 def _safe_json(path):
     path = Path(path)
+    if path.is_symlink():
+        raise ValueError(f"{path.name} tidak boleh berupa symbolic link.")
     if not path.is_file():
         return None, "missing"
     raw = path.read_bytes()
