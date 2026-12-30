@@ -159,10 +159,19 @@ end;
 // Hapus kedua nilai startup saat uninstall, termasuk jika diaktifkan belakangan dari Pengaturan aplikasi atau
 // Task Manager, agar tidak tersisa entri yang menunjuk ke file yang sudah dihapus.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     RegDeleteValue(HKCU, StartupRunKey, '{#MyAppName}');
     RegDeleteValue(HKCU, StartupApprovedKey, '{#MyAppName}');
+    // Remove the unattended backup tasks so they cannot keep pointing at an uninstalled EXE.
+    Exec(ExpandConstant('{sys}\schtasks.exe'),
+      '/Delete /TN "IRA ZTE Live Signal Charts Automatic Backup" /F',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\schtasks.exe'),
+      '/Delete /TN "IRA ZTE Live Signal Charts Backup Catch-up on Logon" /F',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;
