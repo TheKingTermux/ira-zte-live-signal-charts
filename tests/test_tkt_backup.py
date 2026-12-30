@@ -43,8 +43,10 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertTrue(preview["valid"])
         self.assertEqual(preview["source_platform"], "windows" if __import__("os").name == "nt" else __import__("platform").system().lower())
         # Re-importing the same backup is idempotent for list records.
-        self.manager.restore(target, mode="merge")
-        self.manager.restore(target, mode="merge")
+        first_restore = self.manager.restore(target, mode="merge")
+        second_restore = self.manager.restore(target, mode="merge")
+        self.assertGreaterEqual(first_restore["summary"]["duplicates_skipped"], 2)
+        self.assertGreaterEqual(second_restore["summary"]["duplicates_skipped"], 2)
         history = json.loads((self.root / "history.json").read_text(encoding="utf-8"))
         self.assertEqual(len(history["signal_history"]), 1)
         self.assertEqual(len(history["quality_score_history"]), 1)
@@ -112,6 +114,16 @@ class TktBackupManagerTests(unittest.TestCase):
         target.write_bytes(altered.getvalue())
         with self.assertRaisesRegex(ValueError, "Checksum|ukuran"):
             self.manager.inspect(target)
+
+    def test_absent_optional_file_never_clears_local_data(self):
+        (self.root / "device.json").unlink()
+        target = self.root / "without-device.tkt"
+        self.manager.export(target)
+        device_path = self.root / "device.json"
+        local_device = {"devices": [{"mac": "LOCAL:DEVICE", "ip": "192.168.50.2"}]}
+        device_path.write_text(json.dumps(local_device), encoding="utf-8")
+        self.manager.restore(target, mode="replace")
+        self.assertEqual(json.loads(device_path.read_text(encoding="utf-8")), local_device)
 
     def test_path_traversal_is_rejected(self):
         target = self.root / "evil.tkt"
