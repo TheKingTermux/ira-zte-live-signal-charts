@@ -817,6 +817,10 @@ Channel: — · Max. Association: —</div></div>
                 <div id="tab-backup" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
                     <section class="rounded-xl border border-cyan-900/60 bg-slate-950/50 p-3 space-y-3">
                         <div><h4 class="text-[11px] font-bold text-cyan-300">Universal Backup &amp; Restore (.tkt)</h4><p class="text-[10px] text-slate-400 mt-1">Format ZIP portabel dengan manifest, schema version, dan SHA-256. Backup dibuat dari data aktif; password router dan session token tidak pernah disertakan.</p></div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="selectAllBackupCategories()" class="text-[9px] px-2 py-1 rounded bg-cyan-950/70 text-cyan-200 border border-cyan-900">Full Backup · Pilih Semua</button>
+                            <button onclick="clearBackupCategories()" class="text-[9px] px-2 py-1 rounded bg-slate-900 text-slate-400 border border-slate-800">Kosongkan</button>
+                        </div>
                         <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-300">
                             <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="configuration" checked class="accent-cyan-500"> Konfigurasi</label>
                             <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="preferences" checked class="accent-cyan-500"> Preferensi</label>
@@ -2541,6 +2545,12 @@ Channel: — · Max. Association: —</div></div>
         // ===== Universal .tkt Backup & Restore =======================================================
         function selectedBackupCategories() {
             return Array.from(document.querySelectorAll('[data-backup-category]:checked')).map(node => node.value);
+        }
+        function selectAllBackupCategories() {
+            document.querySelectorAll('[data-backup-category]').forEach(node => { node.checked = true; });
+        }
+        function clearBackupCategories() {
+            document.querySelectorAll('[data-backup-category]').forEach(node => { node.checked = false; });
         }
         function backupStatusText(text, error = false) {
             const node = document.getElementById('backup-operation-status');
