@@ -5017,6 +5017,51 @@ reconcileUsageCounters({
             return null;
         }
 
+        // Daily Uptime is accumulated only across consecutive, successful telemetry polls.
+        // Gaps over two minutes are left unclassified instead of being guessed as uptime/downtime.
+        const DAILY_UPTIME_KEY='ira_daily_uptime_history_v1',DAILY_UPTIME_DAYS=14,DAILY_UPTIME_MAX_GAP_MS=120000;
+        let dailyUptimeLastSampleAt=0;
+        let dailyUptimeHistory=readLocalHistory(DAILY_UPTIME_KEY).filter(item=>item&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.day||''))).slice(0,DAILY_UPTIME_DAYS);
+        let dailyUptimeSaveTimer=0;
+        function dailyUptimeDateParts(timestamp){
+            const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(timestamp));
+            const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+            return {key:values.year+'-'+values.month+'-'+values.day,
+                nextMidnight:Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day)+1)-7*60*60*1000};
+        }
+        function recordDailyUptimeSample(towerConnected,internetConnected,now=Date.now()){
+            if(typeof towerConnected!=='boolean'||typeof internetConnected!=='boolean'||!Number.isFinite(now))return;
+            if(!dailyUptimeLastSampleAt){dailyUptimeLastSampleAt=now;return;}
+            const elapsed=now-dailyUptimeLastSampleAt;
+            const start=dailyUptimeLastSampleAt;
+            dailyUptimeLastSampleAt=now;
+            if(elapsed<=0||elapsed>DAILY_UPTIME_MAX_GAP_MS)return;
+            const isUp=towerConnected&&internetConnected;
+            let cursor=start;
+            while(cursor<now){
+                const day=dailyUptimeDateParts(cursor);
+                const segment=Math.max(0,Math.min(now,day.nextMidnight)-cursor);
+                if(!segment)break;
+                let record=dailyUptimeHistory.find(item=>item.day===day.key);
+                if(!record){record={day:day.key,up_ms:0,down_ms:0,samples:0};dailyUptimeHistory.push(record);}
+                record[isUp?'up_ms':'down_ms']+=segment;
+                record.samples++;
+                cursor+=segment;
+            }
+            dailyUptimeHistory.sort((a,b)=>a.day.localeCompare(b.day));
+            dailyUptimeHistory=dailyUptimeHistory.slice(-DAILY_UPTIME_DAYS);
+            try{safeStorage.setItem(DAILY_UPTIME_KEY,JSON.stringify(dailyUptimeHistory));}catch(error){
+                if(window.__iraReportStartup)window.__iraReportStartup('daily_uptime_cache_write_failed','error='+(error?.message||error));
+            }
+            if(!dailyUptimeSaveTimer)dailyUptimeSaveTimer=setTimeout(()=>{
+                dailyUptimeSaveTimer=0;
+                if(historyFileLoaded)persistHistoryFile();
+            },60000);
+            if(window.__iraReportStartup)window.__iraReportStartup('daily_uptime_sampled',
+                'day='+dailyUptimeDateParts(now).key+'; state='+(isUp?'up':'down')+
+                '; interval_ms='+elapsed+'; days='+dailyUptimeHistory.length);
+        }
+
         function updateUI(data) {
             const now = new Date();
             const hours = String(now.getHours()).padStart(2, '0');
@@ -5155,6 +5200,7 @@ reconcileUsageCounters({
             // Keep the visible state tied to the debounced state, not one transient request.
             const isConnected = wasConnected === true;
             const internetOk = isConnected && wasInternetOk === true;
+            recordDailyUptimeSample(wasConnected===null?null:isConnected,wasConnected===null?null:internetOk);
 
             if (!isConnected) {
                 towerStatusEl.innerText = 'Terputus';
