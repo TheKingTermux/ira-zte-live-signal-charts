@@ -594,7 +594,7 @@ class TktBackupManager:
                     # Router address and OS-bound protected credentials always remain local.
                     preserve_keys = ["router_ip", "router_ip_confirmed", "router_password_protected",
                                      "router_remember_password", "router_auto_login"]
-                    if "preferences" not in selected:
+                    if "preferences" not in available_categories:
                         preserve_keys.append("ui_settings")
                     for key in preserve_keys:
                         if key in local:
