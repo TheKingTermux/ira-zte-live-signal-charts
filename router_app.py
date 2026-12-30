@@ -6546,6 +6546,7 @@ class Api:
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
+        self._backup_manager.event_logger = self._log_backup_event
         # Catat lokasi absolut file persisten sejak startup agar folder aktif EXE jelas.
         self._log_storage_file_locations()
         # Router login state is memory-only: never persisted to config or diagnostic files.
@@ -6565,6 +6566,11 @@ class Api:
 
 
     # --- Universal .tkt backup & restore (Windows-first) --------------------------------------------
+    def _log_backup_event(self, source, operation, message, level="info", **details):
+        """Route backup lifecycle events into the same sanitized ErrorLog exported as debug JSON."""
+        self._errors.add(source, operation, message,
+                         level=level, **details)
+
     def _backup_startup_maintenance(self):
         try:
             schedule = self._backup_manager.ensure_windows_task()
@@ -6613,6 +6619,8 @@ class Api:
                                                    password=str(password) if encrypted else None)
             return outcome
         except Exception as exc:
+            self._errors.add("backup", "export_dialog_failed", f"{type(exc).__name__}: {exc}",
+                             level="error", encrypted=bool(encrypted))
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def backup_import_dialog(self, password=""):
@@ -6633,6 +6641,8 @@ class Api:
             return {"success": True, "path": chosen.name, "preview": preview}
         except Exception as exc:
             self._pending_backup_import = None
+            self._errors.add("backup", "import_dialog_failed", f"{type(exc).__name__}: {exc}",
+                             level="error", encrypted=bool(password))
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def backup_restore(self, mode="merge", categories_json="[]", password=""):
@@ -6653,12 +6663,15 @@ class Api:
             self._pending_backup_import = None
             return result
         except Exception as exc:
+            self._errors.add("backup", "restore_api_failed", f"{type(exc).__name__}: {exc}",
+                             level="error", mode=str(mode))
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def backup_status(self):
         try:
             return self._backup_manager.status()
         except Exception as exc:
+            self._errors.add("backup", "status_failed", f"{type(exc).__name__}: {exc}", level="warning")
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def backup_operation_status(self):
