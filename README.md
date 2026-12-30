@@ -163,6 +163,22 @@ Perilaku ekspor:
 
 Laporan diagnostik dirancang untuk **tidak menyertakan password, cookie, token, maupun kredensial router**. Meski demikian, periksa isi laporan sebelum membagikannya.
 
+### 7.1 Backup & Restore (.tkt) — Windows-first
+
+Settings menyediakan **Backup & Restore** dengan arsip .tkt berbasis ZIP dan manifest berversi.
+
+- Ekspor Full Backup atau pilih kategori konfigurasi, preferensi, histori monitoring, perangkat, event, dan Data Usage.
+- Import menampilkan preview versi aplikasi, platform sumber, waktu ekspor, ukuran, kategori, dan jumlah record sebelum restore.
+- **Merge** menggabungkan data dan menghindari duplikasi record berdasarkan identitas/waktu yang tersedia.
+- **Replace** mengganti kategori terpilih setelah konfirmasi dan membuat backup pemulihan terlebih dahulu.
+- Arsip memvalidasi struktur, schema, ukuran, JSON, serta SHA-256; path traversal, entri duplikat, symlink, dan rasio kompresi berbahaya ditolak.
+- Format memisahkan preferensi portabel dari konfigurasi perangkat. IP router dan kredensial DPAPI lokal dipertahankan pada perangkat tujuan.
+- Password router, cookie, session token, dan ciphertext DPAPI/Keystore tidak pernah disertakan. Gunakan Encrypted Backup untuk mengenkripsi keseluruhan arsip dengan AES-256-GCM dan PBKDF2-HMAC-SHA256.
+- Backup otomatis Windows dijalankan melalui Task Scheduler, memeriksa setiap 12 jam dan membuat backup saat sudah 11 jam sejak backup otomatis terakhir. Maksimum **7 backup otomatis**; backup manual tidak ikut dirotasi.
+- Jika Windows mati, sesi pengguna tidak aktif, atau tugas terlewat, aplikasi mencoba satu backup catch-up saat dibuka kembali. Task Scheduler tidak menjamin backup berjalan ketika perangkat mati atau pengguna tidak masuk.
+
+**Catatan platform:** implementasi dan validasi saat ini difokuskan pada Python/Windows EXE. Format .tkt dirancang lintas platform, tetapi fitur Android dan uji pertukaran Windows↔Android belum termasuk tahap ini.
+
 ### 8. Aplikasi Android
 
 Aplikasi Android menggunakan implementasi native Kotlin untuk fungsi yang membutuhkan integrasi sistem Android.
