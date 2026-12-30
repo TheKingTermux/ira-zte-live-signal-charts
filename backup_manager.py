@@ -1,0 +1,596 @@
+"""Portable .tkt backup format and Windows-first backup/restore services.
+
+The archive is a ZIP container for interoperability. Sensitive router credentials and
+OS-bound encrypted secrets are never included. Encrypted .tkt files wrap the complete
+ZIP payload in an AES-256-GCM envelope.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import platform
+import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from datetime import datetime, timezone
+from pathlib import Path, PurePosixPath
+
+FORMAT_ID = "ira-zte-live-signal-charts-backup"
+SCHEMA_VERSION = 1
+APP_VERSION = "1.1-dev.3"
+ENCRYPTED_MAGIC = b"IRA-TKT-ENC1\n"
+MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+MAX_FILE_BYTES = 16 * 1024 * 1024
+MAX_ENTRIES = 16
+KDF_ITERATIONS = 600_000
+TASK_NAME = "IRA ZTE Live Signal Charts Automatic Backup"
+KNOWN_FILES = {
+    "config.json": "configuration",
+    "preferences.json": "preferences",
+    "history.json": "monitoring",
+    "device.json": "devices",
+    "keylog.json": "events",
+    "data_usage.json": "data_usage",
+}
+PORTABLE_PREFERENCE_KEYS = {
+    "auto_update_check", "router_freq", "router_ping_freq", "router_theme",
+    "suppress_internet_popup", "suppress_tower_popup", "update_channel",
+    "update_hidden_series", "update_skipped_tag", "signal_history_paused",
+    "quality_history_paused", "history_pointer_details_hidden", "usage_history_paused",
+    "signal_history_paused_phase", "quality_history_paused_phase", "usage_history_paused_phase",
+}
+SENSITIVE_CONFIG_KEYS = {
+    "router_password_protected", "router_remember_password", "router_auto_login",
+    "password", "cookie", "session_token", "router_session_token", "webtoken",
+}
+
+
+def _utc_now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def _canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _sha256(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def _json_bytes(value):
+    return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
+
+
+def _safe_json(path):
+    path = Path(path)
+    if not path.is_file():
+        return None, "missing"
+    raw = path.read_bytes()
+    if len(raw) > MAX_FILE_BYTES:
+        raise ValueError(f"{path.name} melebihi batas ukuran {MAX_FILE_BYTES} byte.")
+    value = json.loads(raw.decode("utf-8"))
+    if not isinstance(value, (dict, list)):
+        raise ValueError(f"Root {path.name} harus berupa objek atau array JSON.")
+    return value, "present"
+
+
+def _atomic_write(path, data):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + f".{os.getpid()}.{threading.get_ident()}.{time.time_ns()}.tmp")
+    try:
+        with temp.open("xb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _merge_values(local, incoming):
+    """Conservative recursive merge; local scalar values win on conflicts."""
+    if isinstance(local, dict) and isinstance(incoming, dict):
+        result = dict(local)
+        for key, value in incoming.items():
+            result[key] = _merge_values(result[key], value) if key in result else value
+        return result
+    if isinstance(local, list) and isinstance(incoming, list):
+        result = list(local)
+        seen = {_canonical(item) for item in result}
+        for item in incoming:
+            marker = _canonical(item)
+            if marker not in seen:
+                result.append(item)
+                seen.add(marker)
+        return result
+    return local
+
+
+def _validate_json_file(name, value):
+    expected = {
+        "config.json": dict, "preferences.json": dict, "history.json": dict,
+        "device.json": (dict, list), "keylog.json": (dict, list), "data_usage.json": dict,
+    }[name]
+    if not isinstance(value, expected):
+        raise ValueError(f"Format isi {name} tidak sesuai.")
+    if name == "config.json":
+        if any(k in value for k in SENSITIVE_CONFIG_KEYS):
+            raise ValueError("config.json berisi field sensitif yang tidak boleh dipindahkan.")
+    if name == "preferences.json":
+        if set(value) - PORTABLE_PREFERENCE_KEYS:
+            raise ValueError("preferences.json berisi preferensi yang tidak diizinkan.")
+
+
+class TktBackupManager:
+    def __init__(self, data_dir, app_version=APP_VERSION):
+        self.data_dir = Path(data_dir).expanduser().resolve()
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        self.app_version = str(app_version)
+        self.backup_root = self.data_dir / "backups"
+        self.auto_dir = self.backup_root / "automatic"
+        self.recovery_dir = self.backup_root / "recovery"
+        self.state_file = self.auto_dir / "backup_state.json"
+        self._lock = threading.RLock()
+        self._pending_import = None
+        self._last_error = None
+        self._last_result = None
+
+    def source_paths(self):
+        return {name: self.data_dir / name for name in ("config.json", "history.json", "device.json", "keylog.json", "data_usage.json")}
+
+    def _collect(self, categories=None):
+        selected = set(categories or set(KNOWN_FILES.values()))
+        payloads, missing = {}, []
+        paths = self.source_paths()
+        for name, category in KNOWN_FILES.items():
+            if category not in selected:
+                continue
+            if name == "preferences.json":
+                continue
+            path = paths.get(name)
+            if path is None:
+                continue
+            value, status = _safe_json(path)
+            if status == "missing":
+                missing.append(name)
+                continue
+            if name == "config.json":
+                value = {k: v for k, v in value.items() if k not in SENSITIVE_CONFIG_KEYS}
+                ui = value.get("ui_settings")
+                if isinstance(ui, dict):
+                    value["ui_settings"] = {k: v for k, v in ui.items() if k in PORTABLE_PREFERENCE_KEYS}
+            _validate_json_file(name, value)
+            payloads[name] = _json_bytes(value)
+        if "preferences" in selected:
+            config = {}
+            if "config.json" in payloads:
+                try:
+                    config = json.loads(payloads["config.json"].decode("utf-8"))
+                except Exception:
+                    config = {}
+            prefs = config.get("ui_settings", {}) if isinstance(config, dict) else {}
+            if prefs:
+                prefs = {k: v for k, v in prefs.items() if k in PORTABLE_PREFERENCE_KEYS}
+                _validate_json_file("preferences.json", prefs)
+                payloads["preferences.json"] = _json_bytes(prefs)
+            else:
+                missing.append("preferences.json")
+        if not payloads:
+            raise ValueError("Tidak ada data aplikasi yang tersedia untuk dibackup.")
+        return payloads, missing
+
+    def _build_zip(self, categories=None):
+        payloads, missing = self._collect(categories)
+        file_entries = {}
+        for name, data in payloads.items():
+            file_entries[name] = {"size": len(data), "sha256": _sha256(data), "category": KNOWN_FILES[name]}
+        manifest = {
+            "format": FORMAT_ID,
+            "schema_version": SCHEMA_VERSION,
+            "app_version": self.app_version,
+            "source_platform": platform.system().lower() or "unknown",
+            "exported_at": _utc_now(),
+            "files": file_entries,
+            "missing_optional_files": sorted(set(missing)),
+            "encryption": {"enabled": False},
+        }
+        metadata = {
+            "app_name": "IRA ZTE Live Signal Charts",
+            "created_at": manifest["exported_at"],
+            "record_counts": self._record_counts(payloads),
+        }
+        with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as spool:
+            with zipfile.ZipFile(spool, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+                archive.writestr("manifest.json", _json_bytes(manifest))
+                archive.writestr("metadata.json", _json_bytes(metadata))
+                for name, data in payloads.items():
+                    archive.writestr(name, data)
+            spool.seek(0)
+            raw = spool.read(MAX_ARCHIVE_BYTES + 1)
+        if len(raw) > MAX_ARCHIVE_BYTES:
+            raise ValueError("Ukuran backup melebihi batas 64 MB.")
+        return raw
+
+    @staticmethod
+    def _record_counts(payloads):
+        counts = {}
+        for name, raw in payloads.items():
+            try:
+                value = json.loads(raw.decode("utf-8"))
+                if isinstance(value, list):
+                    counts[name] = len(value)
+                elif isinstance(value, dict):
+                    counts[name] = sum(len(v) for v in value.values() if isinstance(v, list))
+            except Exception:
+                counts[name] = 0
+        return counts
+
+    @staticmethod
+    def _encrypt(raw, password):
+        if not isinstance(password, str) or len(password) < 10:
+            raise ValueError("Password Encrypted Backup minimal 10 karakter.")
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+        except Exception as exc:
+            raise RuntimeError("Modul cryptography belum tersedia; Encrypted Backup tidak dapat digunakan.") from exc
+        salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
+        from hashlib import pbkdf2_hmac
+        key = pbkdf2_hmac("sha256", password.encode("utf-8"), salt, KDF_ITERATIONS, dklen=32)
+        header = {
+            "algorithm": "AES-256-GCM",
+            "kdf": "PBKDF2-HMAC-SHA256",
+            "iterations": KDF_ITERATIONS,
+            "salt": salt.hex(),
+            "nonce": nonce.hex(),
+        }
+        header_bytes = _json_bytes(header)
+        ciphertext = AESGCM(key).encrypt(nonce, raw, ENCRYPTED_MAGIC + header_bytes)
+        return ENCRYPTED_MAGIC + len(header_bytes).to_bytes(4, "big") + header_bytes + ciphertext
+
+    @staticmethod
+    def _decrypt(raw, password):
+        if not raw.startswith(ENCRYPTED_MAGIC):
+            return raw, False
+        if not password:
+            raise ValueError("Backup terenkripsi. Masukkan password backup.")
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+            from hashlib import pbkdf2_hmac
+            offset = len(ENCRYPTED_MAGIC)
+            header_len = int.from_bytes(raw[offset:offset + 4], "big")
+            if header_len <= 0 or header_len > 4096:
+                raise ValueError("Header enkripsi backup tidak valid.")
+            header_bytes = raw[offset + 4:offset + 4 + header_len]
+            header = json.loads(header_bytes.decode("utf-8"))
+            if header.get("algorithm") != "AES-256-GCM" or header.get("kdf") != "PBKDF2-HMAC-SHA256":
+                raise ValueError("Algoritma backup tidak didukung.")
+            iterations = int(header.get("iterations", 0))
+            if not 100_000 <= iterations <= 2_000_000:
+                raise ValueError("Parameter KDF backup tidak aman atau tidak didukung.")
+            salt, nonce = bytes.fromhex(header["salt"]), bytes.fromhex(header["nonce"])
+            if len(salt) != 16 or len(nonce) != 12:
+                raise ValueError("Parameter salt/nonce backup tidak valid.")
+            key = pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations, dklen=32)
+            cipher = raw[offset + 4 + header_len:]
+            plain = AESGCM(key).decrypt(nonce, cipher, ENCRYPTED_MAGIC + header_bytes)
+            return plain, True
+        except Exception as exc:
+            raise ValueError("Password salah atau autentikasi Encrypted Backup gagal.") from exc
+
+    def export(self, destination, categories=None, password=None):
+        with self._lock:
+            raw = self._build_zip(categories)
+            if password:
+                raw = self._encrypt(raw, password)
+            destination = Path(destination).expanduser().resolve()
+            if destination.suffix.lower() != ".tkt":
+                destination = destination.with_suffix(".tkt")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            _atomic_write(destination, raw)
+            # Re-open and verify before reporting success.
+            preview = self.inspect(destination, password=password)
+            return {"success": True, "path": str(destination), "size_bytes": destination.stat().st_size, "preview": preview}
+
+    def _read_archive(self, path, password=None):
+        path = Path(path).expanduser().resolve()
+        if path.suffix.lower() != ".tkt" or not path.is_file():
+            raise ValueError("Pilih file backup berekstensi .tkt yang tersedia.")
+        if path.stat().st_size > MAX_ARCHIVE_BYTES + 1024 * 1024:
+            raise ValueError("File backup melebihi batas ukuran.")
+        raw = path.read_bytes()
+        plain, encrypted = self._decrypt(raw, password)
+        if len(plain) > MAX_ARCHIVE_BYTES:
+            raise ValueError("Isi backup melebihi batas ukuran 64 MB.")
+        try:
+            from io import BytesIO
+            archive = zipfile.ZipFile(BytesIO(plain), "r")
+        except Exception as exc:
+            raise ValueError("Kontainer ZIP backup rusak atau tidak valid.") from exc
+        with archive:
+            infos = archive.infolist()
+            if len(infos) > MAX_ENTRIES:
+                raise ValueError("Backup memiliki terlalu banyak entri.")
+            names = [info.filename for info in infos]
+            if len(names) != len(set(names)):
+                raise ValueError("Backup memiliki nama file duplikat.")
+            allowed = {"manifest.json", "metadata.json"} | set(KNOWN_FILES)
+            payloads = {}
+            total = 0
+            for info in infos:
+                pure = PurePosixPath(info.filename)
+                if pure.is_absolute() or ".." in pure.parts or len(pure.parts) != 1 or "\\" in info.filename:
+                    raise ValueError("Path berbahaya ditemukan di dalam backup.")
+                if info.filename not in allowed:
+                    raise ValueError(f"File tidak dikenal di dalam backup: {info.filename}")
+                if info.is_dir() or info.file_size > MAX_FILE_BYTES:
+                    raise ValueError("Ukuran atau struktur file backup tidak diizinkan.")
+                total += info.file_size
+                if total > MAX_ARCHIVE_BYTES:
+                    raise ValueError("Total hasil ekstraksi melebihi batas.")
+                if info.compress_size == 0 and info.file_size > 0:
+                    raise ValueError("Rasio kompresi backup tidak valid.")
+                if info.compress_size and info.file_size / info.compress_size > 200:
+                    raise ValueError("Rasio kompresi terlalu tinggi; backup ditolak.")
+                payloads[info.filename] = archive.read(info)
+        manifest = payloads.get("manifest.json")
+        if not manifest:
+            raise ValueError("manifest.json tidak ditemukan.")
+        try:
+            manifest = json.loads(manifest.decode("utf-8"))
+        except Exception as exc:
+            raise ValueError("manifest.json rusak.") from exc
+        if manifest.get("format") != FORMAT_ID:
+            raise ValueError("Format backup bukan IRA ZTE Live Signal Charts.")
+        schema = int(manifest.get("schema_version", 0))
+        if schema > SCHEMA_VERSION or schema < 1:
+            raise ValueError(f"Versi schema backup {schema} tidak didukung.")
+        files = manifest.get("files")
+        if not isinstance(files, dict) or not files:
+            raise ValueError("Daftar file manifest tidak valid.")
+        if set(files) - set(KNOWN_FILES):
+            raise ValueError("Manifest memuat file yang tidak dikenal.")
+        for name, entry in files.items():
+            data = payloads.get(name)
+            if data is None:
+                raise ValueError(f"File {name} yang tercantum di manifest hilang.")
+            if len(data) != int(entry.get("size", -1)) or _sha256(data) != entry.get("sha256"):
+                raise ValueError(f"Checksum atau ukuran {name} tidak cocok.")
+            try:
+                value = json.loads(data.decode("utf-8"))
+            except Exception as exc:
+                raise ValueError(f"Isi {name} bukan JSON valid.") from exc
+            _validate_json_file(name, value)
+        if set(payloads) - {"manifest.json", "metadata.json"} != set(files):
+            raise ValueError("Isi arsip dan daftar file manifest tidak cocok.")
+        return manifest, payloads, encrypted
+
+    def inspect(self, path, password=None):
+        manifest, payloads, encrypted = self._read_archive(path, password)
+        return {
+            "valid": True,
+            "encrypted": encrypted,
+            "app_version": manifest.get("app_version", "unknown"),
+            "source_platform": manifest.get("source_platform", "unknown"),
+            "exported_at": manifest.get("exported_at"),
+            "schema_version": manifest.get("schema_version"),
+            "files": [{"name": name, "category": KNOWN_FILES[name], "size_bytes": len(payloads[name]),
+                       "record_count": self._record_counts({name: payloads[name]}).get(name, 0)}
+                      for name in manifest["files"]],
+            "missing_optional_files": manifest.get("missing_optional_files", []),
+            "size_bytes": Path(path).stat().st_size,
+            "warnings": self._version_warnings(manifest.get("app_version", "unknown")),
+        }
+
+    def _version_warnings(self, source_version):
+        if source_version == self.app_version:
+            return []
+        return [f"Backup berasal dari versi {source_version}; aplikasi saat ini {self.app_version}. Data akan divalidasi sebelum diterapkan."]
+
+    def restore(self, path, mode="merge", categories=None, password=None):
+        if mode not in {"merge", "replace"}:
+            raise ValueError("Mode restore harus Merge atau Replace.")
+        selected = set(categories or set(KNOWN_FILES.values()))
+        with self._lock:
+            manifest, payloads, encrypted = self._read_archive(path, password)
+            incoming = {}
+            for name, raw in payloads.items():
+                if name not in KNOWN_FILES or KNOWN_FILES[name] not in selected:
+                    continue
+                value = json.loads(raw.decode("utf-8"))
+                incoming[name] = value
+            if "preferences.json" in incoming and "config.json" in incoming:
+                incoming["config.json"].setdefault("ui_settings", {}).update(incoming.pop("preferences.json"))
+            elif "preferences.json" in incoming:
+                incoming["preferences.json"] = incoming.pop("preferences.json")
+            if not incoming:
+                raise ValueError("Tidak ada kategori terpilih yang tersedia di backup.")
+            paths = self.source_paths()
+            staged = {}
+            for name, value in incoming.items():
+                target = paths.get(name)
+                if target is None:
+                    continue
+                local, status = _safe_json(target)
+                if name == "config.json":
+                    local = local if isinstance(local, dict) else {}
+                    value = dict(value)
+                    # Router address and OS-bound protected credentials always remain local.
+                    for key in ("router_ip", "router_ip_confirmed", "router_password_protected",
+                                "router_remember_password", "router_auto_login"):
+                        if key in local:
+                            value[key] = local[key]
+                        else:
+                            value.pop(key, None)
+                    if mode == "merge":
+                        value = _merge_values(local, value)
+                        value["router_ip"] = local.get("router_ip", value.get("router_ip"))
+                elif mode == "merge" and status == "present":
+                    value = _merge_values(local, value)
+                _validate_json_file(name, value)
+                staged[name] = _json_bytes(value)
+            if not staged:
+                raise ValueError("Tidak ada file data yang dapat dipulihkan.")
+            if mode == "replace":
+                self.recovery_dir.mkdir(parents=True, exist_ok=True)
+                recovery = self.recovery_dir / f"pre-restore-{datetime.now().strftime('%Y%m%d-%H%M%S')}.tkt"
+                self.export(recovery, categories=set(KNOWN_FILES.values()))
+            before = {name: (paths[name].read_bytes() if paths[name].is_file() else None) for name in staged}
+            applied = []
+            try:
+                for name, data in staged.items():
+                    _atomic_write(paths[name], data)
+                    applied.append(name)
+            except Exception:
+                for name in reversed(applied):
+                    previous = before[name]
+                    try:
+                        if previous is None:
+                            paths[name].unlink(missing_ok=True)
+                        else:
+                            _atomic_write(paths[name], previous)
+                    except Exception:
+                        pass
+                raise
+            return {"success": True, "mode": mode, "restored_files": sorted(applied),
+                    "preserved_device_settings": True, "encrypted": encrypted,
+                    "recovery_backup": str(recovery) if mode == "replace" else None}
+
+    def _read_state(self):
+        try:
+            data = json.loads(self.state_file.read_text(encoding="utf-8"))
+            return data if isinstance(data, dict) else {}
+        except Exception:
+            return {}
+
+    def _write_state(self, **changes):
+        state = self._read_state()
+        state.update(changes)
+        state["updated_at"] = _utc_now()
+        _atomic_write(self.state_file, _json_bytes(state))
+        return state
+
+    def _auto_lock(self):
+        self.auto_dir.mkdir(parents=True, exist_ok=True)
+        lock = self.auto_dir / ".backup.lock"
+        try:
+            fd = os.open(str(lock), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            os.write(fd, str(os.getpid()).encode("ascii"))
+            os.close(fd)
+            return lock
+        except FileExistsError:
+            try:
+                if time.time() - lock.stat().st_mtime > 6 * 3600:
+                    lock.unlink(missing_ok=True)
+                    return self._auto_lock()
+            except OSError:
+                pass
+            return None
+
+    def run_auto_backup(self, force=False):
+        lock = self._auto_lock()
+        if lock is None:
+            return {"success": False, "skipped": True, "error": "Backup otomatis lain sedang berjalan."}
+        try:
+            state = self._read_state()
+            last = state.get("last_success_epoch", 0)
+            if not force and isinstance(last, (int, float)) and time.time() - last < 24 * 3600:
+                return {"success": True, "skipped": True, "reason": "Belum melewati interval 24 jam.", "last_backup": state.get("last_backup")}
+            stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+            target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
+            result = self.export(target)
+            verified = self.inspect(target)
+            if not verified.get("valid"):
+                raise ValueError("Verifikasi backup otomatis gagal.")
+            valid = []
+            for path in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
+                try:
+                    self.inspect(path)
+                    valid.append(path)
+                except Exception:
+                    continue
+            valid.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+            for old in valid[7:]:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+            self._write_state(last_success_epoch=time.time(), last_backup=target.name,
+                              last_backup_at=_utc_now(), retained_count=min(7, len(valid)))
+            return {"success": True, "path": str(target), "retained_count": min(7, len(valid))}
+        except Exception as exc:
+            self._last_error = f"{type(exc).__name__}: {exc}"
+            self._write_state(last_error=self._last_error)
+            return {"success": False, "error": self._last_error}
+        finally:
+            try:
+                lock.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+    def ensure_windows_task(self):
+        if os.name != "nt":
+            return {"success": False, "supported": False, "error": "Penjadwalan otomatis desktop hanya tersedia di Windows."}
+        try:
+            if getattr(sys, "frozen", False):
+                command = f'"{sys.executable}" --auto-backup'
+            else:
+                script = Path(sys.argv[0]).resolve()
+                command = f'"{sys.executable}" "{script}" --auto-backup'
+            result = subprocess.run(
+                ["schtasks", "/Create", "/SC", "DAILY", "/ST", "03:00", "/TN", TASK_NAME,
+                 "/TR", command, "/F", "/RL", "LIMITED", "/IT"],
+                capture_output=True, text=True, timeout=20,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if result.returncode != 0:
+                message = (result.stderr or result.stdout or "Task Scheduler menolak pembuatan jadwal.").strip()
+                return {"success": False, "supported": True, "error": message[:500]}
+            return {"success": True, "supported": True, "schedule": "Harian sekitar 03:00 (waktu lokal Windows)."}
+        except Exception as exc:
+            return {"success": False, "supported": True, "error": f"{type(exc).__name__}: {exc}"}
+
+    def status(self):
+        state = self._read_state()
+        files = []
+        self.auto_dir.mkdir(parents=True, exist_ok=True)
+        for path in sorted(self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"), key=lambda p: p.stat().st_mtime, reverse=True):
+            files.append({"name": path.name, "path": str(path), "size_bytes": path.stat().st_size,
+                          "modified_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()})
+        task = {"success": False, "supported": os.name == "nt", "error": "Belum diperiksa."}
+        if os.name == "nt":
+            try:
+                query = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME, "/FO", "LIST"],
+                                       capture_output=True, text=True, timeout=10,
+                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                task = {"success": query.returncode == 0, "supported": True,
+                        "status": "Terjadwal" if query.returncode == 0 else "Belum terjadwal"}
+            except Exception as exc:
+                task = {"success": False, "supported": True, "error": str(exc)[:300]}
+        last_epoch = state.get("last_success_epoch")
+        next_epoch = last_epoch + 24 * 3600 if isinstance(last_epoch, (int, float)) else None
+        return {"success": True, "last_backup": state.get("last_backup"),
+                "last_backup_at": state.get("last_backup_at"), "next_due_epoch": next_epoch,
+                "last_error": state.get("last_error"), "automatic_count": len(files),
+                "automatic_backups": files, "automatic_directory": str(self.auto_dir),
+                "task": task, "retention": 7}
+
+    def delete_automatic(self):
+        removed = 0
+        self.auto_dir.mkdir(parents=True, exist_ok=True)
+        for path in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
+            try:
+                path.unlink()
+                removed += 1
+            except OSError:
+                continue
+        return {"success": True, "deleted": removed}
