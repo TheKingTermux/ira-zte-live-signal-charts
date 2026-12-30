@@ -6612,10 +6612,16 @@ class Api:
             if not self._pending_backup_import:
                 return {"success": False, "error": "Pilih dan validasi file backup terlebih dahulu."}
             categories = self._backup_categories(categories_json)
-            result = self._backup_manager.restore(
-                self._pending_backup_import, mode=str(mode),
-                categories=categories, password=str(password or "") or None,
-            )
+            # Freeze all active JSON writers while the staged restore/rollback runs.
+            with self._history_lock, self._aux_json_lock, self._config_write_lock:
+                result = self._backup_manager.restore(
+                    self._pending_backup_import, mode=str(mode),
+                    categories=categories, password=str(password or "") or None,
+                )
+                if result.get("success"):
+                    with self._config_lock:
+                        self._config = None
+                    self._load_config()
             self._pending_backup_import = None
             return result
         except Exception as exc:
