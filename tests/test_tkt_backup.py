@@ -196,16 +196,29 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertIn("ONLOGON", calls[1])
         self.assertIn("--auto-backup", calls[0][calls[0].index("/TR") + 1])
 
-    def test_windows_scheduler_reports_registration_failure(self):
+    def test_windows_scheduler_uses_per_user_logon_fallback_when_access_is_denied(self):
         from types import SimpleNamespace
-        from unittest.mock import patch
+        from unittest.mock import patch, MagicMock
+        import sys
+        class FakeKey:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+        fake_winreg = SimpleNamespace(
+            HKEY_CURRENT_USER=1, KEY_SET_VALUE=2, REG_SZ=3,
+            CreateKeyEx=MagicMock(return_value=FakeKey()),
+            SetValueEx=MagicMock(),
+        )
         with patch("backup_manager.os.name", "nt"), \
              patch("backup_manager.sys.frozen", True, create=True), \
              patch("backup_manager.sys.executable", r"C:\\Program Files\\IRA.exe"), \
-             patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=1, stderr="Access denied", stdout="")):
+             patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=1, stderr="Access denied", stdout="")), \
+             patch.dict(sys.modules, {"winreg": fake_winreg}):
             result = self.manager.ensure_windows_task()
-        self.assertFalse(result["success"])
-        self.assertIn("Access denied", result["error"])
+        self.assertTrue(result["success"], result)
+        self.assertIn("Fallback login Windows", result["schedule"])
+        fake_winreg.CreateKeyEx.assert_called_once()
+        fake_winreg.SetValueEx.assert_called_once()
+        self.assertIn("--auto-backup", fake_winreg.SetValueEx.call_args.args[-1])
 
     def test_auto_backup_does_not_create_duplicate_catchup(self):
         first = self.manager.run_auto_backup(force=True)
