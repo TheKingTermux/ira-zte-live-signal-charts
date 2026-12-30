@@ -1,0 +1,91 @@
+name: Cleanup stale automation reservation branches
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Release from /build command"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  cleanup:
+    name: Remove stale PR build reservations
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Create personal GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: read
+          permission-actions: read
+
+      - name: Delete stale reservation refs
+        uses: actions/github-script@v7
+        with:
+          github-token: ${{ steps.app-token.outputs.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const prefix = 'automation/pr-build-reservations/pr-';
+            const branches = await github.paginate(github.rest.repos.listBranches, {
+              owner, repo, per_page: 100
+            });
+            const reservations = branches
+              .map(item => item.name)
+              .filter(name => name.startsWith(prefix)
+                && /^automation\/pr-build-reservations\/pr-\d+\/build-\d+$/.test(name));
+
+            const openPulls = await github.paginate(github.rest.pulls.list, {
+              owner, repo, state: 'open', per_page: 100
+            });
+            const openPrNumbers = new Set(openPulls.map(pr => pr.number));
+
+            const activeRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              owner, repo, status: 'in_progress', per_page: 100
+            });
+            const queuedRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              owner, repo, status: 'queued', per_page: 100
+            });
+            const waitingRuns = await github.paginate(github.rest.actions.listWorkflowRunsForRepo, {
+              owner, repo, status: 'waiting', per_page: 100
+            });
+            const runs = [...activeRuns, ...queuedRuns, ...waitingRuns];
+            const activePrNumbers = new Set(
+              runs.flatMap(run => (run.pull_requests || []).map(pr => pr.number))
+            );
+
+            core.info('Reservation branches found: ' + reservations.length);
+            core.info('Open PRs: ' + openPrNumbers.size + '; active build PRs: ' + activePrNumbers.size);
+
+            let deleted = 0;
+            let skipped = 0;
+            const failures = [];
+            for (const branch of reservations) {
+              const match = branch.match(/\/pr-(\d+)\/build-\d+$/);
+              const prNumber = match ? Number(match[1]) : null;
+              if (prNumber && openPrNumbers.has(prNumber) && activePrNumbers.has(prNumber)) {
+                skipped++;
+                core.info('Keep active reservation: ' + branch);
+                continue;
+              }
+              try {
+                await github.rest.git.deleteRef({
+                  owner, repo, ref: 'heads/' + branch
+                });
+                deleted++;
+                core.info('Deleted stale reservation: ' + branch);
+              } catch (error) {
+                failures.push(branch + ': ' + (error.message || String(error)));
+                core.warning('Could not delete ' + branch + ': ' + (error.message || String(error)));
+              }
+            }
+
+            core.info('Cleanup summary: deleted=' + deleted + ', skipped_active=' + skipped
+              + ', failed=' + failures.length + '.');
+            if (failures.length) {
+              core.setFailed('Some stale reservation branches could not be deleted. First error: ' + failures[0]);
+            }
