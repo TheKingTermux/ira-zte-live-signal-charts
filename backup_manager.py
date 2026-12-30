@@ -130,12 +130,28 @@ def _list_identity(item):
     return _canonical(item)
 
 
-def _merge_values(local, incoming):
+def _count_records(value):
+    if isinstance(value, list):
+        return len(value) + sum(_count_records(item) for item in value)
+    if isinstance(value, dict):
+        return sum(_count_records(item) for item in value.values())
+    return 0
+
+
+def _merge_values(local, incoming, stats=None):
     """Recursive merge with stable record identity; local values win conflicts."""
+    stats = stats if stats is not None else {}
+    stats.setdefault("records_added", 0)
+    stats.setdefault("duplicates_skipped", 0)
+    stats.setdefault("conflicts_preserved", 0)
     if isinstance(local, dict) and isinstance(incoming, dict):
         result = dict(local)
         for key, value in incoming.items():
-            result[key] = _merge_values(result[key], value) if key in result else value
+            if key in result:
+                result[key] = _merge_values(result[key], value, stats)
+            else:
+                result[key] = value
+                stats["records_added"] += _count_records(value)
         return result
     if isinstance(local, list) and isinstance(incoming, list):
         result = list(local)
@@ -145,7 +161,12 @@ def _merge_values(local, incoming):
             if marker not in seen:
                 result.append(item)
                 seen.add(marker)
+                stats["records_added"] += 1
+            else:
+                stats["duplicates_skipped"] += 1
         return result
+    if local != incoming:
+        stats["conflicts_preserved"] += 1
     return local
 
 
@@ -491,6 +512,9 @@ class TktBackupManager:
         selected = set(categories or set(KNOWN_FILES.values()))
         with self._lock:
             manifest, payloads, encrypted = self._read_archive(path, password)
+            available_categories = {KNOWN_FILES[name] for name in manifest.get("files", {}) if name in KNOWN_FILES}
+            skipped_categories = sorted(selected - available_categories)
+            merge_stats = {"records_added": 0, "duplicates_skipped": 0, "conflicts_preserved": 0}
             incoming = {}
             for name, raw in payloads.items():
                 if name not in KNOWN_FILES or KNOWN_FILES[name] not in selected:
@@ -505,7 +529,7 @@ class TktBackupManager:
                 config_value = incoming["config.json"]
                 current_preferences = config_value.get("ui_settings", {}) if isinstance(config_value.get("ui_settings"), dict) else {}
                 if mode == "merge":
-                    config_value["ui_settings"] = _merge_values(current_preferences, preference_data)
+                    config_value["ui_settings"] = _merge_values(current_preferences, preference_data, merge_stats)
                 else:
                     config_value["ui_settings"] = preference_data
             if not incoming:
@@ -531,7 +555,7 @@ class TktBackupManager:
                         else:
                             value.pop(key, None)
                     if mode == "merge":
-                        value = _merge_values(local, value)
+                        value = _merge_values(local, value, merge_stats)
                         value["router_ip"] = local.get("router_ip", value.get("router_ip"))
                 elif mode == "merge" and status == "present":
                     value = _merge_values(local, value)
@@ -560,8 +584,18 @@ class TktBackupManager:
                     except Exception:
                         pass
                 raise
+            summary = {
+                "files_written": len(applied),
+                "files_skipped_missing_from_backup": len(skipped_categories),
+                "skipped_categories": skipped_categories,
+                "records_added": merge_stats["records_added"] if mode == "merge" else _count_records(incoming),
+                "duplicates_skipped": merge_stats["duplicates_skipped"] if mode == "merge" else 0,
+                "conflicts_preserved_local": merge_stats["conflicts_preserved"] if mode == "merge" else 0,
+                "files_replaced": len(applied) if mode == "replace" else 0,
+                "failed": 0,
+            }
             return {"success": True, "mode": mode, "restored_files": sorted(applied),
-                    "preserved_device_settings": True, "encrypted": encrypted,
+                    "summary": summary, "preserved_device_settings": True, "encrypted": encrypted,
                     "recovery_backup": str(recovery) if mode == "replace" else None}
 
     def _read_state(self):
