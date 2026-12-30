@@ -26,6 +26,7 @@ import select
 import ssl
 from collections import deque
 from urllib.parse import urlsplit
+from backup_manager import TktBackupManager
 
 APP_VERSION = "1.1-dev.3"
 SPEED_TEST_ENDPOINT = "https://speed.cloudflare.com"
@@ -562,6 +563,7 @@ Channel: — · Max. Association: —</div></div>
                 <button onclick="switchTab('tab-ping')" id="btn-tab-ping" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Ping Tool</button>
                 <button onclick="switchTab('tab-speed')" id="btn-tab-speed" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Speed Test</button>
                 <button onclick="switchTab('tab-about')" id="btn-tab-about" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">About</button>
+                <button onclick="switchTab('tab-backup')" id="btn-tab-backup" class="flex-1 min-w-max px-3 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Backup &amp; Restore</button>
             </div>
 
             <!-- Tab Contents Container -->
@@ -809,6 +811,46 @@ Channel: — · Max. Association: —</div></div>
                         <div class="text-[11px] font-bold text-slate-300 mb-2">Grafik Real-time (Mbps / ms)</div>
                         <div class="h-44"><canvas id="speedChart"></canvas></div>
                     </div>
+                </div>
+
+                <!-- Tab: Backup & Restore -->
+                <div id="tab-backup" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
+                    <section class="rounded-xl border border-cyan-900/60 bg-slate-950/50 p-3 space-y-3">
+                        <div><h4 class="text-[11px] font-bold text-cyan-300">Universal Backup &amp; Restore (.tkt)</h4><p class="text-[10px] text-slate-400 mt-1">Format ZIP portabel dengan manifest, schema version, dan SHA-256. Backup dibuat dari data aktif; password router dan session token tidak pernah disertakan.</p></div>
+                        <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-300">
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="configuration" checked class="accent-cyan-500"> Konfigurasi</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="preferences" checked class="accent-cyan-500"> Preferensi</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="monitoring" checked class="accent-cyan-500"> Signal &amp; Quality History</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="devices" checked class="accent-cyan-500"> Connected Devices</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="events" checked class="accent-cyan-500"> Restart &amp; Service Events</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="data_usage" checked class="accent-cyan-500"> Data Usage</label>
+                        </div>
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+                            <label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="backup-encrypted" type="checkbox" class="accent-cyan-500"> Encrypted Backup (AES-256-GCM)</label>
+                            <input id="backup-password" type="password" autocomplete="new-password" placeholder="Password backup (minimal 10 karakter)" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
+                            <p class="text-[9px] text-slate-500">Password hanya digunakan di memori untuk enkripsi/dekripsi. Tidak disimpan ke arsip, konfigurasi, maupun log.</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="exportTktBackup()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] font-semibold px-3 py-2 rounded-lg">⬇ Export Backup</button>
+                            <button onclick="previewTktBackup()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">📂 Import &amp; Preview</button>
+                        </div>
+                        <pre id="backup-preview" class="hidden whitespace-pre-wrap break-words rounded-lg border border-emerald-900/60 bg-emerald-950/20 p-2 text-[10px] text-emerald-200"></pre>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="backup-restore-mode" class="bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg"><option value="merge">Merge — gabungkan &amp; deduplikasi</option><option value="replace">Replace — ganti kategori terpilih</option></select>
+                            <button id="backup-restore-button" disabled onclick="restoreTktBackup()" class="disabled:opacity-40 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold px-3 py-2 rounded-lg">Pulihkan Backup</button>
+                        </div>
+                        <p id="backup-operation-status" class="text-[10px] text-slate-400 min-h-[18px] break-words">Belum ada operasi backup.</p>
+                    </section>
+                    <section class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-2">
+                        <h4 class="text-[11px] font-bold text-violet-300">Automatic Backup · Retention 7</h4>
+                        <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup harian sekitar pukul 03.00. Jika perangkat mati atau tugas terlewat, aplikasi membuat satu backup catch-up saat dibuka kembali. Waktu eksekusi tetap mengikuti kebijakan Windows dan status perangkat.</p>
+                        <p id="backup-auto-status" class="text-[10px] text-slate-300 break-words">Memeriksa status…</p>
+                        <p id="backup-auto-location" class="text-[9px] text-slate-500 break-all"></p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="openTktBackupFolder()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Buka Folder Backup</button>
+                            <button onclick="deleteTktAutomaticBackups()" class="bg-rose-950/60 hover:bg-rose-900 text-rose-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Hapus Backup Otomatis</button>
+                        </div>
+                    </section>
                 </div>
 
                 <!-- Tab 4: About & Update Details -->
@@ -2492,6 +2534,120 @@ Channel: — · Max. Association: —</div></div>
         function animateButton(btn) {
             btn.style.transform = 'scale(0.9)';
             setTimeout(() => btn.style.transform = 'scale(1)', 150);
+        }
+
+
+        // ===== Universal .tkt Backup & Restore =======================================================
+        function selectedBackupCategories() {
+            return Array.from(document.querySelectorAll('[data-backup-category]:checked')).map(node => node.value);
+        }
+        function backupStatusText(text, error = false) {
+            const node = document.getElementById('backup-operation-status');
+            if (!node) return;
+            node.textContent = String(text || '');
+            node.className = 'text-[10px] min-h-[18px] ' + (error ? 'text-rose-300' : 'text-slate-400');
+        }
+        async function loadBackupStatus() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api || typeof api.backup_status !== 'function') return;
+            const node = document.getElementById('backup-auto-status');
+            if (node) node.textContent = 'Memeriksa status backup otomatis…';
+            try {
+                const status = await api.backup_status();
+                if (!status || !status.success) throw new Error(status?.error || 'Status backup tidak tersedia.');
+                const task = status.task?.success ? 'Terjadwal' : 'Belum terjadwal';
+                const last = status.last_backup_at || 'Belum ada';
+                const next = status.next_due_epoch ? new Date(status.next_due_epoch * 1000).toLocaleString() : 'Menunggu backup pertama';
+                if (node) node.textContent = 'Terakhir: ' + last + ' · Berikutnya: ' + next + ' · Tersimpan: ' + status.automatic_count + '/7 · Task Scheduler: ' + task + (status.last_error ? ' · Error: ' + status.last_error : '');
+                const location = document.getElementById('backup-auto-location');
+                if (location) location.textContent = status.automatic_directory || '';
+            } catch (error) {
+                if (node) node.textContent = 'Status backup otomatis gagal dimuat: ' + (error.message || error);
+            }
+        }
+        async function exportTktBackup() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            const encrypted = document.getElementById('backup-encrypted')?.checked === true;
+            const password = document.getElementById('backup-password')?.value || '';
+            if (encrypted && password.length < 10) return backupStatusText('Password Encrypted Backup minimal 10 karakter.', true);
+            const categories = selectedBackupCategories();
+            if (!categories.length) return backupStatusText('Pilih minimal satu kategori data.', true);
+            backupStatusText('Menyiapkan arsip .tkt…');
+            try {
+                const result = await api.backup_export_dialog(JSON.stringify(categories), encrypted, password);
+                if (result?.cancelled) return backupStatusText('Ekspor dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Ekspor backup gagal.');
+                backupStatusText('Backup berhasil dibuat dan diverifikasi: ' + result.path + ' (' + (result.size_bytes || 0).toLocaleString() + ' byte).');
+                await loadBackupStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function previewTktBackup() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            const password = document.getElementById('backup-password')?.value || '';
+            backupStatusText('Memvalidasi arsip .tkt…');
+            try {
+                const result = await api.backup_import_dialog(password);
+                if (result?.cancelled) return backupStatusText('Pemilihan backup dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Validasi backup gagal.');
+                const preview = result.preview || {};
+                const lines = [
+                    'File: ' + result.path,
+                    'Versi aplikasi: ' + (preview.app_version || 'unknown'),
+                    'Platform sumber: ' + (preview.source_platform || 'unknown'),
+                    'Waktu ekspor: ' + (preview.exported_at || 'unknown'),
+                    'Schema: ' + (preview.schema_version || 'unknown'),
+                    'Ukuran: ' + (preview.size_bytes || 0).toLocaleString() + ' byte',
+                    'Enkripsi: ' + (preview.encrypted ? 'AES-256-GCM' : 'Tidak'),
+                    'Kategori: ' + (preview.files || []).map(x => x.category + ' (' + x.record_count + ' record)').join(', '),
+                    ...(preview.warnings || []),
+                    ...(preview.missing_optional_files || []).map(x => 'Opsional tidak tersedia: ' + x)
+                ];
+                const pane = document.getElementById('backup-preview');
+                if (pane) { pane.textContent = lines.join('\n'); pane.classList.remove('hidden'); }
+                const restore = document.getElementById('backup-restore-button');
+                if (restore) restore.disabled = false;
+                backupStatusText('Backup valid. Periksa preview, pilih mode, lalu jalankan restore.');
+            } catch (error) {
+                const pane = document.getElementById('backup-preview');
+                if (pane) { pane.textContent = ''; pane.classList.add('hidden'); }
+                const restore = document.getElementById('backup-restore-button');
+                if (restore) restore.disabled = true;
+                backupStatusText(error.message || error, true);
+            }
+        }
+        async function restoreTktBackup() {
+            const api = window.pywebview && window.pywebview.api;
+            const mode = document.getElementById('backup-restore-mode')?.value || 'merge';
+            const categories = selectedBackupCategories();
+            if (!categories.length) return backupStatusText('Pilih minimal satu kategori untuk dipulihkan.', true);
+            if (mode === 'replace' && !confirm('Replace akan mengganti kategori data yang dipilih. Backup pemulihan otomatis dibuat terlebih dahulu. Lanjutkan?')) return;
+            if (!confirm('Pulihkan kategori terpilih menggunakan mode ' + mode.toUpperCase() + '?')) return;
+            const password = document.getElementById('backup-password')?.value || '';
+            backupStatusText('Memulihkan data secara atomik…');
+            try {
+                const result = await api.backup_restore(mode, JSON.stringify(categories), password);
+                if (!result?.success) throw new Error(result?.error || 'Restore gagal.');
+                backupStatusText('Restore berhasil: ' + (result.restored_files || []).join(', ') + (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') + '. Dashboard akan dimuat ulang…');
+                setTimeout(() => window.location.reload(), 1200);
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function openTktBackupFolder() {
+            try {
+                const result = await window.pywebview.api.backup_open_folder();
+                if (!result?.success) throw new Error(result?.error || 'Folder tidak dapat dibuka.');
+                backupStatusText('Folder backup otomatis dibuka.');
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function deleteTktAutomaticBackups() {
+            if (!confirm('Hapus seluruh backup otomatis? Backup manual tidak akan terpengaruh.')) return;
+            try {
+                const result = await window.pywebview.api.backup_delete_automatic();
+                if (!result?.success) throw new Error(result?.error || 'Penghapusan gagal.');
+                backupStatusText('Backup otomatis dihapus: ' + result.deleted + ' file.');
+                await loadBackupStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
         }
 
         function loadSettings() {
@@ -6345,6 +6501,8 @@ class Api:
         self._device_file = self._config_file.with_name("device.json")
         self._keylog_file = self._config_file.with_name("keylog.json")
         self._data_usage_file = self._config_file.with_name("data_usage.json")
+        self._backup_manager = TktBackupManager(_user_config_dir(), app_version=APP_VERSION)
+        self._pending_backup_import = None
         self._history_lock = threading.Lock()
         self._aux_json_lock = threading.Lock()
         self._config = None
@@ -6366,6 +6524,115 @@ class Api:
         self._router_webtoken_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
+        threading.Thread(target=self._backup_startup_maintenance, name="tkt-backup-startup", daemon=True).start()
+
+
+    # --- Universal .tkt backup & restore (Windows-first) --------------------------------------------
+    def _backup_startup_maintenance(self):
+        try:
+            schedule = self._backup_manager.ensure_windows_task()
+            if not schedule.get("success") and schedule.get("supported"):
+                self._write_startup_log("backup_schedule_warning", schedule.get("error", "Penjadwalan tidak tersedia."))
+            result = self._backup_manager.run_auto_backup()
+            self._write_startup_log("backup_startup_check", json.dumps(result, ensure_ascii=False))
+        except Exception:
+            self._write_startup_log("backup_startup_error", traceback.format_exc())
+
+    @staticmethod
+    def _backup_categories(payload):
+        try:
+            values = json.loads(payload) if isinstance(payload, str) else payload
+            if not isinstance(values, list):
+                raise ValueError
+            allowed = {"configuration", "preferences", "monitoring", "devices", "events", "data_usage"}
+            selected = {str(value) for value in values if str(value) in allowed}
+            if not selected:
+                raise ValueError
+            return selected
+        except Exception:
+            raise ValueError("Kategori backup tidak valid atau belum dipilih.")
+
+    def backup_export_dialog(self, categories_json="[]", encrypted=False, password=""):
+        try:
+            categories = self._backup_categories(categories_json)
+            filename = "IRA-ZTE-Backup-" + datetime.now().strftime("%Y-%m-%d-%H%M%S") + ".tkt"
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            dialog_type = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()), save_filename=filename,
+                file_types=("IRA ZTE Backup (*.tkt)", "Semua file (*.*)"),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0])
+            if chosen.suffix.lower() != ".tkt":
+                chosen = chosen.with_suffix(".tkt")
+            outcome = self._backup_manager.export(chosen, categories=categories,
+                                                   password=str(password) if encrypted else None)
+            return outcome
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_import_dialog(self, password=""):
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            dialog_type = webview.FileDialog.OPEN if hasattr(webview, "FileDialog") else webview.OPEN_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()),
+                file_types=("IRA ZTE Backup (*.tkt)",),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0]).resolve()
+            preview = self._backup_manager.inspect(chosen, password=str(password or "") or None)
+            self._pending_backup_import = str(chosen)
+            return {"success": True, "path": chosen.name, "preview": preview}
+        except Exception as exc:
+            self._pending_backup_import = None
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_restore(self, mode="merge", categories_json="[]", password=""):
+        try:
+            if not self._pending_backup_import:
+                return {"success": False, "error": "Pilih dan validasi file backup terlebih dahulu."}
+            categories = self._backup_categories(categories_json)
+            result = self._backup_manager.restore(
+                self._pending_backup_import, mode=str(mode),
+                categories=categories, password=str(password or "") or None,
+            )
+            self._pending_backup_import = None
+            return result
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_status(self):
+        try:
+            return self._backup_manager.status()
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_open_folder(self):
+        try:
+            folder = self._backup_manager.auto_dir
+            folder.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(str(folder))
+            else:
+                import webbrowser
+                webbrowser.open(folder.as_uri())
+            return {"success": True, "path": str(folder)}
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_delete_automatic(self):
+        try:
+            return self._backup_manager.delete_automatic()
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def _storage_file_paths(self):
         return {
