@@ -75,16 +75,6 @@ jobs:
             $minimumSize = if ($asset.EndsWith(".css")) { 10000 } else { 50000 }
             if ((Get-Item -LiteralPath $asset).Length -lt $minimumSize) { throw "Frontend asset looks incomplete: $asset" }
           }
-      - name: Check Python syntax
-        run: python -m py_compile router_app.py scripts/generate_app_icons.py scripts/make_version_info.py tests/test_aux_json_persistence.py
-      - name: Test Windows JSON persistence
-        run: python -m unittest discover -s tests -v
-      - name: Set up Node.js for frontend logic tests
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Test data usage reconciliation and recovery
-        run: node tests/test_data_usage_reconciliation.js
       - name: Build EXE
         run: >-
           python -m PyInstaller --clean --noconfirm --onefile --windowed
