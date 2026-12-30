@@ -92,6 +92,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Set up Python for launcher icon generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Generate Android launcher icons
+        run: |
+          python -m pip install --upgrade pillow
+          python scripts/generate_app_icons.py --platform android
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
