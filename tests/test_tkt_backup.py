@@ -29,7 +29,10 @@ class TktBackupManagerTests(unittest.TestCase):
             "smart_signal_settings": {"enabled": True, "rsrp": -110, "rsrq": -18, "snr": 3},
         }), encoding="utf-8")
         (self.root / "device.json").write_text(json.dumps({"devices": [{"mac": "AA:BB", "ip": "192.168.0.2"}]}), encoding="utf-8")
-        (self.root / "keylog.json").write_text(json.dumps({"events": [{"id": "boot-1", "session_token": "NEVER-EXPORT"}]}), encoding="utf-8")
+        (self.root / "keylog.json").write_text(json.dumps({"events": [{
+            "id": "boot-1", "session_token": "NEVER-EXPORT", "accessToken": "NEVER-EXPORT",
+            "apiKey": "NEVER-EXPORT", "routerPassword": "NEVER-EXPORT", "secretKey": "NEVER-EXPORT"
+        }]}), encoding="utf-8")
         (self.root / "data_usage.json").write_text(json.dumps({"total": {"download": 123, "upload": 45}}), encoding="utf-8")
 
     def tearDown(self):
@@ -56,7 +59,8 @@ class TktBackupManagerTests(unittest.TestCase):
         self.manager.export(target)
         with zipfile.ZipFile(target) as archive:
             keylog = json.loads(archive.read("keylog.json"))
-        self.assertNotIn("session_token", keylog["events"][0])
+        for key in ("session_token", "accessToken", "apiKey", "routerPassword", "secretKey"):
+            self.assertNotIn(key, keylog["events"][0])
 
     def test_sensitive_config_is_never_exported(self):
         target = self.root / "safe.tkt"
