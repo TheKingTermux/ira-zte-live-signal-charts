@@ -48,8 +48,9 @@ PORTABLE_PREFERENCE_KEYS = {
     "signal_history_paused_phase", "quality_history_paused_phase", "usage_history_paused_phase",
 }
 SENSITIVE_CONFIG_KEYS = {
-    "router_password_protected", "router_remember_password", "router_auto_login",
-    "password", "cookie", "session_token", "router_session_token", "webtoken",
+    "router_password_protected", "router_password", "router_login_password",
+    "router_remember_password", "router_auto_login", "password", "password_protected",
+    "cookie", "session_token", "router_session_token", "sessiontoken", "webtoken",
 }
 
 
