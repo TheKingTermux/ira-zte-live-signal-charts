@@ -1,0 +1,30 @@
+name: Daily Uptime CI Verification
+
+on:
+  push:
+    branches:
+      - feat/universal-tkt-backup-restore-20261230
+
+permissions: {}
+
+jobs:
+  frontend-regressions:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Generate personal GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run frontend and Daily Uptime regression tests
+        run: node tests/test_data_usage_reconciliation.js
