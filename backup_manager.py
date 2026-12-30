@@ -369,8 +369,10 @@ class TktBackupManager:
             cipher = raw[offset + 4 + header_len:]
             plain = AESGCM(key).decrypt(nonce, cipher, ENCRYPTED_MAGIC + header_bytes)
             return plain, True
-        except ModuleNotFoundError as exc:
+        except (ModuleNotFoundError, ImportError) as exc:
             raise RuntimeError("Modul cryptography belum tersedia untuk membuka Encrypted Backup.") from exc
+        except ValueError:
+            raise
         except Exception as exc:
             raise ValueError("Password salah atau autentikasi Encrypted Backup gagal.") from exc
 
