@@ -126,6 +126,18 @@ class TktBackupManagerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Checksum|ukuran"):
             self.manager.inspect(target)
 
+    def test_missing_preferences_file_preserves_local_ui_settings(self):
+        target = self.root / "config-without-preferences.tkt"
+        self.manager.export(target, categories={"configuration"})
+        config_path = self.root / "config.json"
+        local = json.loads(config_path.read_text(encoding="utf-8"))
+        local["ui_settings"] = {"router_theme": "light", "update_channel": "stable"}
+        config_path.write_text(json.dumps(local), encoding="utf-8")
+        result = self.manager.restore(target, mode="replace", categories={"configuration", "preferences"})
+        restored = json.loads(config_path.read_text(encoding="utf-8"))
+        self.assertEqual(restored["ui_settings"], {"router_theme": "light", "update_channel": "stable"})
+        self.assertIn("preferences", result["summary"]["skipped_categories"])
+
     def test_absent_optional_file_never_clears_local_data(self):
         (self.root / "device.json").unlink()
         target = self.root / "without-device.tkt"
