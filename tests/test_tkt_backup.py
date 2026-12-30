@@ -158,6 +158,33 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(status["automatic_count"], 7)
         self.assertTrue(manual.is_file())
 
+    def test_windows_scheduler_registers_periodic_and_logon_triggers(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with patch("backup_manager.os.name", "nt"), \
+             patch("backup_manager.sys.frozen", True, create=True), \
+             patch("backup_manager.sys.executable", r"C:\\Program Files\\IRA.exe"), \
+             patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=0, stderr="", stdout="")) as run:
+            result = self.manager.ensure_windows_task()
+        self.assertTrue(result["success"], result)
+        self.assertEqual(run.call_count, 2)
+        calls = [call.args[0] for call in run.call_args_list]
+        self.assertIn("HOURLY", calls[0])
+        self.assertIn("12", calls[0])
+        self.assertIn("ONLOGON", calls[1])
+        self.assertIn("--auto-backup", calls[0][calls[0].index("/TR") + 1])
+
+    def test_windows_scheduler_reports_registration_failure(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        with patch("backup_manager.os.name", "nt"), \
+             patch("backup_manager.sys.frozen", True, create=True), \
+             patch("backup_manager.sys.executable", r"C:\\Program Files\\IRA.exe"), \
+             patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=1, stderr="Access denied", stdout="")):
+            result = self.manager.ensure_windows_task()
+        self.assertFalse(result["success"])
+        self.assertIn("Access denied", result["error"])
+
     def test_auto_backup_does_not_create_duplicate_catchup(self):
         first = self.manager.run_auto_backup(force=True)
         second = self.manager.run_auto_backup()
