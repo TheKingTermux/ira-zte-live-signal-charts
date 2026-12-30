@@ -89,6 +89,44 @@ def _redact_sensitive(value):
     return value
 
 
+def _pid_is_alive(pid):
+    """Check process existence without sending a signal on Windows."""
+    try:
+        pid = int(pid)
+        if pid <= 0:
+            return False
+        if os.name == "nt":
+            import ctypes
+            from ctypes import wintypes
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+            kernel32.OpenProcess.restype = wintypes.HANDLE
+            kernel32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+            kernel32.GetExitCodeProcess.restype = wintypes.BOOL
+            kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+            kernel32.CloseHandle.restype = wintypes.BOOL
+            handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return False
+            try:
+                exit_code = wintypes.DWORD()
+                return bool(kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+                            and exit_code.value == 259)  # STILL_ACTIVE
+            finally:
+                kernel32.CloseHandle(handle)
+        try:
+            os.kill(pid, 0)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        except OSError as exc:
+            return exc.errno != errno.ESRCH
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
 def _safe_json(path):
     path = Path(path)
     if path.is_symlink():
@@ -688,11 +726,7 @@ class TktBackupManager:
         except FileExistsError:
             try:
                 owner_pid = int(lock.read_text(encoding="ascii").strip())
-                try:
-                    os.kill(owner_pid, 0)
-                    owner_alive = True
-                except OSError:
-                    owner_alive = False
+                owner_alive = _pid_is_alive(owner_pid)
                 if not owner_alive or time.time() - lock.stat().st_mtime > 6 * 3600:
                     lock.unlink(missing_ok=True)
                     return self._auto_lock()
