@@ -142,6 +142,14 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(status["automatic_count"], 7)
         self.assertTrue(manual.is_file())
 
+    def test_auto_backup_does_not_create_duplicate_catchup(self):
+        first = self.manager.run_auto_backup(force=True)
+        second = self.manager.run_auto_backup()
+        self.assertTrue(first["success"], first)
+        self.assertTrue(second["success"], second)
+        self.assertTrue(second["skipped"])
+        self.assertEqual(len(list(self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))), 1)
+
     def test_failed_auto_backup_never_deletes_existing_backups(self):
         for _ in range(7):
             result = self.manager.run_auto_backup(force=True)
