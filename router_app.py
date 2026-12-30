@@ -6633,6 +6633,13 @@ class Api:
         except Exception as exc:
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
+    def backup_operation_status(self):
+        try:
+            return self._backup_manager.operation_status()
+        except Exception as exc:
+            return {"stage": "Gagal membaca progres", "percent": 0, "done": True,
+                    "error": f"{type(exc).__name__}: {exc}"}
+
     def backup_open_folder(self):
         try:
             folder = self._backup_manager.auto_dir
