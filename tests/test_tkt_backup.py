@@ -75,6 +75,23 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(restored["router_password_protected"], "LOCAL-DPAPI")
         self.assertTrue(result["recovery_backup"])
 
+    def test_preferences_are_separate_and_can_be_restored_alone(self):
+        target = self.root / "preferences-only.tkt"
+        self.manager.export(target, categories={"preferences"})
+        with zipfile.ZipFile(target) as archive:
+            self.assertIn("preferences.json", archive.namelist())
+            self.assertNotIn("config.json", archive.namelist())
+        config_path = self.root / "config.json"
+        local = json.loads(config_path.read_text(encoding="utf-8"))
+        local["router_ip"] = "192.168.8.1"
+        local["ui_settings"] = {"router_theme": "light"}
+        config_path.write_text(json.dumps(local), encoding="utf-8")
+        self.manager.restore(target, mode="replace", categories={"preferences"})
+        restored = json.loads(config_path.read_text(encoding="utf-8"))
+        self.assertEqual(restored["router_ip"], "192.168.8.1")
+        self.assertEqual(restored["ui_settings"], {"router_theme": "dark", "update_channel": "beta"})
+        self.assertEqual(restored["router_password_protected"], "DPAPI-CIPHERTEXT-MUST-NOT-LEAVE-DEVICE")
+
     def test_corrupt_checksum_is_rejected(self):
         target = self.root / "corrupt.tkt"
         self.manager.export(target)
