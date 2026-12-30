@@ -661,16 +661,6 @@ Channel: — · Max. Association: —</div></div>
                 <!-- Tab: Monitoring -->
                 <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
                     <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, dan event sistem.</p>
-                    <section id="api-connection-monitor" class="rounded-xl border border-indigo-900/50 bg-slate-950/60 p-3 space-y-2">
-                        <div class="flex flex-wrap items-center justify-between gap-2">
-                            <div><h4 class="text-[11px] font-bold text-indigo-300">🛰️ API CONNECTION MONITOR</h4><p class="text-[9px] text-slate-500">Health endpoint ubus/WebUI · histori lokal api_monitor.json</p></div>
-                            <button type="button" onclick="refreshApiMonitor(true)" class="rounded border border-indigo-800 px-2 py-1 text-[9px] font-semibold text-indigo-300 hover:bg-indigo-950/60">Refresh</button>
-                        </div>
-                        <div id="api-monitor-summary" class="text-[10px] text-slate-400">Menunggu telemetry router…</div>
-                        <div id="api-monitor-endpoints" class="space-y-1"></div>
-                        <div id="api-monitor-recent" class="space-y-1 border-t border-slate-800 pt-2"></div>
-                    </section>
-
                     <section id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
@@ -723,6 +713,16 @@ Channel: — · Max. Association: —</div></div>
                 
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-violet-300">Perangkat Wi-Fi &amp; LAN</h4><span id="insight-device-count" class="text-[10px] text-slate-500">Menunggu data login…</span></div><div id="insight-device-list" class="max-h-56 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Login router diperlukan untuk membaca detail perangkat.</div></section>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex justify-between items-center"><h4 class="text-[11px] font-bold text-amber-300">Restart &amp; Service Events</h4><span id="insight-log-status" class="text-[9px] text-slate-500">Menunggu log</span></div><p id="insight-log-note" class="text-[10px] text-slate-400">Key log dibaca setelah autentikasi router berhasil.</p><div id="insight-log-events" class="max-h-48 overflow-y-auto whitespace-pre-line break-words space-y-2 text-[10px] text-slate-300">Belum ada kejadian.</div></section>
+
+                    <section id="api-connection-monitor" class="rounded-xl border border-indigo-900/50 bg-slate-950/60 p-3 space-y-2">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <div><h4 class="text-[11px] font-bold text-indigo-300">🛰️ API CONNECTION MONITOR</h4><p class="text-[9px] text-slate-500">Health endpoint ubus/WebUI · histori lokal api_monitor.json</p></div>
+                            <button type="button" onclick="refreshApiMonitor(true)" class="rounded border border-indigo-800 px-2 py-1 text-[9px] font-semibold text-indigo-300 hover:bg-indigo-950/60">Refresh</button>
+                        </div>
+                        <div id="api-monitor-summary" class="text-[10px] text-slate-400">Menunggu telemetry router…</div>
+                        <div id="api-monitor-endpoints" class="space-y-1"></div>
+                        <div id="api-monitor-recent" class="space-y-1 border-t border-slate-800 pt-2"></div>
+                    </section>
                 <p class="text-[9px] text-slate-500">Restart perangkat hanya ditandai jika ada bukti eksplisit; inisialisasi ulang Wi-Fi tidak dianggap reboot. Skor kualitas merupakan estimasi dari metrik sinyal, bukan pengukuran ISP.</p>
             </div>
         </section>
