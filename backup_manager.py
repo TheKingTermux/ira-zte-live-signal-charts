@@ -212,15 +212,30 @@ class TktBackupManager:
         self.recovery_dir = self.backup_root / "recovery"
         self.state_file = self.auto_dir / "backup_state.json"
         self._lock = threading.RLock()
+        self._progress_lock = threading.Lock()
+        self._operation_progress = {"stage": "Siap", "percent": 0, "done": True, "error": None}
         self._pending_import = None
         self._last_error = None
         self._last_result = None
+
+    def _set_progress(self, stage, percent, done=False, error=None):
+        with self._progress_lock:
+            self._operation_progress = {
+                "stage": str(stage), "percent": max(0, min(100, int(percent))),
+                "done": bool(done), "error": str(error)[:500] if error else None,
+                "updated_at": _utc_now(),
+            }
+
+    def operation_status(self):
+        with self._progress_lock:
+            return dict(self._operation_progress)
 
     def source_paths(self):
         return {name: self.data_dir / name for name in ("config.json", "history.json", "device.json", "keylog.json", "data_usage.json")}
 
     def _collect(self, categories=None):
         selected = set(categories or set(KNOWN_FILES.values()))
+        self._set_progress("Membaca sumber data aktif", 15)
         payloads, missing = {}, []
         preference_source = {}
         paths = self.source_paths()
@@ -260,6 +275,7 @@ class TktBackupManager:
                 missing.append("preferences.json")
         if not payloads:
             raise ValueError("Tidak ada data aplikasi yang tersedia untuk dibackup.")
+        self._set_progress("Menyiapkan manifest dan checksum", 35)
         return payloads, missing
 
     def _build_zip(self, categories=None):
@@ -292,6 +308,7 @@ class TktBackupManager:
             raw = spool.read(MAX_ARCHIVE_BYTES + 1)
         if len(raw) > MAX_ARCHIVE_BYTES:
             raise ValueError("Ukuran backup melebihi batas 64 MB.")
+        self._set_progress("Arsip ZIP selesai dibuat", 65)
         return raw
 
     @staticmethod
@@ -380,17 +397,25 @@ class TktBackupManager:
 
     def export(self, destination, categories=None, password=None):
         with self._lock:
-            raw = self._build_zip(categories)
-            if password:
-                raw = self._encrypt(raw, password)
-            destination = Path(destination).expanduser().resolve()
-            if destination.suffix.lower() != ".tkt":
-                destination = destination.with_suffix(".tkt")
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            _atomic_write(destination, raw)
-            # Re-open and verify before reporting success.
-            preview = self.inspect(destination, password=password)
-            return {"success": True, "path": str(destination), "size_bytes": destination.stat().st_size, "preview": preview}
+            try:
+                self._set_progress("Memulai ekspor backup", 5)
+                raw = self._build_zip(categories)
+                if password:
+                    self._set_progress("Mengenkripsi arsip AES-256-GCM", 75)
+                    raw = self._encrypt(raw, password)
+                destination = Path(destination).expanduser().resolve()
+                if destination.suffix.lower() != ".tkt":
+                    destination = destination.with_suffix(".tkt")
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                self._set_progress("Menulis file backup", 85)
+                _atomic_write(destination, raw)
+                self._set_progress("Memverifikasi checksum dan isi arsip", 95)
+                preview = self.inspect(destination, password=password)
+                self._set_progress("Backup selesai dan terverifikasi", 100, done=True)
+                return {"success": True, "path": str(destination), "size_bytes": destination.stat().st_size, "preview": preview}
+            except Exception as exc:
+                self._set_progress("Ekspor backup gagal", 0, done=True, error=f"{type(exc).__name__}: {exc}")
+                raise
 
     def _read_archive(self, path, password=None):
         path = Path(path).expanduser().resolve()
