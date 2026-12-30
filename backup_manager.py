@@ -52,6 +52,8 @@ SENSITIVE_CONFIG_KEYS = {
     "router_remember_password", "router_auto_login", "password", "password_protected",
     "cookie", "session_token", "router_session_token", "sessiontoken", "webtoken",
 }
+SENSITIVE_KEY_PARTS = ("password", "passwd", "cookie", "token", "secret",
+                       "credential", "authorization", "apikey", "privatekey", "session")
 
 
 def _utc_now():
@@ -72,14 +74,15 @@ def _json_bytes(value):
 
 def _redact_sensitive(value):
     """Recursively remove credentials and session material from every exported JSON source."""
-    sensitive = SENSITIVE_CONFIG_KEYS | {
-        "token", "auth_token", "access_token", "refresh_token", "csrf_token",
-        "authorization", "set_cookie", "session", "sessionid", "session_id",
-        "private_key", "api_key", "secret",
-    }
+    sensitive = {''.join(ch for ch in key.lower() if ch.isalnum()) for key in SENSITIVE_CONFIG_KEYS}
     if isinstance(value, dict):
-        return {str(key): _redact_sensitive(item) for key, item in value.items()
-                if str(key).strip().lower() not in sensitive}
+        clean = {}
+        for key, item in value.items():
+            normalized = ''.join(ch for ch in str(key).lower() if ch.isalnum())
+            if normalized in sensitive or any(part in normalized for part in SENSITIVE_KEY_PARTS):
+                continue
+            clean[str(key)] = _redact_sensitive(item)
+        return clean
     if isinstance(value, list):
         return [_redact_sensitive(item) for item in value]
     return value
