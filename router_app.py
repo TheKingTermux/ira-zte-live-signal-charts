@@ -471,9 +471,9 @@ HTML_CONTENT = """
                     <section id="extra-group-wifi" class="min-w-0 space-y-2">
                         <div class="h-10 rounded-lg border-t-2 border-violet-500 bg-violet-950/30 px-1 py-2 text-center text-[10px] font-bold text-violet-200 flex items-center justify-center">Nama Wi-Fi &amp; Perangkat</div>
                         <div class="space-y-2">
-                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-24-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-24-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: — · Perangkat: —
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 2.4 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-24" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-24-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-24-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: —
 Channel: — · Max. Association: —</div></div>
-                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-5-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-5-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: — · Perangkat: —
+                            <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-violet-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Wi-Fi 5 GHz</div><div class="flex items-center justify-center gap-2 mt-1"><div id="extra-wifi-5" class="text-sm font-bold text-violet-200 break-all">Menunggu…</div><span id="extra-wifi-5-status" class="wifi-status-pill wifi-status-unknown">—</span></div><div id="extra-wifi-5-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed whitespace-pre-line">Auth: —
 Channel: — · Max. Association: —</div></div>
                             <div class="sub-card min-h-24 bg-slate-950/70 p-3 rounded-xl border border-emerald-900/50 text-center flex flex-col justify-center"><div class="text-[9px] uppercase font-semibold text-slate-400">Perangkat Terhubung</div><div id="extra-wifi-users" class="text-sm font-bold text-emerald-300 mt-1">—</div><div id="extra-wifi-users-detail" class="text-[10px] text-slate-400 mt-2 leading-relaxed">Wi-Fi: — · LAN: — · Offline: —</div></div>
                         </div>
@@ -4409,8 +4409,8 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                 return String(disabled) === '1' ? 'OFF' : 'ON';
             };
             const authLabel = value => value === undefined ? '—' : String(value);
-            const renderWifiBand = (band, ssidKey, authKey, disabledKey, countKey) => {
-                const ssid = wifiField(ssidKey), auth = wifiField(authKey), count = wifiField(countKey);
+            const renderWifiBand = (band, ssidKey, authKey, disabledKey) => {
+                const ssid = wifiField(ssidKey), auth = wifiField(authKey);
                 const nameEl = document.getElementById('extra-wifi-' + band);
                 const detailEl = document.getElementById('extra-wifi-' + band + '-detail');
                 const statusEl = document.getElementById('extra-wifi-' + band + '-status');
@@ -4419,10 +4419,10 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                 if (statusEl) { const isOn = status === 'ON', isOff = status === 'OFF'; statusEl.className = 'wifi-status-pill ' + (isOn ? 'wifi-status-on' : isOff ? 'wifi-status-off' : 'wifi-status-unknown'); statusEl.textContent = isOn ? '✓ ON' : isOff ? '✕ OFF' : '—'; }
                 const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
                 const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
-                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + '\\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + '\\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
             };
-            renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
-            renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
+            renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled');
+            renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled');
             const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
             const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
             if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
@@ -4605,7 +4605,7 @@ reconcileUsageCounters({
             if(el('insight-log-note'))el('insight-log-note').textContent=log.note||log.error||'Login router diperlukan.';
             const liveEvents=Array.isArray(log.events)?log.events.slice(-200):[];
             if(liveEvents.length){persistedKeylogEvents=liveEvents;saveMonitoringFile('keylog',{version:1,events:persistedKeylogEvents});}
-            const events=(liveEvents.length?liveEvents:persistedKeylogEvents).slice(-6).reverse();
+            const events=(liveEvents.length?liveEvents:persistedKeylogEvents).slice(-200).reverse();
             if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
             const onlineRoot=r['zwrt_router.api.router_wireless_access_list']||{};
             const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
@@ -7228,7 +7228,7 @@ class Api:
         service_terms = ("notifydaemonready", "load_wireless_config_to_current",
                          "handle_wlan_config_init", "reload_wireless_and_diff_config")
         explicit, service_events = [], []
-        for line in lines[-20000:]:
+        for line in lines:
             match = re.match(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\s*:\s*(.*)$", line.strip())
             if not match:
                 continue
@@ -7244,7 +7244,7 @@ class Api:
                                        "confidence": "low", "description": message[:180]})
         # Keep both explicit boot markers and service initializations. Service events remain
         # low-confidence observations and are never treated as proof of a device reboot.
-        events = sorted(explicit + service_events, key=lambda item: item["timestamp"])[-40:]
+        events = sorted(explicit + service_events, key=lambda item: item["timestamp"])
         return {
             "available": True,
             "line_count": len(lines),
