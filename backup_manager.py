@@ -559,7 +559,7 @@ class TktBackupManager:
                         value = _merge_values(local, value, merge_stats)
                         value["router_ip"] = local.get("router_ip", value.get("router_ip"))
                 elif mode == "merge" and status == "present":
-                    value = _merge_values(local, value)
+                    value = _merge_values(local, value, merge_stats)
                 _validate_json_file(name, value)
                 staged[name] = _json_bytes(value)
             if not staged:
