@@ -878,7 +878,7 @@ class TktBackupManager:
             if failures:
                 try:
                     import winreg
-                    run_key_path = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+                    run_key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
                     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, run_key_path, 0,
                                             winreg.KEY_SET_VALUE) as run_key:
                         winreg.SetValueEx(run_key, "IRA ZTE Live Signal Charts Auto Backup", 0,
@@ -934,7 +934,7 @@ class TktBackupManager:
                 try:
                     import winreg
                     with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
-                                        r"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                                        r"Software\Microsoft\Windows\CurrentVersion\Run",
                                         0, winreg.KEY_READ) as run_key:
                         winreg.QueryValueEx(run_key, "IRA ZTE Live Signal Charts Auto Backup")
                     fallback_ok = True
