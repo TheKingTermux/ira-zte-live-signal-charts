@@ -718,14 +718,25 @@ class TktBackupManager:
                 except Exception:
                     continue
             valid.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+            retention_errors = []
             for old in valid[7:]:
                 try:
                     old.unlink()
-                except OSError:
-                    pass
+                except OSError as exc:
+                    retention_errors.append(f"{old.name}: {type(exc).__name__}: {exc}")
+            retained_count = 0
+            for candidate in self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"):
+                try:
+                    self.inspect(candidate)
+                    retained_count += 1
+                except Exception:
+                    continue
+            retention_error = "; ".join(retention_errors)[:500] if retention_errors else None
             self._write_state(last_success_epoch=time.time(), last_backup=target.name,
-                              last_backup_at=_utc_now(), retained_count=min(7, len(valid)), last_error=None)
-            return {"success": True, "path": str(target), "retained_count": min(7, len(valid))}
+                              last_backup_at=_utc_now(), retained_count=retained_count,
+                              last_error=None, retention_error=retention_error)
+            return {"success": True, "path": str(target), "retained_count": retained_count,
+                    "retention_error": retention_error}
         except Exception as exc:
             self._last_error = f"{type(exc).__name__}: {exc}"
             self._write_state(last_error=self._last_error)
@@ -798,7 +809,7 @@ class TktBackupManager:
                 "last_error": state.get("last_error"), "automatic_count": len(files),
                 "automatic_backups": files, "automatic_directory": str(self.auto_dir),
                 "task": task, "schedule_error": state.get("schedule_error"),
-                "retention": 7}
+                "retention_error": state.get("retention_error"), "retention": 7}
 
     def delete_automatic(self):
         removed = 0
