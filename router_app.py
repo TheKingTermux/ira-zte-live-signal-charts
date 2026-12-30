@@ -660,7 +660,6 @@ Channel: — · Max. Association: —</div></div>
                 </div>
                 <!-- Tab: Monitoring -->
                 <div id="tab-monitoring" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
-                    <p class="text-[10px] text-slate-400">Insight router, riwayat sinyal, perangkat terhubung, dan event sistem.</p>
                     <section id="router-insights" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <div class="p-3 space-y-3">
                 <h3 class="text-xs font-bold text-emerald-300">🧭 ROUTER INSIGHTS</h3>
