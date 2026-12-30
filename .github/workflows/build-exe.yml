@@ -89,6 +89,7 @@ jobs:
         run: >-
           python -m PyInstaller --clean --noconfirm --onefile --windowed
           --collect-all webview
+          --collect-all cryptography
           --add-data "build-assets/frontend;frontend"
           --icon "build-assets/icons/IRA ZTE Live Signal Charts.ico"
           --version-file build-assets/version_info.txt
