@@ -29,6 +29,7 @@ MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_FILE_BYTES = 16 * 1024 * 1024
 MAX_ENTRIES = 16
 KDF_ITERATIONS = 600_000
+SCHEMA_MIGRATIONS = {}
 TASK_NAME = "IRA ZTE Live Signal Charts Automatic Backup"
 KNOWN_FILES = {
     "config.json": "configuration",
@@ -137,9 +138,8 @@ def _migrate_archive_payloads(schema_version, payloads):
     """Schema migration dispatcher. Add a (version -> migration) step when schema advances."""
     version = int(schema_version)
     migrated = dict(payloads)
-    migrations = {}
     while version < SCHEMA_VERSION:
-        migration = migrations.get(version)
+        migration = SCHEMA_MIGRATIONS.get(version)
         if migration is None:
             raise ValueError(f"Tidak ada migrasi backup dari schema {version} ke {version + 1}.")
         migrated = migration(migrated)
@@ -328,6 +328,8 @@ class TktBackupManager:
             cipher = raw[offset + 4 + header_len:]
             plain = AESGCM(key).decrypt(nonce, cipher, ENCRYPTED_MAGIC + header_bytes)
             return plain, True
+        except ModuleNotFoundError as exc:
+            raise RuntimeError("Modul cryptography belum tersedia untuk membuka Encrypted Backup.") from exc
         except Exception as exc:
             raise ValueError("Password salah atau autentikasi Encrypted Backup gagal.") from exc
 
@@ -394,6 +396,17 @@ class TktBackupManager:
             manifest = json.loads(manifest.decode("utf-8"))
         except Exception as exc:
             raise ValueError("manifest.json rusak.") from exc
+        if not isinstance(manifest, dict):
+            raise ValueError("Root manifest.json harus berupa objek.")
+        metadata_raw = payloads.get("metadata.json")
+        if not metadata_raw:
+            raise ValueError("metadata.json tidak ditemukan.")
+        try:
+            metadata = json.loads(metadata_raw.decode("utf-8"))
+        except Exception as exc:
+            raise ValueError("metadata.json rusak.") from exc
+        if not isinstance(metadata, dict) or metadata.get("app_name") != "IRA ZTE Live Signal Charts":
+            raise ValueError("metadata.json tidak valid.")
         if manifest.get("format") != FORMAT_ID:
             raise ValueError("Format backup bukan IRA ZTE Live Signal Charts.")
         schema = int(manifest.get("schema_version", 0))
@@ -406,12 +419,19 @@ class TktBackupManager:
             raise ValueError("Manifest memuat file yang tidak dikenal.")
         if encrypted:
             encryption = manifest.get("encryption", {})
-            if not isinstance(encryption, dict) or encryption.get("enabled") is not True or encryption.get("algorithm") != "AES-256-GCM":
+            if (not isinstance(encryption, dict) or encryption.get("enabled") is not True
+                    or encryption.get("algorithm") != "AES-256-GCM"
+                    or encryption.get("kdf") != "PBKDF2-HMAC-SHA256"
+                    or not 100_000 <= int(encryption.get("iterations", 0)) <= 2_000_000
+                    or len(str(encryption.get("salt", ""))) != 32
+                    or len(str(encryption.get("nonce", ""))) != 24):
                 raise ValueError("Metadata enkripsi pada manifest tidak cocok.")
         elif manifest.get("encryption", {}).get("enabled") is True:
             raise ValueError("Manifest menyatakan terenkripsi tetapi file tidak memakai envelope enkripsi.")
         payloads = _migrate_archive_payloads(schema, payloads)
         for name, entry in files.items():
+            if not isinstance(entry, dict) or entry.get("category") != KNOWN_FILES[name]:
+                raise ValueError(f"Metadata file {name} pada manifest tidak valid.")
             data = payloads.get(name)
             if data is None:
                 raise ValueError(f"File {name} yang tercantum di manifest hilang.")
