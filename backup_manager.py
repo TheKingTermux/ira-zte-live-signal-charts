@@ -368,7 +368,7 @@ class TktBackupManager:
     @staticmethod
     def _decrypt(raw, password):
         if not raw.startswith(ENCRYPTED_MAGIC):
-            return raw, False
+            return raw, False, None
         if not password:
             raise ValueError("Backup terenkripsi. Masukkan password backup.")
         try:
@@ -391,7 +391,7 @@ class TktBackupManager:
             key = pbkdf2_hmac("sha256", password.encode("utf-8"), salt, iterations, dklen=32)
             cipher = raw[offset + 4 + header_len:]
             plain = AESGCM(key).decrypt(nonce, cipher, ENCRYPTED_MAGIC + header_bytes)
-            return plain, True
+            return plain, True, header
         except (ModuleNotFoundError, ImportError) as exc:
             raise RuntimeError("Modul cryptography belum tersedia untuk membuka Encrypted Backup.") from exc
         except ValueError:
@@ -428,7 +428,7 @@ class TktBackupManager:
         if path.stat().st_size > MAX_ARCHIVE_BYTES + 1024 * 1024:
             raise ValueError("File backup melebihi batas ukuran.")
         raw = path.read_bytes()
-        plain, encrypted = self._decrypt(raw, password)
+        plain, encrypted, encryption_header = self._decrypt(raw, password)
         if len(plain) > MAX_ARCHIVE_BYTES:
             raise ValueError("Isi backup melebihi batas ukuran 64 MB.")
         try:
@@ -494,12 +494,10 @@ class TktBackupManager:
         if encrypted:
             encryption = manifest.get("encryption", {})
             if (not isinstance(encryption, dict) or encryption.get("enabled") is not True
-                    or encryption.get("algorithm") != "AES-256-GCM"
-                    or encryption.get("kdf") != "PBKDF2-HMAC-SHA256"
-                    or not 100_000 <= int(encryption.get("iterations", 0)) <= 2_000_000
-                    or len(str(encryption.get("salt", ""))) != 32
-                    or len(str(encryption.get("nonce", ""))) != 24):
-                raise ValueError("Metadata enkripsi pada manifest tidak cocok.")
+                    or not isinstance(encryption_header, dict)
+                    or any(encryption.get(key) != encryption_header.get(key)
+                           for key in ("algorithm", "kdf", "iterations", "salt", "nonce"))):
+                raise ValueError("Metadata enkripsi pada manifest tidak cocok dengan envelope.")
         elif manifest.get("encryption", {}).get("enabled") is True:
             raise ValueError("Manifest menyatakan terenkripsi tetapi file tidak memakai envelope enkripsi.")
         for name, entry in files.items():
