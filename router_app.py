@@ -843,7 +843,7 @@ Channel: — · Max. Association: —</div></div>
                     </section>
                     <section class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-2">
                         <h4 class="text-[11px] font-bold text-violet-300">Automatic Backup · Retention 7</h4>
-                        <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup harian sekitar pukul 03.00. Jika perangkat mati atau tugas terlewat, aplikasi membuat satu backup catch-up saat dibuka kembali. Waktu eksekusi tetap mengikuti kebijakan Windows dan status perangkat.</p>
+                        <p class="text-[10px] text-slate-400">Windows Task Scheduler memeriksa setiap 12 jam dan membuat backup bila sudah 11 jam sejak backup otomatis terakhir. Jika perangkat mati, sesi pengguna tidak aktif, atau tugas terlewat, aplikasi membuat satu backup catch-up saat dibuka kembali. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
                         <p id="backup-auto-status" class="text-[10px] text-slate-300 break-words">Memeriksa status…</p>
                         <p id="backup-auto-location" class="text-[9px] text-slate-500 break-all"></p>
                         <div class="grid grid-cols-2 gap-2">
@@ -6533,7 +6533,10 @@ class Api:
     def _backup_startup_maintenance(self):
         try:
             schedule = self._backup_manager.ensure_windows_task()
-            if not schedule.get("success") and schedule.get("supported"):
+            if schedule.get("success"):
+                self._backup_manager._write_state(schedule_error=None)
+            elif schedule.get("supported"):
+                self._backup_manager._write_state(schedule_error=schedule.get("error", "Penjadwalan tidak tersedia."))
                 _write_startup_log("backup_schedule_warning", schedule.get("error", "Penjadwalan tidak tersedia."))
             result = self._backup_manager.run_auto_backup()
             _write_startup_log("backup_startup_check", json.dumps(result, ensure_ascii=False))
