@@ -4,8 +4,7 @@ on:
   issue_comment:
     types: [created]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   announce:
@@ -545,8 +544,7 @@ jobs:
       version: ${{ needs.prepare.outputs.tag }}
       source_ref: ${{ needs.prepare.outputs.source_ref }}
     secrets: inherit
-    permissions:
-      contents: read
+    permissions: {}
 
   build-apk:
     needs: prepare
@@ -631,9 +629,7 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       contains(fromJSON('["/build beta","/build stable"]'), github.event.comment.body)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
+    permissions: {}
     steps:
       - name: Generate Bot Token
         id: get_bug_bot_token
@@ -642,22 +638,12 @@ jobs:
           client-id: ${{ secrets.BOT_APP_ID }}
           private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           permission-contents: write
-      - name: Generate Bot Token (baca status workflow run)
-        id: get_actions_token
-        # Opsional: bila GitHub App belum diberi izin Actions: read, langkah ini gagal tanpa menggagalkan job,
-        # dan status run dibaca dengan GITHUB_TOKEN (hanya membaca; tidak membuat atau mengirim apa pun).
-        continue-on-error: true
-        uses: actions/create-github-app-token@v3
-        with:
-          client-id: ${{ secrets.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
           permission-actions: read
       - name: Delete temporary build branches
         uses: actions/github-script@v7
         env:
           BUILD_BRANCH: ${{ needs.prepare.outputs.source_ref }}
-          BOT_READ_TOKEN: ${{ steps.get_actions_token.outputs.token }}
-          RUN_TOKEN: ${{ github.token }}
+          BOT_TOKEN: ${{ steps.get_bug_bot_token.outputs.token }}
         with:
           github-token: ${{ steps.get_bug_bot_token.outputs.token }}
           script: |
@@ -667,25 +653,18 @@ jobs:
             const known = process.env.BUILD_BRANCH || '';
             const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-            // Catatan: github-script v7 hanya menyediakan github, context, core, exec, glob, io, dan require.
-            // getOctokit TIDAK tersedia, jadi status workflow run dibaca langsung dengan fetch (Node 20).
-            // Urutan token: bot pribadi (GitHub App, izin Actions: read) lebih dulu; GITHUB_TOKEN hanya cadangan
-            // BACA-SAJA bila token bot tidak ada/ditolak.
-            const requestRun = (token, runId) => fetch('https://api.github.com/repos/' + owner + '/' + repo + '/actions/runs/' + runId, {
+            // Status run dibaca langsung dengan fetch dan wajib memakai token GitHub App pribadi.
+            const requestRun = (runId) => fetch('https://api.github.com/repos/' + owner + '/' + repo + '/actions/runs/' + runId, {
               headers: {
-                Authorization: 'Bearer ' + token,
+                Authorization: 'Bearer ' + process.env.BOT_TOKEN,
                 Accept: 'application/vnd.github+json',
                 'X-GitHub-Api-Version': '2022-11-28',
                 'User-Agent': 'ira-zte-release-cleanup'
               }
             });
             const runStatus = async (runId) => {
-              let response = null;
-              if (process.env.BOT_READ_TOKEN) response = await requestRun(process.env.BOT_READ_TOKEN, runId);
-              if ((!response || response.status === 401 || response.status === 403) && process.env.RUN_TOKEN) {
-                response = await requestRun(process.env.RUN_TOKEN, runId);
-              }
-              if (!response) throw new Error('tidak ada token untuk membaca status run');
+              if (!process.env.BOT_TOKEN) throw new Error('GitHub App token pribadi tidak tersedia untuk membaca status run');
+              const response = await requestRun(runId);
               if (response.status === 404) return 'missing';
               if (!response.ok) throw new Error('HTTP ' + response.status);
               const data = await response.json();
