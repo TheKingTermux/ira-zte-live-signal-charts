@@ -859,6 +859,8 @@ class TktBackupManager:
                 (["schtasks", "/Create", "/SC", "ONLOGON", "/TN", TASK_LOGON_NAME,
                   "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "catch-up saat login Windows"),
             ]
+            failures = []
+            registered = []
             for args, label in commands:
                 result = subprocess.run(
                     args, capture_output=True, text=True, timeout=20,
@@ -866,13 +868,42 @@ class TktBackupManager:
                 )
                 if result.returncode != 0:
                     message = (result.stderr or result.stdout or f"Task Scheduler menolak {label}.").strip()
+                    failures.append(f"{label}: {message[:300]}")
                     self._log_event("scheduler_registration_failed", f"{label}: {message[:400]}",
                                     level="warning", task_label=label, return_code=result.returncode)
-                    return {"success": False, "supported": True, "error": f"{label}: {message[:400]}"}
-            self._log_event("scheduler_registered", "Task Scheduler berhasil didaftarkan.",
-                            level="success", triggers=["periodic_12h", "on_logon"])
+                else:
+                    registered.append(label)
+
+            fallback = False
+            if failures:
+                try:
+                    import winreg
+                    run_key_path = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+                    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, run_key_path, 0,
+                                            winreg.KEY_SET_VALUE) as run_key:
+                        winreg.SetValueEx(run_key, "IRA ZTE Live Signal Charts Auto Backup", 0,
+                                          winreg.REG_SZ, command)
+                    fallback = True
+                    self._log_event("scheduler_logon_fallback_registered",
+                                    "Fallback backup saat login berhasil didaftarkan melalui HKCU Run.",
+                                    level="success", registered_triggers=registered,
+                                    failed_triggers=failures)
+                except Exception as fallback_error:
+                    self._log_event("scheduler_logon_fallback_failed",
+                                    f"{type(fallback_error).__name__}: {fallback_error}",
+                                    level="error", failed_triggers=failures)
+                    return {"success": False, "supported": True,
+                            "error": "; ".join(failures)[:500] + "; fallback login gagal: " +
+                                     f"{type(fallback_error).__name__}: {fallback_error}"}
+
+            self._log_event("scheduler_registered",
+                            "Penjadwalan backup berhasil dikonfigurasi.",
+                            level="success", triggers=registered,
+                            logon_fallback=fallback)
             return {"success": True, "supported": True,
-                    "schedule": "Pemeriksaan periodik setiap 12 jam + catch-up saat login; backup setelah 11 jam sejak backup terakhir."}
+                    "schedule": ("Task Scheduler: " + ", ".join(registered) if registered else
+                                 "Fallback login Windows (HKCU Run)") +
+                                "; pemeriksaan backup berkala juga berjalan selama aplikasi terbuka."}
         except Exception as exc:
             self._log_event("scheduler_registration_error", f"{type(exc).__name__}: {exc}", level="error")
             return {"success": False, "supported": True, "error": f"{type(exc).__name__}: {exc}"}
@@ -899,8 +930,23 @@ class TktBackupManager:
                     errors.append((query_periodic.stderr or query_periodic.stdout or "Jadwal periodik belum tersedia.").strip())
                 if query_logon.returncode != 0:
                     errors.append((query_logon.stderr or query_logon.stdout or "Catch-up saat login belum tersedia.").strip())
-                task = {"success": task_ok, "supported": True,
-                        "status": "Terjadwal (periodik + logon)" if task_ok else "Jadwal belum lengkap",
+                fallback_ok = False
+                try:
+                    import winreg
+                    with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                        r"Software\\Microsoft\\Windows\\CurrentVersion\\Run",
+                                        0, winreg.KEY_READ) as run_key:
+                        winreg.QueryValueEx(run_key, "IRA ZTE Live Signal Charts Auto Backup")
+                    fallback_ok = True
+                except OSError:
+                    pass
+                task = {"success": task_ok or fallback_ok, "supported": True,
+                        "status": ("Terjadwal (periodik + logon)" if task_ok else
+                                   "Fallback login aktif; pemeriksaan berkala saat aplikasi terbuka" if fallback_ok else
+                                   "Jadwal belum lengkap"),
+                        "periodic": query_periodic.returncode == 0,
+                        "logon_task": query_logon.returncode == 0,
+                        "logon_fallback": fallback_ok,
                         "error": None if task_ok else "; ".join(errors)[:400]}
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
