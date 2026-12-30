@@ -97,8 +97,25 @@ def _atomic_write(path, data):
             pass
 
 
+def _list_identity(item):
+    if not isinstance(item, dict):
+        return _canonical(item)
+    for key in ("id", "event_id"):
+        if item.get(key) not in (None, ""):
+            return (key, str(item[key]))
+    if item.get("timestamp") not in (None, ""):
+        return ("timestamp", str(item.get("timestamp")), str(item.get("type") or item.get("event") or ""))
+    if item.get("day") not in (None, ""):
+        return ("day", str(item["day"]))
+    if item.get("date") not in (None, ""):
+        return ("date", str(item["date"]))
+    if item.get("mac") not in (None, ""):
+        return ("mac", str(item["mac"]).strip().lower())
+    return _canonical(item)
+
+
 def _merge_values(local, incoming):
-    """Conservative recursive merge; local scalar values win on conflicts."""
+    """Recursive merge with stable record identity; local values win conflicts."""
     if isinstance(local, dict) and isinstance(incoming, dict):
         result = dict(local)
         for key, value in incoming.items():
@@ -106,9 +123,9 @@ def _merge_values(local, incoming):
         return result
     if isinstance(local, list) and isinstance(incoming, list):
         result = list(local)
-        seen = {_canonical(item) for item in result}
+        seen = {_list_identity(item) for item in result}
         for item in incoming:
-            marker = _canonical(item)
+            marker = _list_identity(item)
             if marker not in seen:
                 result.append(item)
                 seen.add(marker)
@@ -123,9 +140,6 @@ def _validate_json_file(name, value):
     }[name]
     if not isinstance(value, expected):
         raise ValueError(f"Format isi {name} tidak sesuai.")
-    if name == "config.json":
-        if any(k in value for k in SENSITIVE_CONFIG_KEYS):
-            raise ValueError("config.json berisi field sensitif yang tidak boleh dipindahkan.")
     if name == "preferences.json":
         if set(value) - PORTABLE_PREFERENCE_KEYS:
             raise ValueError("preferences.json berisi preferensi yang tidak diizinkan.")
@@ -151,6 +165,7 @@ class TktBackupManager:
     def _collect(self, categories=None):
         selected = set(categories or set(KNOWN_FILES.values()))
         payloads, missing = {}, []
+        preference_source = {}
         paths = self.source_paths()
         for name, category in KNOWN_FILES.items():
             if category not in selected:
@@ -168,19 +183,18 @@ class TktBackupManager:
                 value = {k: v for k, v in value.items() if k not in SENSITIVE_CONFIG_KEYS}
                 ui = value.get("ui_settings")
                 if isinstance(ui, dict):
+                    preference_source = {k: v for k, v in ui.items() if k in PORTABLE_PREFERENCE_KEYS}
                     value.pop("ui_settings", None)
             _validate_json_file(name, value)
             payloads[name] = _json_bytes(value)
         if "preferences" in selected:
-            config = {}
-            if "config.json" in payloads:
-                config = json.loads(payloads["config.json"].decode("utf-8"))
-            else:
+            prefs = preference_source
+            if "config.json" not in payloads:
                 config_path = self.source_paths()["config.json"]
                 config_value, config_status = _safe_json(config_path)
                 if config_status == "present" and isinstance(config_value, dict):
-                    config = {k: v for k, v in config_value.items() if k not in SENSITIVE_CONFIG_KEYS}
-            prefs = config.get("ui_settings", {}) if isinstance(config, dict) else {}
+                    ui = config_value.get("ui_settings", {})
+                    prefs = {k: v for k, v in ui.items() if k in PORTABLE_PREFERENCE_KEYS} if isinstance(ui, dict) else {}
             if prefs:
                 prefs = {k: v for k, v in prefs.items() if k in PORTABLE_PREFERENCE_KEYS}
                 _validate_json_file("preferences.json", prefs)
@@ -255,6 +269,20 @@ class TktBackupManager:
             "salt": salt.hex(),
             "nonce": nonce.hex(),
         }
+        # Store KDF and nonce metadata in manifest as required by the portable format.
+        from io import BytesIO
+        rewritten = BytesIO()
+        with zipfile.ZipFile(BytesIO(raw), "r") as source, zipfile.ZipFile(rewritten, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:
+            for info in source.infolist():
+                data = source.read(info.filename)
+                if info.filename == "manifest.json":
+                    manifest = json.loads(data.decode("utf-8"))
+                    manifest["encryption"] = {"enabled": True, **header}
+                    data = _json_bytes(manifest)
+                target.writestr(info.filename, data)
+        raw = rewritten.getvalue()
+        if len(raw) > MAX_ARCHIVE_BYTES:
+            raise ValueError("Ukuran backup terenkripsi melebihi batas 64 MB.")
         header_bytes = _json_bytes(header)
         ciphertext = AESGCM(key).encrypt(nonce, raw, ENCRYPTED_MAGIC + header_bytes)
         return ENCRYPTED_MAGIC + len(header_bytes).to_bytes(4, "big") + header_bytes + ciphertext
@@ -362,6 +390,12 @@ class TktBackupManager:
             raise ValueError("Daftar file manifest tidak valid.")
         if set(files) - set(KNOWN_FILES):
             raise ValueError("Manifest memuat file yang tidak dikenal.")
+        if encrypted:
+            encryption = manifest.get("encryption", {})
+            if not isinstance(encryption, dict) or encryption.get("enabled") is not True or encryption.get("algorithm") != "AES-256-GCM":
+                raise ValueError("Metadata enkripsi pada manifest tidak cocok.")
+        elif manifest.get("encryption", {}).get("enabled") is True:
+            raise ValueError("Manifest menyatakan terenkripsi tetapi file tidak memakai envelope enkripsi.")
         for name, entry in files.items():
             data = payloads.get(name)
             if data is None:
@@ -372,6 +406,8 @@ class TktBackupManager:
                 value = json.loads(data.decode("utf-8"))
             except Exception as exc:
                 raise ValueError(f"Isi {name} bukan JSON valid.") from exc
+            if name == "config.json" and any(k in value for k in SENSITIVE_CONFIG_KEYS):
+                raise ValueError("config.json berisi field sensitif yang tidak boleh dipindahkan.")
             _validate_json_file(name, value)
         if set(payloads) - {"manifest.json", "metadata.json"} != set(files):
             raise ValueError("Isi arsip dan daftar file manifest tidak cocok.")
