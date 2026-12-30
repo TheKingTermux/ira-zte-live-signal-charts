@@ -32,6 +32,7 @@ MAX_ENTRIES = 16
 KDF_ITERATIONS = 600_000
 SCHEMA_MIGRATIONS = {}
 TASK_NAME = "IRA ZTE Live Signal Charts Automatic Backup"
+TASK_LOGON_NAME = "IRA ZTE Live Signal Charts Backup Catch-up on Logon"
 KNOWN_FILES = {
     "config.json": "configuration",
     "preferences.json": "preferences",
@@ -744,16 +745,22 @@ class TktBackupManager:
             else:
                 script = Path(sys.argv[0]).resolve()
                 command = f'"{sys.executable}" "{script}" --auto-backup'
-            result = subprocess.run(
-                ["schtasks", "/Create", "/SC", "HOURLY", "/MO", "12", "/TN", TASK_NAME,
-                 "/TR", command, "/F", "/RL", "LIMITED", "/IT"],
-                capture_output=True, text=True, timeout=20,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-            )
-            if result.returncode != 0:
-                message = (result.stderr or result.stdout or "Task Scheduler menolak pembuatan jadwal.").strip()
-                return {"success": False, "supported": True, "error": message[:500]}
-            return {"success": True, "supported": True, "schedule": "Pemeriksaan setiap 12 jam; backup setelah 11 jam sejak backup terakhir."}
+            commands = [
+                (["schtasks", "/Create", "/SC", "HOURLY", "/MO", "12", "/TN", TASK_NAME,
+                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "jadwal periodik 12 jam"),
+                (["schtasks", "/Create", "/SC", "ONLOGON", "/TN", TASK_LOGON_NAME,
+                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "catch-up saat login Windows"),
+            ]
+            for args, label in commands:
+                result = subprocess.run(
+                    args, capture_output=True, text=True, timeout=20,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+                if result.returncode != 0:
+                    message = (result.stderr or result.stdout or f"Task Scheduler menolak {label}.").strip()
+                    return {"success": False, "supported": True, "error": f"{label}: {message[:400]}"}
+            return {"success": True, "supported": True,
+                    "schedule": "Pemeriksaan periodik setiap 12 jam + catch-up saat login; backup setelah 11 jam sejak backup terakhir."}
         except Exception as exc:
             return {"success": False, "supported": True, "error": f"{type(exc).__name__}: {exc}"}
 
@@ -767,12 +774,21 @@ class TktBackupManager:
         task = {"success": False, "supported": os.name == "nt", "error": "Belum diperiksa."}
         if os.name == "nt":
             try:
-                query = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME, "/FO", "LIST"],
-                                       capture_output=True, text=True, timeout=10,
-                                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                task = {"success": query.returncode == 0, "supported": True,
-                        "status": "Terjadwal" if query.returncode == 0 else "Belum terjadwal",
-                        "error": None if query.returncode == 0 else (query.stderr or query.stdout or "Task Scheduler belum memiliki tugas backup.").strip()[:400]}
+                query_periodic = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME, "/FO", "LIST"],
+                                                capture_output=True, text=True, timeout=10,
+                                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                query_logon = subprocess.run(["schtasks", "/Query", "/TN", TASK_LOGON_NAME, "/FO", "LIST"],
+                                             capture_output=True, text=True, timeout=10,
+                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                task_ok = query_periodic.returncode == 0 and query_logon.returncode == 0
+                errors = []
+                if query_periodic.returncode != 0:
+                    errors.append((query_periodic.stderr or query_periodic.stdout or "Jadwal periodik belum tersedia.").strip())
+                if query_logon.returncode != 0:
+                    errors.append((query_logon.stderr or query_logon.stdout or "Catch-up saat login belum tersedia.").strip())
+                task = {"success": task_ok, "supported": True,
+                        "status": "Terjadwal (periodik + logon)" if task_ok else "Jadwal belum lengkap",
+                        "error": None if task_ok else "; ".join(errors)[:400]}
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
         last_epoch = state.get("last_success_epoch")
