@@ -59,6 +59,9 @@ jobs:
           $smoke = Join-Path $env:RUNNER_TEMP "tkt-handler/shell-smoke.exe"
           cl /nologo /std:c++17 /EHsc tests/test_tkt_property_handler.cpp /link "/OUT:$smoke" ole32.lib shell32.lib shlwapi.lib propsys.lib
           if ($LASTEXITCODE -ne 0) { throw "Native Shell property handler smoke-test client failed to compile." }
+          Copy-Item -LiteralPath $smoke -Destination (Join-Path $fixture "sample.exe")
+          python scripts/generate_artifact_metadata.py --file (Join-Path $fixture "sample.exe") --title "CI Metadata Fixture" --subject "Native property-handler integration test" --author "CI Author" --owner "CI Owner" --keywords "CI,TKT,metadata" --signature-status unsigned --trust-status not_applicable --output (Join-Path $fixture "sample.exe.metadata.json")
+          if ($LASTEXITCODE -ne 0) { throw "Could not generate PE metadata fixture." }
           & $smoke "$env:RUNNER_TEMP/tkt-handler/tkt_property_handler.dll" $fixture
           if ($LASTEXITCODE -ne 0) { throw "Native Shell property handler COM property smoke test failed." }
       - name: Compile Python sources
