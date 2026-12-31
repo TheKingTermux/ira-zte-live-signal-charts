@@ -59,6 +59,17 @@ jobs:
           python -m pip install pyinstaller pywebview requests urllib3 pillow cryptography
       - name: Generate embedded Windows icon from source artwork
         run: python scripts/generate_app_icons.py --platform windows
+      - name: Set up MSVC for native Shell Property Handler
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile native TKT Explorer Property Handler
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path build-assets/native | Out-Null
+          cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp /link /OUT:build-assets/native/tkt_property_handler.dll propsys.lib windowsapp.lib ole32.lib shell32.lib
+          if ($LASTEXITCODE -ne 0) { throw "Native TKT property handler compilation failed." }
+          if (!(Test-Path build-assets/native/tkt_property_handler.dll)) { throw "Native property handler DLL was not produced." }
       # Metadata EXE: Task Manager menampilkan FileDescription ("IRA ZTE Live Signal Charts"), bukan nama berkas ber-garis-bawah.
       - name: Generate Windows version info
         shell: pwsh
@@ -81,7 +92,7 @@ jobs:
           --collect-all webview
           --collect-all cryptography
           --add-data "build-assets/frontend;frontend"
-          --add-data "build-assets/metadata.json;metadata"
+          --add-data "build-assets/metadata.json;metadata"\n          --add-binary "build-assets/native/tkt_property_handler.dll;native"
           --icon "build-assets/icons/IRA ZTE Live Signal Charts.ico"
           --version-file build-assets/version_info.txt
           --name "IRA ZTE Live Signal Charts"
@@ -133,6 +144,10 @@ jobs:
           "WINDOWS_CERT_PASSWORD=$($env:WINDOWS_CERT_PASSWORD)" >> $env:GITHUB_ENV
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
           "SIGNTOOL_PATH=$($signtool.FullName)" >> $env:GITHUB_ENV
+      - name: Sign native Explorer property handler
+        shell: pwsh
+        run: ./scripts/sign_windows_file.ps1 -File "build-assets/native/tkt_property_handler.dll"
+
       - name: Sign portable EXE
         shell: pwsh
         env:
