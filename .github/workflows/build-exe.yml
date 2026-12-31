@@ -208,8 +208,11 @@ jobs:
           }
           python scripts/generate_artifact_metadata.py --file $installer --title ([IO.Path]::GetFileName($installer)) --subject "Signed first-party Windows setup installer" --keywords "TheKingTermux,IRA,ZTE,Windows,Installer,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
           if ($LASTEXITCODE -ne 0) { throw "Installer metadata sidecar generation failed." }
-          python scripts/package_source_with_metadata.py --root . --output "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
+          $source = "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
+          python scripts/package_source_with_metadata.py --root . --output $source
           if ($LASTEXITCODE -ne 0) { throw "Source metadata archive generation failed." }
+          python scripts/generate_artifact_metadata.py --file $source --title "IRA ZTE Live Signal Charts Source" --subject "Source distribution archive with canonical sidecars" --keywords "TheKingTermux,IRA,ZTE,Source,ZIP" --signature-status unsigned --trust-status not_applicable
+          if ($LASTEXITCODE -ne 0) { throw "Source archive metadata sidecar generation failed." }
       - name: Remove signing certificate from runner
         if: always()
         shell: pwsh
@@ -229,5 +232,6 @@ jobs:
             dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe.metadata.json
             dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll.metadata.json
             dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip
+            dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip.metadata.json
           if-no-files-found: error
           retention-days: 14
