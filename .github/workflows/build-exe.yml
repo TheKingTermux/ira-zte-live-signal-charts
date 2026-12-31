@@ -145,7 +145,7 @@ jobs:
 
           Write-Host "[cert:2/6] Decoding PFX payload."
           $pfx = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.pfx"
-          $pfxBytes = [Convert]::FromBase64String(($env:WINDOWS_CERT_PFX_BASE64 -replace '\\s', ''))
+          $pfxBytes = [Convert]::FromBase64String(($env:WINDOWS_CERT_PFX_BASE64 -replace '\s', ''))
           if ($pfxBytes.Length -lt 128) { throw "Decoded PFX payload is unexpectedly small." }
           [IO.File]::WriteAllBytes($pfx, $pfxBytes)
           Remove-Variable pfxBytes
