@@ -236,7 +236,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID cl
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
 
-static HRESULT set_reg_if_empty(HKEY root,const std::wstring& path,const std::wstring& value) {
+static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& name,const std::wstring& value);\nstatic HRESULT set_reg_if_empty(HKEY root,const std::wstring& path,const std::wstring& value) {
     HKEY key=nullptr;
     LONG open=RegOpenKeyExW(root,path.c_str(),0,KEY_QUERY_VALUE|KEY_SET_VALUE,&key);
     if(open==ERROR_SUCCESS) {
@@ -294,7 +294,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
     const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     for (const auto* extension : extensions) {
         std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-        const std::wstring owner = (extension == std::wstring(L".tkt")) ? tktClsid : scriptClsid;
+        const std::wstring owner = (std::wstring(extension) == L".tkt") ? tktClsid : scriptClsid;
         delete_reg_if_matches(HKEY_CURRENT_USER,key,owner);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
