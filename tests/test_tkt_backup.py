@@ -104,16 +104,19 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertTrue(result["success"])
         self.assertEqual([event["event"] for event in restored["events"]], ["outage_started"])
 
-    def test_wan_diagnostics_rejects_invalid_schema_and_secret_fields(self):
+    def test_wan_diagnostics_rejects_invalid_schema_and_redacts_secret_fields(self):
         source = self.root / "wan_diagnostics.json"
         source.write_text(json.dumps({"schema_version": 2, "events": []}), encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "Skema wan_diagnostics"):
             self.manager.export(self.root / "invalid-wan.tkt")
         source.write_text(json.dumps({"schema_version": 1, "events": [
-            {"event": "bad", "session_token": "must-not-export"}
+            {"event": "bad", "timestamp": 1, "session_token": "must-not-export"}
         ]}), encoding="utf-8")
-        with self.assertRaisesRegex(ValueError, "kredensial|material sesi"):
-            self.manager.export(self.root / "secret-wan.tkt")
+        target = self.root / "secret-wan.tkt"
+        self.manager.export(target)
+        with zipfile.ZipFile(target) as archive:
+            saved = json.loads(archive.read("wan_diagnostics.json"))
+        self.assertNotIn("session_token", saved["events"][0])
 
     def test_nested_session_tokens_are_redacted(self):
         target = self.root / "redacted.tkt"
