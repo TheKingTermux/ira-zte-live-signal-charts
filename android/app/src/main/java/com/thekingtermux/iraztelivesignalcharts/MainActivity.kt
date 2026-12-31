@@ -684,6 +684,105 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getDataUsageJson(): String = readPrivateJson("data_usage.json")
         @JavascriptInterface fun saveDataUsageJson(json: String?): Boolean = savePrivateJson("data_usage.json", json)
 
+        private val wanDiagnosticFields = setOf(
+            "event", "timestamp", "reason", "trigger", "result", "status", "snapshot",
+            "duration_ms", "started_at", "ended_at", "platform", "app_version",
+            "session_state", "failure", "sequence"
+        )
+        private val wanSnapshotFields = setOf(
+            "tower_connected", "wan_connected", "internet_ok", "connection", "tower",
+            "internet", "network_type", "signalbar", "rsrp", "rssi", "rsrq", "sinr",
+            "pci", "band", "interface", "wan_ip", "ipv4", "dns_reachable",
+            "probe_status", "router_ip", "current_wan_status", "wan_active_band",
+            "wan_active_channel", "wan_active_cell", "mwan_wanlan1_wan_ifname",
+            "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway",
+            "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto",
+            "mwan_wanlan1_status", "mwan_wanlan1_link_mode", "nr5g_rsrp", "nr5g_rssi",
+            "nr5g_rsrq", "nr5g_snr", "nr5g_pci", "nr5g_cell_id"
+        )
+
+        @JavascriptInterface
+        fun getWanDiagnosticsJson(): String = synchronized(historyFileLock) {
+            val file = File(filesDir, "wan_diagnostics.json")
+            try {
+                val data = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8))
+                    else JSONObject().put("schema_version", 1).put("events", JSONArray())
+                if (data.optInt("schema_version") != 1 || data.optJSONArray("events") == null)
+                    throw IllegalArgumentException("Skema wan_diagnostics.json tidak valid.")
+                errorLog.add("wan_diagnostics", if (file.isFile) "read_loaded" else "read_missing",
+                    "WAN diagnostic archive read.", mapOf(
+                        "exists" to file.isFile,
+                        "event_count" to (data.optJSONArray("events")?.length() ?: 0),
+                        "size_bytes" to if (file.isFile) file.length() else 0L
+                    ), level = "info")
+                data.toString()
+            } catch (e: Exception) {
+                logError("wan_diagnostics", "read", e)
+                JSONObject().put("schema_version", 1).put("events", JSONArray())
+                    .put("read_error", e.javaClass.simpleName).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun appendWanDiagnosticEvent(raw: String?): Boolean = synchronized(historyFileLock) {
+            try {
+                val input = raw?.takeIf { it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= 64 * 1024 }
+                    ?: return@synchronized false
+                val source = JSONObject(input)
+                val event = JSONObject()
+                for (key in wanDiagnosticFields) {
+                    if (!source.has(key) || source.isNull(key)) continue
+                    if (key == "snapshot" && source.optJSONObject(key) != null) {
+                        val original = source.getJSONObject(key)
+                        val snapshot = JSONObject()
+                        for (safeKey in wanSnapshotFields) if (original.has(safeKey) && !original.isNull(safeKey)) {
+                            val value = original.opt(safeKey)
+                            if (value is String || value is Number || value is Boolean) snapshot.put(safeKey, value)
+                        }
+                        event.put("snapshot", snapshot)
+                    } else {
+                        val value = source.opt(key)
+                        if (value is String || value is Number || value is Boolean) {
+                            val safeValue = if (value is String) value.take(500)
+                                .replace(Regex("(password|token|cookie|authorization|secret|api[_-]?key)(\\s*[=:]\\s*)[^,\\s&}]+", RegexOption.IGNORE_CASE), "$1$2[REDACTED]")
+                                .replace(Regex("Bearer\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE), "Bearer [REDACTED]")
+                                else value
+                            event.put(key, safeValue)
+                        }
+                    }
+                }
+                if (!event.has("event")) event.put("event", "unknown")
+                if (!event.has("timestamp")) event.put("timestamp", System.currentTimeMillis())
+                val file = File(filesDir, "wan_diagnostics.json")
+                val data = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8))
+                    else JSONObject().put("schema_version", 1).put("events", JSONArray())
+                if (data.optInt("schema_version") != 1 || data.optJSONArray("events") == null)
+                    throw IllegalArgumentException("Skema wan_diagnostics.json tidak valid.")
+                val previous = data.getJSONArray("events")
+                val events = JSONArray()
+                for (i in (previous.length() - 1999).coerceAtLeast(0) until previous.length()) events.put(previous.get(i))
+                events.put(event)
+                val output = JSONObject().put("schema_version", 1)
+                    .put("updated_at", System.currentTimeMillis()).put("events", events)
+                val encoded = output.toString(2)
+                if (encoded.toByteArray(Charsets.UTF_8).size > 5 * 1024 * 1024)
+                    throw IllegalArgumentException("Ukuran wan_diagnostics.json melewati batas 5 MiB.")
+                if (!savePrivateJson("wan_diagnostics.json", encoded, 5 * 1024 * 1024))
+                    throw IllegalStateException("Penulisan wan_diagnostics.json gagal.")
+                val verify = JSONObject(File(filesDir, "wan_diagnostics.json").readText(Charsets.UTF_8))
+                if (verify.optJSONArray("events")?.length() != events.length())
+                    throw IllegalStateException("Verifikasi baca-ulang wan_diagnostics.json gagal.")
+                errorLog.add("wan_diagnostics", "append_verified", "WAN event tersimpan.", mapOf(
+                    "event" to event.optString("event"), "event_count" to events.length(),
+                    "size_bytes" to encoded.toByteArray(Charsets.UTF_8).size
+                ))
+                true
+            } catch (e: Exception) {
+                logError("wan_diagnostics", "append", e)
+                false
+            }
+        }
+
         @JavascriptInterface fun getChartPreference(key: String?): String = settings.getString("chart_pref_${key.orEmpty()}", "") ?: ""
         @JavascriptInterface fun setChartPreference(key: String?, value: String?): Boolean {
             if (key.isNullOrBlank() || key.length > 64) return false
@@ -729,7 +828,22 @@ class MainActivity : Activity() {
         fun exportDiagnosticLogs(json: String?) {
             Thread {
                 try {
-                    val report = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
+                    val rawReport = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
+                    val reportObject = JSONObject(rawReport)
+                    reportObject.put("android_backend_errors", JSONArray(errorLog.snapshot()))
+                    val diagnosticFiles = JSONArray()
+                    for (name in listOf("config.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json")) {
+                        val diagnosticFile = File(filesDir, name)
+                        diagnosticFiles.put(JSONObject().put("file", name).put("exists", diagnosticFile.isFile)
+                            .put("size_bytes", if (diagnosticFile.isFile) diagnosticFile.length() else JSONObject.NULL)
+                            .put("modified_at", if (diagnosticFile.isFile) diagnosticFile.lastModified() else JSONObject.NULL))
+                    }
+                    reportObject.put("android_storage_files", diagnosticFiles)
+                    reportObject.put("android_diagnostic_coverage", JSONObject()
+                        .put("backend_errors_included", true).put("storage_file_status_included", true)
+                        .put("wan_event_history_included", reportObject.has("wan_diagnostics"))
+                        .put("note", "Sensitive credentials, cookies, passwords and session tokens are excluded."))
+                    val report = reportObject.toString(2)
                     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale("id", "ID")).apply {
                         timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
                     }.format(Date())
@@ -1131,6 +1245,24 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun autoLoginRouterForRecoveryAsync(id: Int) {
+            Thread {
+                val result = if (!settings.getBoolean("router_auto_login", false) ||
+                    !settings.getBoolean("router_remember_password", false)) {
+                    JSONObject().put("success", false).put("skipped", true)
+                        .put("error", "Auto Login atau Remember Password nonaktif.")
+                } else {
+                    val password = loadRouterPassword()
+                    if (password.isNullOrEmpty()) JSONObject().put("success", false)
+                        .put("error", "Password tersimpan tidak dapat dibaca.")
+                    else authenticateRouter(password)
+                }
+                val script = "window.onWanRecoveryAutoLoginResult && window.onWanRecoveryAutoLoginResult($id, $result);"
+                runOnUiThread { webView.evaluateJavascript(script, null) }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun refreshRouterSessionAsync(id: Int) {
             Thread {
                 val result = synchronized(routerRefreshLock) {
@@ -1156,8 +1288,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun logRouterSessionEvent(event: String?, timeoutSeconds: Int, trigger: String?) {
             val name = event.orEmpty()
-            val allowed = setOf("login_success", "auto_login_success", "refresh_started",
-                "refresh_success", "refresh_failed", "session_expired")
+            val allowed = setOf("login_success", "auto_login_success", "auto_login_failed",
+                "auto_login_skipped", "refresh_started", "refresh_success", "refresh_failed", "session_expired")
             if (name !in allowed) return
             val details = linkedMapOf<String, Any?>()
             if (name == "login_success" || name == "auto_login_success" || name == "refresh_success") {
