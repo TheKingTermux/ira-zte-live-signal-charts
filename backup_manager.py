@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
-from tkt_signing import create_signature, get_or_create_windows_private_key, verify_signature
+from tkt_signing import create_signature, get_or_create_windows_private_key, verify_signature, load_trusted_fingerprints
 from artifact_metadata import canonical_metadata
 
 FORMAT_ID = "ira-zte-live-signal-charts-backup"
@@ -641,7 +641,7 @@ class TktBackupManager:
                 signature_data = json.loads(signature_raw.decode("utf-8"))
             except Exception as exc:
                 raise ValueError("signature.json rusak.") from exc
-            signature_status = verify_signature(metadata, manifest, signature_data)
+            signature_status = verify_signature(metadata, manifest, signature_data, load_trusted_fingerprints())
             if not signature_status.get("valid"):
                 raise ValueError("Signature metadata .tkt tidak valid; arsip ditolak.")
         # Verify original bytes/checksums first; only then migrate validated schema payloads.
