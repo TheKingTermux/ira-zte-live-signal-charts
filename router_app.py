@@ -6759,7 +6759,7 @@ class Api:
                 clean[key] = str(clean[key])[:500]
         if isinstance(clean.get("snapshot"), dict):
             snapshot = clean["snapshot"]
-            safe_keys = {"tower_connected", "wan_connected", "internet_ok", "connection", "tower", "internet", "network_type", "signalbar", "rsrp", "rssi", "rsrq", "sinr", "pci", "band", "interface", "wan_ip", "ipv4", "dns_reachable", "probe_status", "router_ip"}
+            safe_keys = {"tower_connected", "wan_connected", "internet_ok", "connection", "tower", "internet", "network_type", "signalbar", "rsrp", "rssi", "rsrq", "sinr", "pci", "band", "interface", "wan_ip", "ipv4", "dns_reachable", "probe_status", "router_ip", "current_wan_status", "wan_active_band", "wan_active_channel", "wan_active_cell", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_status", "mwan_wanlan1_link_mode", "nr5g_rsrp", "nr5g_rssi", "nr5g_rsrq", "nr5g_snr", "nr5g_pci", "nr5g_cell_id"}
             clean["snapshot"] = {str(k): v for k, v in snapshot.items() if k in safe_keys and isinstance(v, (str, int, float, bool, type(None)))}
         for key in ("duration_ms", "started_at", "ended_at", "sequence"):
             if key in clean:
