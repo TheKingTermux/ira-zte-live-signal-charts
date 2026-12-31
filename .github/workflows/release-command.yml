@@ -225,7 +225,7 @@ jobs:
                 .map(item => String(item.name || ''))
                 .filter(name => name.startsWith(reservationPrefix))
                 .map(name => name.slice(reservationPrefix.length))
-                .filter(suffix => /^\\d+$/.test(suffix))
+                .filter(suffix => suffix.length > 0 && Number.isSafeInteger(Number(suffix)))
                 .map(Number)
                 .filter(Number.isSafeInteger);
               const highestCommentNumber = commentNumbers.reduce((max, number) => Math.max(max, number), 0);
