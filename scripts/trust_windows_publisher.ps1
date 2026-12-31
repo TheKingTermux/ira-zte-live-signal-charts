@@ -30,6 +30,8 @@ if ($PSCmdlet.ShouldProcess($actual, 'Trust this code-signing certificate for cu
         Import-Certificate -FilePath $temp -CertStoreLocation Cert:\CurrentUser\TrustedPublisher | Out-Null
         Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
     }
-    $after = Get-AuthenticodeSignature -LiteralPath $File\n    if ($after.Status -ne "Valid") { throw "Certificate was installed, but Windows still does not trust the file: $($after.Status)" }\n    Write-Host "Trusted publisher installed for current user: $actual"
+    $after = Get-AuthenticodeSignature -LiteralPath $File
+    if ($after.Status -ne "Valid") { throw "Certificate was installed, but Windows still does not trust the file: $($after.Status)" }
+    Write-Host "Trusted publisher installed for current user: $actual"
     Write-Host 'This does not establish public CA reputation or SmartScreen reputation.'
 }
