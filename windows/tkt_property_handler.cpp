@@ -241,6 +241,17 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         return parse_metadata(json, applySignatureTrust);
     }
 
+protected:
+    HRESULT initialize_script_stream(IStream* stream) {
+        if (!stream) return E_POINTER;
+        STATSTG stat{};
+        HRESULT hr = stream->Stat(&stat, STATFLAG_DEFAULT);
+        if (FAILED(hr) || !stat.pwcsName) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
+        std::wstring path(stat.pwcsName);
+        CoTaskMemFree(stat.pwcsName);
+        return load_sidecar_metadata(path.c_str(), true);
+    }
+
 public:
     TktHandler() { InterlockedIncrement(&g_objects); }
     virtual ~TktHandler() {
@@ -327,13 +338,18 @@ public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
         if (!ppv) return E_POINTER;
         *ppv = nullptr;
-        if (riid == IID_IUnknown || riid == IID_IInitializeWithFile)
+        if (riid == IID_IUnknown || riid == IID_IInitializeWithStream)
+            *ppv = static_cast<IInitializeWithStream*>(this);
+        else if (riid == IID_IInitializeWithFile)
             *ppv = static_cast<IInitializeWithFile*>(this);
         else if (riid == IID_IPropertyStore)
             *ppv = static_cast<IPropertyStore*>(this);
         else return E_NOINTERFACE;
         AddRef();
         return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE Initialize(IStream* stream, DWORD) override {
+        return initialize_script_stream(stream);
     }
 };
 
