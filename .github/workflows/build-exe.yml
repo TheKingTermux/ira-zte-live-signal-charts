@@ -25,6 +25,7 @@ jobs:
   build:
     name: Build Windows portable and installer
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - name: Generate Bot Token
         id: get_bug_bot_token
