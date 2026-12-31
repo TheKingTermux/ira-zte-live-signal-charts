@@ -7,6 +7,7 @@ ZIP payload in an AES-256-GCM envelope.
 from __future__ import annotations
 
 import errno
+import getpass
 import hashlib
 import json
 import os
@@ -360,13 +361,27 @@ class TktBackupManager:
             "excluded_device_bound_secrets": ["router_password_protected (DPAPI)", "router_remember_password", "router_auto_login", "session_token", "cookie"],
             "encryption": {"enabled": False},
         }
+        owner_account = (getpass.getuser() or "").strip()[:120] or "unknown"
+        owner_name = str(author or owner_account).strip()[:120] or owner_account
         metadata = {
             "app_name": "IRA ZTE Live Signal Charts",
+            "product": "IRA ZTE Live Signal Charts",
+            "title": "IRA ZTE Live Signal Charts Backup",
+            "subject": "Configuration and monitoring data backup",
             "created_at": manifest["exported_at"],
+            "modified_at": manifest["exported_at"],
             "record_counts": self._record_counts(payloads),
-            "author": str(author or "").strip()[:120],
-            "description": str(description or "").strip()[:1000],
+            "owner": {
+                "name": owner_name,
+                "account": owner_account,
+                "scope": "local-user",
+            },
+            "author": owner_name,
+            "description": str(description or "Application backup archive").strip()[:1000],
             "archive_id": "TKT-" + secrets.token_hex(12).upper(),
+            "copyright": "IRA ZTE Live Signal Charts backup archive",
+            "keywords": ["TKT", "Backup", "IRA ZTE Live Signal Charts"],
+            "property_schema": "tkt-windows-properties-v1",
         }
         signature = None
         if os.name == "nt":
@@ -848,10 +863,14 @@ class TktBackupManager:
         try:
             state = self._read_state()
             last = state.get("last_success_epoch", 0)
-            if not force and isinstance(last, (int, float)) and time.time() - last < 11 * 3600:
+            if not force and isinstance(last, (int, float)) and time.time() - last < 24 * 3600:
+                remaining_seconds = max(0, int(24 * 3600 - (time.time() - last)))
                 self._log_event("auto_backup_skipped_interval", "Backup otomatis belum jatuh tempo.",
-                                last_backup=state.get("last_backup"))
-                return {"success": True, "skipped": True, "reason": "Belum mencapai interval backup otomatis berikutnya (11 jam).", "last_backup": state.get("last_backup")}
+                                last_backup=state.get("last_backup"),
+                                interval_hours=24, remaining_seconds=remaining_seconds)
+                return {"success": True, "skipped": True,
+                        "reason": "Backup otomatis berikutnya dijadwalkan 24 jam setelah backup terakhir.",
+                        "last_backup": state.get("last_backup"), "remaining_seconds": remaining_seconds}
             stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
             target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
             result = self.export(target)
@@ -915,8 +934,8 @@ class TktBackupManager:
                 script = Path(sys.argv[0]).resolve()
                 command = f'"{sys.executable}" "{script}" --auto-backup'
             commands = [
-                (["schtasks", "/Create", "/SC", "HOURLY", "/MO", "12", "/TN", TASK_NAME,
-                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "jadwal periodik 12 jam"),
+                (["schtasks", "/Create", "/SC", "DAILY", "/MO", "1", "/ST", "00:00", "/TN", TASK_NAME,
+                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "jadwal harian setiap 24 jam"),
                 (["schtasks", "/Create", "/SC", "ONLOGON", "/TN", TASK_LOGON_NAME,
                   "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "catch-up saat login Windows"),
             ]
@@ -1012,7 +1031,7 @@ class TktBackupManager:
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
         last_epoch = state.get("last_success_epoch")
-        next_epoch = last_epoch + 11 * 3600 if isinstance(last_epoch, (int, float)) and last_epoch > 0 else None
+        next_epoch = last_epoch + 24 * 3600 if isinstance(last_epoch, (int, float)) and last_epoch > 0 else None
         return {"success": True, "last_backup": state.get("last_backup"),
                 "last_backup_at": state.get("last_backup_at"), "next_due_epoch": next_epoch,
                 "last_error": state.get("last_error"), "automatic_count": len(files),
