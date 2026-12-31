@@ -5,7 +5,7 @@
 #define _UNICODE
 #include <windows.h>
 #include <shobjidl.h>
-#include <propsys.h>
+#include <propsys.h>\n#include <shellapi.h>\n#include <new>
 #include <propkey.h>
 #include <propvarutil.h>
 #include <winrt/base.h>
