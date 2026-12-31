@@ -43,6 +43,24 @@ static bool expect_author(IPropertyStore* store) {
     return ok;
 }
 
+static bool expect_filetime(IPropertyStore* store, REFPROPERTYKEY key) {
+    PROPVARIANT value; PropVariantInit(&value);
+    HRESULT hr = store->GetValue(key, &value);
+    bool ok = SUCCEEDED(hr) && value.vt == VT_FILETIME;
+    PropVariantClear(&value);
+    return ok;
+}
+
+static bool expect_keywords(IPropertyStore* store) {
+    PROPVARIANT value; PropVariantInit(&value);
+    HRESULT hr = store->GetValue(PKEY_Keywords, &value);
+    bool ok = SUCCEEDED(hr) && value.vt == (VT_VECTOR | VT_LPWSTR) && value.calpwstr.cElems >= 2;
+    bool hasCi = false;
+    if (ok) for (ULONG i=0;i<value.calpwstr.cElems;i++) if (_wcsicmp(value.calpwstr.pElems[i],L"CI")==0) hasCi=true;
+    PropVariantClear(&value);
+    return ok && hasCi;
+}
+
 static bool check_store(IPropertyStore* store, const wchar_t* archiveId,
                         const wchar_t* signature, const wchar_t* trust) {
     return expect_string(store, PKEY_Title, L"CI Metadata Fixture") &&
@@ -51,6 +69,11 @@ static bool check_store(IPropertyStore* store, const wchar_t* archiveId,
            expect_string(store, PKEY_TktArchiveId, archiveId) &&
            expect_string(store, PKEY_TktSignatureStatus, signature) &&
            expect_string(store, PKEY_TktTrustStatus, trust) &&
+           expect_string(store, PKEY_Company, L"CI Owner") &&
+           expect_string(store, PKEY_Copyright, L"Copyright (c) CI") &&
+           expect_filetime(store, PKEY_DateCreated) &&
+           expect_filetime(store, PKEY_DateModified) &&
+           expect_keywords(store) &&
            expect_author(store);
 }
 
