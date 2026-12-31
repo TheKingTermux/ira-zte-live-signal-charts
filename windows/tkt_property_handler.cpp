@@ -31,7 +31,7 @@ static HMODULE g_module = nullptr;
 static long g_objects = 0;
 static long g_locks = 0;
 
-static const PROPERTYKEY PKEY_TktArchiveId =
+static const PROPERTYKEY PKEY_TktOwner =\n{ {0x6d8d55c2,0x28a7,0x4d89,{0x91,0x23,0x2a,0x70,0x6b,0x4f,0x18,0x02}}, 1 };\nstatic const PROPERTYKEY PKEY_TktArchiveId =
 { {0x6d8d55c2,0x28a7,0x4d89,{0x91,0x23,0x2a,0x70,0x6b,0x4f,0x18,0x02}}, 2 };
 static const PROPERTYKEY PKEY_TktSignatureStatus =
 { {0x6d8d55c2,0x28a7,0x4d89,{0x91,0x23,0x2a,0x70,0x6b,0x4f,0x18,0x02}}, 3 };
@@ -123,7 +123,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         std::vector<BYTE> data(size);
         if (!GetFileVersionInfoW(path,0,size,data.data())) return HRESULT_FROM_WIN32(GetLastError());
         add_string_vector(PKEY_Author,version_string(data.data(),L"Author"));
-        add_string_vector(PKEY_Company,version_string(data.data(),L"Owner"));
+        add_string_vector(PKEY_Company,version_string(data.data(),L"Owner"));\n        add_string(PKEY_TktOwner,version_string(data.data(),L"Owner"));
         add_string(PKEY_Title,version_string(data.data(),L"Title"));
         add_string(PKEY_Subject,version_string(data.data(),L"Subject"));
         add_string(PKEY_Copyright,version_string(data.data(),L"LegalCopyright"));
