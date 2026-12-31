@@ -90,8 +90,8 @@ class TktHandler final : public IInitializeWithStream, public IPropertyStore {
             add_date(PKEY_DateModified, json_string(obj,L"modified"));
             auto sig = obj.GetNamedObject(L"signature", nullptr);
             auto trust = obj.GetNamedObject(L"trust", nullptr);
-            if (sig) add_string(PKEY_TktSignatureStatus, json_string(sig,L"status"));
-            if (trust) add_string(PKEY_TktTrustStatus, json_string(trust,L"status"));
+            if (sig) add_string(PKEY_TktSignatureStatus, encryptedHeader ? L"present-unverified" : json_string(sig,L"status"));
+            if (trust) add_string(PKEY_TktTrustStatus, encryptedHeader ? L"unknown" : json_string(trust,L"status"));
             if (obj.HasKey(L"keywords")) {
                 auto arr = obj.GetNamedArray(L"keywords");
                 std::vector<PCWSTR> items;
@@ -124,6 +124,25 @@ public:
         if (!stream) return E_POINTER;
         initialized=true;
         LARGE_INTEGER zero{}; if (FAILED(stream->Seek(zero,STREAM_SEEK_SET,nullptr))) return E_FAIL;
+        BYTE magic[13]{};
+        if (!read_exact(stream, magic, sizeof(magic))) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        const char encryptedMagic[] = "IRA-TKT-ENC1\\n";
+        if (memcmp(magic, encryptedMagic, 13) == 0) {
+            BYTE lengthBytes[4]{};
+            if (!read_exact(stream, lengthBytes, 4)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+            uint32_t length = ((uint32_t)lengthBytes[0]<<24) | ((uint32_t)lengthBytes[1]<<16) | ((uint32_t)lengthBytes[2]<<8) | lengthBytes[3];
+            if (length == 0 || length > 4096) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+            std::string headerJson(length, '\\0');
+            if (!read_exact(stream, headerJson.data(), length)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+            try {
+                auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(headerJson)));
+                if (!headerObject.HasKey(L"public_metadata")) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+                auto publicMetadata = headerObject.GetNamedObject(L"public_metadata");
+                return parse_metadata(winrt::to_string(publicMetadata.Stringify()), true);
+            } catch (...) { return HRESULT_FROM_WIN32(ERROR_INVALID_DATA); }
+        }
+        LARGE_INTEGER rewind{}; rewind.QuadPart = 0;
+        if (FAILED(stream->Seek(rewind, STREAM_SEEK_SET, nullptr))) return E_FAIL;
         BYTE header[30]{};
         if (!read_exact(stream,header,sizeof(header)) || u32(header)!=0x04034b50) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         uint16_t method=u16(header+8), name_len=u16(header+26), extra_len=u16(header+28);
