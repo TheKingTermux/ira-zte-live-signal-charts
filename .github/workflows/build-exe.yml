@@ -121,8 +121,12 @@ jobs:
         run: |
           $exe = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
           if (!(Test-Path -LiteralPath $exe)) { throw "Portable EXE not found for cryptography smoke test: $exe" }
-          & $exe --self-test-crypto
-          if ($LASTEXITCODE -ne 0) { throw "Packaged portable EXE failed its Ed25519 cryptography smoke test (exit $LASTEXITCODE)." }
+          $stdout = Join-Path $env:RUNNER_TEMP "portable-crypto-smoke.json"
+          $stderr = Join-Path $env:RUNNER_TEMP "portable-crypto-smoke.err"
+          $process = Start-Process -FilePath $exe -ArgumentList "--self-test-crypto" -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if ($process.ExitCode -ne 0) { throw "Packaged portable EXE failed its Ed25519 cryptography smoke test (exit $($process.ExitCode))." }
+          $result = Get-Content -LiteralPath $stdout -Raw | ConvertFrom-Json
+          if (-not $result.success -or $result.algorithm -ne "Ed25519" -or -not $result.signature_round_trip) { throw "Packaged portable EXE returned an invalid cryptography smoke-test result." }
 
       # Sertifikat penandatanganan tetap (setara keystore APK): semua rilis memakai sertifikat yang sama sehingga
       # updater bisa menolak update yang ditandatangani sertifikat lain. Buat sekali dengan scripts/create_windows_codesign_cert.ps1.
