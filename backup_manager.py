@@ -670,9 +670,18 @@ class TktBackupManager:
             "signature": signature_status,
             "metadata": {
                 "author": metadata.get("author", ""),
-                "description": metadata.get("description", ""),
+                "owner": metadata.get("owner", ""),
+                "title": metadata.get("title", ""),
+                "subject": metadata.get("subject", metadata.get("description", "")),
+                "created": metadata.get("created", metadata.get("created_at", manifest.get("exported_at"))),
+                "modified": metadata.get("modified", metadata.get("modified_at", manifest.get("exported_at"))),
+                "keywords": metadata.get("keywords", []),
+                "copyright": metadata.get("copyright", ""),
                 "archive_id": metadata.get("archive_id", ""),
-                "created_at": metadata.get("created_at", manifest.get("exported_at")),
+                "signature_status": signature_status.get("status", "unknown"),
+                "trust_status": ("trusted" if signature_status.get("trusted") else
+                                 "untrusted" if signature_status.get("valid") else
+                                 "unknown" if signature_status.get("status") == "unsigned" else "unknown"),
             },
             }
             self._log_event("archive_validated", "Arsip .tkt berhasil divalidasi.",
