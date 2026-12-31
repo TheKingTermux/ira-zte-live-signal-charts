@@ -994,6 +994,19 @@ Channel: — · Max. Association: —</div></div>
         </div>
     </div>
 
+    <!-- TKT Backup Warning Modal: styled consistently with the tower-disconnect alert. -->
+    <div id="tktConfirmModal" class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true">
+        <div id="tktConfirmBox" role="alertdialog" aria-modal="true" aria-labelledby="tkt-confirm-title" aria-describedby="tkt-confirm-message" class="bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
+            <div id="tkt-confirm-icon" class="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold">⚠️</div>
+            <h3 id="tkt-confirm-title" class="text-lg font-bold text-amber-400 text-center mb-2">PERINGATAN BACKUP</h3>
+            <p id="tkt-confirm-message" class="text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5"></p>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="tkt-confirm-cancel" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95">Batalkan</button>
+                <button id="tkt-confirm-accept" type="button" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95">Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Disconnected Alert Popup Modal (Animated with Recheck Button) -->
     <div id="disconnectModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
         <div id="disconnectBox" class="bg-slate-900 border-2 border-orange-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-orange-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
@@ -2658,6 +2671,57 @@ Channel: — · Max. Association: —</div></div>
                 backupStatusText(error.message || error, true);
             }
         }
+        function showTktConfirmModal({ title, message, icon = '⚠️', tone = 'amber', acceptLabel = 'Lanjutkan', cancelLabel = 'Batalkan' }) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('tktConfirmModal');
+                const box = document.getElementById('tktConfirmBox');
+                const heading = document.getElementById('tkt-confirm-title');
+                const body = document.getElementById('tkt-confirm-message');
+                const iconNode = document.getElementById('tkt-confirm-icon');
+                const accept = document.getElementById('tkt-confirm-accept');
+                const cancel = document.getElementById('tkt-confirm-cancel');
+                if (!overlay || !box || !heading || !body || !iconNode || !accept || !cancel) {
+                    if (window.__iraReportStartup) window.__iraReportStartup('tkt_confirm_modal_unavailable', 'Fallback modal tidak tersedia; konfirmasi ditolak secara aman.');
+                    resolve(false);
+                    return;
+                }
+                const amber = tone !== 'red';
+                heading.className = 'text-lg font-bold text-' + (amber ? 'amber' : 'orange') + '-400 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-' + (amber ? 'amber' : 'orange') + '-500/10 text-' + (amber ? 'amber' : 'orange') + '-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-' + (amber ? 'amber' : 'orange') + '-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-' + (amber ? 'amber' : 'orange') + '-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-' + (amber ? 'amber' : 'orange') + '-600 hover:bg-' + (amber ? 'amber' : 'orange') + '-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                heading.textContent = title;
+                body.textContent = message;
+                iconNode.textContent = icon;
+                accept.textContent = acceptLabel;
+                cancel.textContent = cancelLabel;
+                let settled = false;
+                const finish = value => {
+                    if (settled) return;
+                    settled = true;
+                    accept.removeEventListener('click', onAccept);
+                    cancel.removeEventListener('click', onCancel);
+                    overlay.removeEventListener('click', onBackdrop);
+                    document.removeEventListener('keydown', onKey);
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                    resolve(value);
+                };
+                const onAccept = () => finish(true);
+                const onCancel = () => finish(false);
+                const onBackdrop = event => { if (event.target === overlay) finish(false); };
+                const onKey = event => { if (event.key === 'Escape') finish(false); };
+                accept.addEventListener('click', onAccept);
+                cancel.addEventListener('click', onCancel);
+                overlay.addEventListener('click', onBackdrop);
+                document.addEventListener('keydown', onKey);
+                overlay.setAttribute('aria-hidden', 'false');
+                openModal('tktConfirmModal', 'tktConfirmBox');
+                cancel.focus();
+                if (window.__iraReportStartup) window.__iraReportStartup('tkt_confirm_modal_opened', 'tone=' + tone + '; title=' + title);
+            });
+        }
+
         async function restoreTktBackup() {
             const api = window.pywebview && window.pywebview.api;
             const mode = document.getElementById('backup-restore-mode')?.value || 'merge';
@@ -2665,25 +2729,30 @@ Channel: — · Max. Association: —</div></div>
             if (!categories.length) return backupStatusText('Pilih minimal satu kategori untuk dipulihkan.', true);
             const signatureStatus = window.__tktBackupPreviewSignatureStatus || 'unknown';
             if (signatureStatus === 'unsigned') {
-                const accepted = confirm(
-                    'PERINGATAN: BACKUP TANPA SIGNATURE\\n\\n' +
-                    'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, ' +
-                    'tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital. ' +
-                    'Lanjutkan hanya jika Anda mempercayai sumber file ini.\\n\\n' +
-                    'Pilih OK untuk tetap melanjutkan restore, atau Cancel untuk membatalkan.'
-                );
+                const accepted = await showTktConfirmModal({
+                    title: 'BACKUP TANPA SIGNATURE',
+                    message: 'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital.\\n\\nLanjutkan hanya jika Anda mempercayai sumber file ini.',
+                    icon: '⚠️', tone: 'red', acceptLabel: 'Tetap Pulihkan'
+                });
                 if (!accepted) return;
             } else if (signatureStatus === 'valid_untrusted') {
-                const accepted = confirm(
-                    'PERINGATAN: SIGNATURE BELUM DIPERCAYA\\n\\n' +
-                    'Tanda tangan Ed25519 valid, tetapi fingerprint public key belum masuk daftar tepercaya. ' +
-                    'Ini membuktikan konsistensi arsip, bukan identitas pembuatnya. Lanjutkan hanya jika Anda mengenali sumbernya.\\n\\n' +
-                    'Lanjutkan restore?'
-                );
+                const accepted = await showTktConfirmModal({
+                    title: 'SIGNATURE BELUM DIPERCAYA',
+                    message: 'Tanda tangan Ed25519 valid, tetapi fingerprint public key belum masuk daftar tepercaya. Ini membuktikan konsistensi arsip, bukan identitas pembuatnya. Lanjutkan hanya jika Anda mengenali sumbernya.',
+                    icon: '🔐', tone: 'amber', acceptLabel: 'Saya Percaya, Lanjutkan'
+                });
                 if (!accepted) return;
             }
-            if (mode === 'replace' && !confirm('Replace akan mengganti kategori data yang dipilih. Backup pemulihan otomatis dibuat terlebih dahulu. Lanjutkan?')) return;
-            if (!confirm('Pulihkan kategori terpilih menggunakan mode ' + mode.toUpperCase() + '?')) return;
+            if (mode === 'replace' && !await showTktConfirmModal({
+                title: 'MODE REPLACE',
+                message: 'Replace akan mengganti kategori data yang dipilih. Backup pemulihan otomatis dibuat terlebih dahulu. Pastikan Anda memahami dampaknya sebelum melanjutkan.',
+                icon: '⚠️', tone: 'red', acceptLabel: 'Lanjutkan Replace'
+            })) return;
+            if (!await showTktConfirmModal({
+                title: 'KONFIRMASI RESTORE',
+                message: 'Pulihkan kategori terpilih menggunakan mode ' + mode.toUpperCase() + '?',
+                icon: '📦', tone: 'amber', acceptLabel: 'Pulihkan Sekarang'
+            })) return;
             const password = document.getElementById('backup-password')?.value || '';
             backupStatusText('Memulihkan data secara atomik…');
             try {
