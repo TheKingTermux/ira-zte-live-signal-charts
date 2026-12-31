@@ -36,7 +36,7 @@ def canonical_metadata(*, title: str, subject: str = "", author: str | None = No
         "author": str(author or "TheKingTermux"),
         "owner": str(owner or account),
         "title": str(title),
-        "subject": str(subject),
+        "subject": str(subject or title),
         "created": str(created or now),
         "modified": str(modified or now),
         "keywords": sorted({str(item).strip() for item in (keywords or []) if str(item).strip()}),
