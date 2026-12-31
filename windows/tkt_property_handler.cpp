@@ -85,7 +85,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         try {
             static thread_local bool winrtInitialized = false;
             if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
-            auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(std::wstring_view(widen(json))));
+            auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(widen(json).c_str()));
             add_string(PKEY_Author, json_string(obj,L"author"));
             add_string(PKEY_Company, json_string(obj,L"owner"));
             add_string(PKEY_Title, json_string(obj,L"title"));
@@ -147,7 +147,7 @@ public:
             std::string headerJson(length, '\0');
             if (!read_exact(stream, headerJson.data(), length)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             try {
-                auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(std::wstring_view(widen(headerJson))));
+                auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(widen(headerJson).c_str()));
                 if (!headerObject.HasKey(L"public_metadata")) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
                 auto publicMetadata = headerObject.GetNamedObject(L"public_metadata");
                 return parse_metadata(winrt::to_string(publicMetadata.Stringify()), true);
