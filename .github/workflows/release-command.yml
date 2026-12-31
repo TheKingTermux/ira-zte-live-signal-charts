@@ -4,6 +4,11 @@ on:
   issue_comment:
     types: [created]
 
+# Serialkan seluruh workflow build pada issue/PR yang sama agar nomor dari riwayat komentar tidak bentrok.
+concurrency:
+  group: pr-build-command-${{ github.event.issue.number || github.run_id }}
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -120,7 +125,6 @@ jobs:
       pr_number: ${{ steps.version.outputs.pr_number }}
       pr_title: ${{ steps.version.outputs.pr_title }}
       pr_summary: ${{ steps.version.outputs.pr_summary }}
-      reservation_ref: ${{ steps.version.outputs.reservation_ref }}
     steps:
       - name: Generate Bot Token
         id: get_bug_bot_token
@@ -204,54 +208,26 @@ jobs:
             // Create an isolated, version-stamped source branch. Never mutate main/dev.
             // Build PR memakai nomor urut permanen per PR: -pr<nomor>.build-N (tanpa tag/rilis).
             let buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
-            let reservationBranchName = '';
             if (isPrBuild) {
-              // Reservation refs are the durable high-water mark; keep them while the PR is open.
-              // Comment markers recover sequence state for older builds whose refs were already cleaned.
+              // Satu komentar bot menyimpan seluruh riwayat build. Ambil SEMUA marker,
+              // bukan hanya marker pertama seperti String.match() yang selalu mengembalikan build-1.
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number: prNumber, per_page: 100
               });
-              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\.build-(\\d+)\\s*-->');
-              const commentNumbers = comments
-                .map(comment => String(comment.body || '').match(markerPattern))
-                .filter(Boolean)
-                .map(match => Number(match[1]))
-                .filter(Number.isSafeInteger);
-              const reservationPrefix = 'automation/pr-build-reservations/pr-' + prNumber + '/build-';
-              const reservationBranches = await github.paginate(github.rest.repos.listBranches, {
-                owner, repo, per_page: 100
-              });
-              const reservationNumbers = reservationBranches
-                .map(item => String(item.name || ''))
-                .filter(name => name.startsWith(reservationPrefix))
-                .map(name => name.slice(reservationPrefix.length))
-                .filter(suffix => suffix.length > 0 && Number.isSafeInteger(Number(suffix)))
-                .map(Number)
-                .filter(Number.isSafeInteger);
+              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\.build-(\\d+)\\s*-->', 'g');
+              const commentNumbers = comments.flatMap(comment => {
+                const body = String(comment.body || '');
+                return Array.from(body.matchAll(markerPattern), match => Number(match[1]));
+              }).filter(Number.isSafeInteger);
               const highestCommentNumber = commentNumbers.reduce((max, number) => Math.max(max, number), 0);
-              const highestReservationNumber = reservationNumbers.reduce((max, number) => Math.max(max, number), 0);
-              let candidate = Math.max(highestCommentNumber, highestReservationNumber) + 1;
-              core.info('PR #' + prNumber + ' build sequence sources: comments=' + highestCommentNumber
-                + ', reservation_refs=' + highestReservationNumber + ', candidate=' + candidate);
-              let reserved = false;
-              for (let attempt = 0; attempt < 100; attempt++, candidate++) {
-                const reservationBranch = reservationPrefix + candidate;
-                try {
-                  await github.rest.git.createRef({
-                    owner, repo, ref: 'refs/heads/' + reservationBranch, sha: sourceSha
-                  });
-                  reserved = true;
-                  reservationBranchName = reservationBranch;
-                  core.info('PR #' + prNumber + ' atomically reserved build number ' + candidate);
-                  break;
-                } catch (error) {
-                  if (error.status !== 422 && error.status !== 409) throw error;
-                  core.info('Build number ' + candidate + ' already reserved; trying the next number.');
-                }
+              const nextBuildNumber = highestCommentNumber + 1;
+              buildTag += '.build-' + nextBuildNumber;
+              core.info('PR #' + prNumber + ' build sequence: comment_history_entries='
+                + commentNumbers.length + ', highest_comment_number=' + highestCommentNumber
+                + ', next_build_number=' + nextBuildNumber);
+              if (commentNumbers.length === 0) {
+                core.warning('Tidak ada marker riwayat build yang ditemukan; memulai dari build-1.');
               }
-              if (!reserved) throw new Error('Unable to reserve a unique PR build number after 100 attempts.');
-              buildTag += '.build-' + candidate;
-              core.info('PR #' + prNumber + ' build sequence reserved atomically: ' + candidate);
             }
             const buildBranch = 'automation/build-' + buildTag.replace(/[^A-Za-z0-9._-]/g, '-') + '-' + context.runId;
             await github.rest.git.createRef({
@@ -554,7 +530,6 @@ jobs:
             core.setOutput('pr_number', isPrBuild ? String(prNumber) : '');
             core.setOutput('pr_title', prTitle);
             core.setOutput('pr_summary', prSummary);
-            core.setOutput('reservation_ref', reservationBranchName);
 
   build-exe:
     needs: prepare
@@ -677,7 +652,6 @@ jobs:
           BUILD_BRANCH: ${{ needs.prepare.outputs.source_ref }}
           IS_PR_BUILD: ${{ needs.prepare.outputs.is_pr_build }}
           ANNOUNCE_RESULT: ${{ needs.announce.result }}
-          PR_RESERVATION_BRANCH: ${{ needs.prepare.outputs.reservation_ref }}
           BOT_READ_TOKEN: ${{ steps.get_actions_token.outputs.token }}
           RUN_TOKEN: ${{ github.token }}
         with:
