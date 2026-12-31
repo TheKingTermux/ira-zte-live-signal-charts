@@ -49,7 +49,7 @@ def canonical_metadata(*, title: str, subject: str = "", author: str | None = No
             "verified_at": signature.get("verified_at"),
         },
         "trust": {
-            "status": str(trust.get("status", "unknown" if signature.get("status") == "valid" else "not_applicable")),
+            "status": str(trust.get("status", "unknown" if signature.get("status") in {"present", "valid"} else "not_applicable")),
             "authority": trust.get("authority"),
             "reason": trust.get("reason"),
         },
