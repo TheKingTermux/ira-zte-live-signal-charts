@@ -2618,6 +2618,7 @@ Channel: — · Max. Association: —</div></div>
                 if (result?.cancelled) return backupStatusText('Pemilihan backup dibatalkan.');
                 if (!result?.success) throw new Error(result?.error || 'Validasi backup gagal.');
                 const preview = result.preview || {};
+                window.__tktBackupPreviewSignatureStatus = preview.signature?.status || 'unknown';
                 const lines = [
                     'File: ' + result.path,
                     'Versi aplikasi: ' + (preview.app_version || 'unknown'),
@@ -2626,6 +2627,11 @@ Channel: — · Max. Association: —</div></div>
                     'Schema: ' + (preview.schema_version || 'unknown'),
                     'Ukuran: ' + (preview.size_bytes || 0).toLocaleString() + ' byte',
                     'Enkripsi: ' + (preview.encrypted ? 'AES-256-GCM' : 'Tidak'),
+                    'Signature: ' + ({trusted: 'Valid · Trusted', valid_untrusted: 'Valid · Belum dipercaya', unsigned: 'Unsigned / Legacy', invalid: 'Invalid'}[preview.signature?.status] || 'Tidak diketahui'),
+                    ...(preview.signature?.signer_fingerprint ? ['Fingerprint: ' + preview.signature.signer_fingerprint] : []),
+                    'Pembuat: ' + (preview.metadata?.author || 'Tidak dicantumkan'),
+                    'Deskripsi: ' + (preview.metadata?.description || '—'),
+                    'Archive ID: ' + (preview.metadata?.archive_id || '—'),
                     'Kategori: ' + (preview.files || []).map(x => x.category + ' (' + x.record_count + ' record)').join(', '),
                     ...(preview.warnings || []),
                     ...(preview.missing_optional_files || []).map(x => 'Opsional tidak tersedia: ' + x)
@@ -2636,6 +2642,7 @@ Channel: — · Max. Association: —</div></div>
                 if (restore) restore.disabled = false;
                 backupStatusText('Backup valid. Periksa preview, pilih mode, lalu jalankan restore.');
             } catch (error) {
+                window.__tktBackupPreviewSignatureStatus = 'unknown';
                 const pane = document.getElementById('backup-preview');
                 if (pane) { pane.textContent = ''; pane.classList.add('hidden'); }
                 const restore = document.getElementById('backup-restore-button');
@@ -2648,6 +2655,25 @@ Channel: — · Max. Association: —</div></div>
             const mode = document.getElementById('backup-restore-mode')?.value || 'merge';
             const categories = selectedBackupCategories();
             if (!categories.length) return backupStatusText('Pilih minimal satu kategori untuk dipulihkan.', true);
+            const signatureStatus = window.__tktBackupPreviewSignatureStatus || 'unknown';
+            if (signatureStatus === 'unsigned') {
+                const accepted = confirm(
+                    'PERINGATAN: BACKUP TANPA SIGNATURE\\n\\n' +
+                    'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, ' +
+                    'tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital. ' +
+                    'Lanjutkan hanya jika Anda mempercayai sumber file ini.\\n\\n' +
+                    'Pilih OK untuk tetap melanjutkan restore, atau Cancel untuk membatalkan.'
+                );
+                if (!accepted) return;
+            } else if (signatureStatus === 'valid_untrusted') {
+                const accepted = confirm(
+                    'PERINGATAN: SIGNATURE BELUM DIPERCAYA\\n\\n' +
+                    'Tanda tangan Ed25519 valid, tetapi fingerprint public key belum masuk daftar tepercaya. ' +
+                    'Ini membuktikan konsistensi arsip, bukan identitas pembuatnya. Lanjutkan hanya jika Anda mengenali sumbernya.\\n\\n' +
+                    'Lanjutkan restore?'
+                );
+                if (!accepted) return;
+            }
             if (mode === 'replace' && !confirm('Replace akan mengganti kategori data yang dipilih. Backup pemulihan otomatis dibuat terlebih dahulu. Lanjutkan?')) return;
             if (!confirm('Pulihkan kategori terpilih menggunakan mode ' + mode.toUpperCase() + '?')) return;
             const password = document.getElementById('backup-password')?.value || '';
