@@ -31,7 +31,7 @@ APP_VERSION = "1.1-dev.3"
 ENCRYPTED_MAGIC = b"IRA-TKT-ENC1\n"
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 MAX_FILE_BYTES = 16 * 1024 * 1024
-MAX_ENTRIES = 16
+MAX_ENTRIES = 17
 KDF_ITERATIONS = 600_000
 SCHEMA_MIGRATIONS = {}
 TASK_NAME = "IRA ZTE Live Signal Charts Automatic Backup"
@@ -43,6 +43,7 @@ KNOWN_FILES = {
     "device.json": "devices",
     "keylog.json": "events",
     "data_usage.json": "data_usage",
+    "wan_diagnostics.json": "wan_diagnostics",
 }
 PORTABLE_PREFERENCE_KEYS = {
     "auto_update_check", "router_freq", "router_ping_freq", "router_theme",
@@ -137,8 +138,9 @@ def _safe_json(path):
     if not path.is_file():
         return None, "missing"
     raw = path.read_bytes()
-    if len(raw) > MAX_FILE_BYTES:
-        raise ValueError(f"{path.name} melebihi batas ukuran {MAX_FILE_BYTES} byte.")
+    size_limit = 5 * 1024 * 1024 if path.name == "wan_diagnostics.json" else MAX_FILE_BYTES
+    if len(raw) > size_limit:
+        raise ValueError(f"{path.name} melebihi batas ukuran {size_limit} byte.")
     value = json.loads(raw.decode("utf-8"))
     if not isinstance(value, (dict, list)):
         raise ValueError(f"Root {path.name} harus berupa objek atau array JSON.")
@@ -236,12 +238,19 @@ def _validate_json_file(name, value):
     expected = {
         "config.json": dict, "preferences.json": dict, "history.json": dict,
         "device.json": dict, "keylog.json": dict, "data_usage.json": dict,
+        "wan_diagnostics.json": dict,
     }[name]
     if not isinstance(value, expected):
         raise ValueError(f"Format isi {name} tidak sesuai.")
     if name == "preferences.json":
         if set(value) - PORTABLE_PREFERENCE_KEYS:
             raise ValueError("preferences.json berisi preferensi yang tidak diizinkan.")
+    if name == "wan_diagnostics.json":
+        events = value.get("events")
+        if value.get("schema_version") != 1 or not isinstance(events, list):
+            raise ValueError("Skema wan_diagnostics.json tidak valid.")
+        if len(events) > 2000 or any(not isinstance(event, dict) for event in events):
+            raise ValueError("Riwayat WAN harus berisi maksimal 2.000 event berbentuk objek.")
 
 
 class TktBackupManager:
@@ -283,7 +292,10 @@ class TktBackupManager:
             return dict(self._operation_progress)
 
     def source_paths(self):
-        return {name: self.data_dir / name for name in ("config.json", "history.json", "device.json", "keylog.json", "data_usage.json")}
+        return {name: self.data_dir / name for name in (
+            "config.json", "history.json", "device.json", "keylog.json",
+            "data_usage.json", "wan_diagnostics.json",
+        )}
 
     def _collect(self, categories=None):
         selected = set(categories or set(KNOWN_FILES.values()))
@@ -343,7 +355,7 @@ class TktBackupManager:
             "exported_at": _utc_now(),
             "files": file_entries,
             "missing_optional_files": sorted(set(missing)),
-            "portable_files": ["preferences.json", "history.json", "device.json", "keylog.json", "data_usage.json"],
+            "portable_files": ["preferences.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json"],
             "device_specific_fields": {"config.json": ["router_ip", "router_ip_confirmed"]},
             "excluded_device_bound_secrets": ["router_password_protected (DPAPI)", "router_remember_password", "router_auto_login", "session_token", "cookie"],
             "encryption": {"enabled": False},
