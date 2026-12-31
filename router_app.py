@@ -848,7 +848,7 @@ Channel: — · Max. Association: —</div></div>
                     </section>
                     <section class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-2">
                         <h4 class="text-[11px] font-bold text-violet-300">Automatic Backup · Retention 7</h4>
-                        <p class="text-[10px] text-slate-400">Windows Task Scheduler memeriksa setiap 12 jam dan saat user login; backup dibuat bila sudah 11 jam sejak backup otomatis terakhir. Jika perangkat mati atau jadwal terlewat, tugas catch-up berjalan saat login berikutnya atau aplikasi dibuka. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
+                        <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup setiap hari pukul 00.00 dan saat user login; backup berikutnya dibuat 24 jam setelah backup otomatis terakhir. Jika perangkat mati atau jadwal terlewat, tugas catch-up berjalan saat login berikutnya atau aplikasi dibuka. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
                         <p id="backup-auto-status" class="text-[10px] text-slate-300 break-words">Memeriksa status…</p>
                         <p id="backup-auto-location" class="text-[9px] text-slate-500 break-all"></p>
                         <div class="grid grid-cols-2 gap-2">
