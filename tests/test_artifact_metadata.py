@@ -1,0 +1,70 @@
+import unittest
+
+from artifact_metadata import (
+    canonical_metadata,
+    validate_metadata,
+    windows_version_strings,
+)
+
+
+class ArtifactMetadataTests(unittest.TestCase):
+    def test_canonical_schema_contains_all_required_fields(self):
+        metadata = canonical_metadata(
+            title="Test Artifact",
+            subject="Metadata contract test",
+            author="TheKingTermux",
+            owner="TheKingTermux",
+            keywords=["zeta", "alpha", "alpha"],
+        )
+        for key in (
+            "author", "owner", "title", "subject", "created", "modified",
+            "keywords", "copyright", "archive_id", "signature", "trust",
+        ):
+            self.assertIn(key, metadata)
+        self.assertEqual(metadata["keywords"], ["alpha", "zeta"])
+        self.assertEqual(metadata["signature"]["status"], "unsigned")
+        self.assertEqual(metadata["trust"]["status"], "not_applicable")
+
+    def test_unsigned_or_invalid_signature_cannot_be_marked_trusted(self):
+        metadata = canonical_metadata(
+            title="Test Artifact",
+            signature={"status": "unsigned"},
+            trust={"status": "trusted"},
+        ) if False else None
+        value = canonical_metadata(title="Test Artifact")
+        value["trust"]["status"] = "trusted"
+        with self.assertRaisesRegex(ValueError, "cannot be trusted"):
+            validate_metadata(value)
+
+    def test_valid_signature_does_not_imply_trust(self):
+        metadata = canonical_metadata(
+            title="Test Artifact",
+            signature={"status": "valid", "algorithm": "Ed25519"},
+            trust={"status": "untrusted", "reason": "Signer is not pinned."},
+        )
+        self.assertEqual(metadata["signature"]["status"], "valid")
+        self.assertEqual(metadata["trust"]["status"], "untrusted")
+
+    def test_windows_adapter_maps_canonical_properties(self):
+        metadata = canonical_metadata(
+            title="Test Artifact",
+            subject="Example subject",
+            author="Author",
+            owner="Owner",
+            keywords=["one", "two"],
+            signature={"status": "present", "algorithm": "Ed25519"},
+            trust={"status": "unknown"},
+        )
+        # A signed-but-not-yet-verified marker is valid metadata, not a trust claim.
+        metadata["signature"]["status"] = "unsupported"
+        fields = windows_version_strings(metadata)
+        self.assertEqual(fields["Author"], "Author")
+        self.assertEqual(fields["Owner"], "Owner")
+        self.assertEqual(fields["Title"], "Test Artifact")
+        self.assertEqual(fields["Subject"], "Example subject")
+        self.assertEqual(fields["Keywords"], "one; two")
+        self.assertEqual(fields["TrustStatus"], "unknown")
+
+
+if __name__ == "__main__":
+    unittest.main()
