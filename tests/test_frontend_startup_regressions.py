@@ -32,6 +32,15 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("daily_uptime_sampled", self.source)
         self.assertIn("dailyUptimeHistory=stored.daily_uptime_history.filter", self.source)
 
+
+    def test_tkt_restore_reloads_embedded_webview_html_and_replays_splash(self):
+        self.assertIn("const reloadResult = await api.reload_application();", self.source)
+        self.assertIn("window.sessionStorage.removeItem('ira_splash_seen')", self.source)
+        self.assertIn("window.load_html(HTML_CONTENT)", self.source)
+        restore = self.source.split("async function restoreTktBackup()", 1)[1].split("async function openTktBackupFolder()", 1)[0]
+        self.assertNotIn("window.location.reload()", restore)
+        self.assertIn("restore_ui_reload_failed", self.source)
+
     def test_tkt_unsigned_restore_requires_explicit_warning_confirmation(self):
         self.assertIn("window.__tktBackupPreviewSignatureStatus = preview.signature?.status || 'unknown';", self.source)
         self.assertIn("PERINGATAN: BACKUP TANPA SIGNATURE", self.source)
