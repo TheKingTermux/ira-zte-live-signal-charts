@@ -208,16 +208,16 @@ jobs:
             Write-Host "[authenticode:2/4] Verifying PE digest and embedded signature with SignTool."
             $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $portable 2>&1 | Out-String)
             $verifyExitCode = $LASTEXITCODE
-            $normalizedOutput = [regex]::Replace($verifyOutput, '\\s+', ' ')
+            $normalizedOutput = [regex]::Replace($verifyOutput, '\s+', ' ')
             $verified = $verifyExitCode -eq 0 -and
-              $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\\s*[1-9]"
+              $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
             $hasExpectedSigner = $normalizedOutput -match [regex]::Escape($env:WINDOWS_CERT_THUMBPRINT)
-            $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \\(sha256\\):"
-            $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\\s*0" -and
-              $normalizedOutput -match "(?i)Number of errors:\\s*1"
+            $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
+            $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
+              $normalizedOutput -match "(?i)Number of errors:\s*1"
             $statusMessage = [string]$signature.StatusMessage
             $hasUntrustedRoot = $signature.Status.ToString() -in @("UnknownError", "NotTrusted") -and
-              $statusMessage -match "(?i)A certificate chain processed,\\s*but terminated in a root certificate which is not trusted by the trust provider"
+              $statusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
             $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and
               $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
 
