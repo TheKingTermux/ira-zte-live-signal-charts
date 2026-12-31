@@ -10,7 +10,7 @@ permissions: {}
 
 jobs:
   cleanup:
-    name: Remove stale PR build reservations
+    name: Remove closed-PR build reservations
     runs-on: ubuntu-latest
     permissions: {}
     steps:
@@ -59,7 +59,7 @@ jobs:
             );
 
             core.info('Reservation branches found: ' + reservations.length);
-            core.info('Open PRs: ' + openPrNumbers.size + '; active build PRs: ' + activePrNumbers.size);
+            core.info('Open PRs: ' + openPrNumbers.size + '; reservations are retained for every open PR.');
 
             let deleted = 0;
             let skipped = 0;
@@ -67,9 +67,11 @@ jobs:
             for (const branch of reservations) {
               const match = branch.match(/\/pr-(\d+)\/build-\d+$/);
               const prNumber = match ? Number(match[1]) : null;
-              if (prNumber && openPrNumbers.has(prNumber) && activePrNumbers.has(prNumber)) {
+              // Open PR refs are permanent sequence state, even when no build is currently active.
+              // Delete reservations only after the PR is closed, preventing build numbers from being reused.
+              if (prNumber && openPrNumbers.has(prNumber)) {
                 skipped++;
-                core.info('Keep active reservation: ' + branch);
+                core.info('Keep reservation for open PR: ' + branch);
                 continue;
               }
               try {
