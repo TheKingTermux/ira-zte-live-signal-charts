@@ -123,7 +123,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         WINTRUST_DATA trustData{};
         trustData.cbStruct = sizeof(trustData);
         trustData.dwUIChoice = WTD_UI_NONE;
-        trustData.fdwRevocationChecks = WTD_REVOKE_NONE;
+        trustData.fdwRevocationChecks = WTD_REVOKE_WHOLECHAIN;
         trustData.dwUnionChoice = WTD_CHOICE_FILE;
         trustData.pFile = &fileInfo;
         trustData.dwStateAction = WTD_STATEACTION_VERIFY;
@@ -178,6 +178,10 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
                    signatureResult == CERT_E_REVOKED || signatureResult == TRUST_E_EXPLICIT_DISTRUST) {
             add_string(PKEY_TktSignatureStatus,L"valid");
             add_string(PKEY_TktTrustStatus,L"untrusted");
+        } else if (signatureResult == CRYPT_E_REVOCATION_OFFLINE ||
+                   signatureResult == CERT_E_REVOCATION_FAILURE) {
+            add_string(PKEY_TktSignatureStatus,L"valid");
+            add_string(PKEY_TktTrustStatus,L"unknown");
         } else {
             add_string(PKEY_TktSignatureStatus,L"unknown");
             add_string(PKEY_TktTrustStatus,L"unknown");
