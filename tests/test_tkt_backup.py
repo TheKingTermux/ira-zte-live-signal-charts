@@ -243,6 +243,7 @@ class TktBackupManagerTests(unittest.TestCase):
         with patch("backup_manager.os.name", "nt"), \
              patch("backup_manager.sys.frozen", True, create=True), \
              patch("backup_manager.sys.executable", r"C:\\Program Files\\IRA.exe"), \
+             patch("backup_manager.Path.is_file", return_value=True), \
              patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=0, stderr="", stdout="")) as run:
             result = self.manager.ensure_windows_task()
         self.assertTrue(result["success"], result)
@@ -273,6 +274,7 @@ class TktBackupManagerTests(unittest.TestCase):
         with patch("backup_manager.os.name", "nt"), \
              patch("backup_manager.sys.frozen", True, create=True), \
              patch("backup_manager.sys.executable", r"C:\\Program Files\\IRA.exe"), \
+             patch("backup_manager.Path.is_file", return_value=True), \
              patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=1, stderr="Access denied", stdout="")), \
              patch.dict(sys.modules, {"winreg": fake_winreg}):
             result = self.manager.ensure_windows_task()
