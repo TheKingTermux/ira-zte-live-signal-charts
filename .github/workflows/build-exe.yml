@@ -179,6 +179,25 @@ jobs:
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: ./scripts/sign_windows_file.ps1 -File "dist/IRA ZTE Live Signal Charts Setup $($env:BUILD_VERSION).exe"
+      - name: Generate canonical metadata sidecars for signed PE artifacts and source scripts
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
+          $installer = "dist/IRA ZTE Live Signal Charts Setup $($env:BUILD_VERSION).exe"
+          $dll = "dist/IRA ZTE TKT Property Handler $($env:BUILD_VERSION).dll"
+          Copy-Item -LiteralPath "build-assets/native/tkt_property_handler.dll" -Destination $dll
+          foreach ($file in @($portable, $installer, $dll)) {
+            $signature = Get-AuthenticodeSignature -LiteralPath $file
+            if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
+              throw "Authenticode signer mismatch for $file"
+            }
+            python scripts/generate_artifact_metadata.py --file $file --title ([IO.Path]::GetFileName($file)) --subject "Signed first-party Windows artifact" --keywords "TheKingTermux,IRA,ZTE,Windows,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
+            if ($LASTEXITCODE -ne 0) { throw "Metadata sidecar generation failed for $file" }
+          }
+          python scripts/package_source_with_metadata.py --root . --output "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
+          if ($LASTEXITCODE -ne 0) { throw "Source metadata archive generation failed." }
       - name: Remove signing certificate from runner
         if: always()
         shell: pwsh
@@ -192,6 +211,6 @@ jobs:
           name: IRA ZTE Live Signal Charts Windows ${{ steps.version.outputs.value }}
           path: |
             dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe
-            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe
+            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe\n            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll\n            dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe.metadata.json\n            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe.metadata.json\n            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll.metadata.json\n            dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip
           if-no-files-found: error
           retention-days: 14
