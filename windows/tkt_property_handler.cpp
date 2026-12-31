@@ -230,8 +230,8 @@ public:
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) { if(reason==DLL_PROCESS_ATTACH){g_module=h; DisableThreadLibraryCalls(h);} return TRUE; }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
-    if(clsid!=CLSID_TktPropertyHandler)return CLASS_E_CLASSNOTAVAILABLE;
-    auto* f=new(std::nothrow) Factory(); if(!f)return E_OUTOFMEMORY;
+    if(clsid!=CLSID_TktPropertyHandler && clsid!=CLSID_TktScriptPropertyHandler)return CLASS_E_CLASSNOTAVAILABLE;
+    auto* f=new(std::nothrow) Factory(clsid==CLSID_TktScriptPropertyHandler); if(!f)return E_OUTOFMEMORY;
     HRESULT hr=f->QueryInterface(iid,ppv); f->Release(); return hr;
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
