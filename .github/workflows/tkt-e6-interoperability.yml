@@ -1,0 +1,47 @@
+name: TKT E6 Interoperability Tests
+
+on:
+  push:
+    branches:
+      - "test/tkt-e6-*"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: tkt-e6-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e6-python:
+    name: E6 portable archive and recovery tests
+    runs-on: windows-latest
+    permissions: {}
+    steps:
+      - name: Generate GitHub App token
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ secrets.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_PRIVATE_KEY }}
+      - name: Checkout test branch
+        uses: actions/checkout@v4
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+          ref: ${{ github.sha }}
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backup test dependency
+        run: python -m pip install --upgrade pip cryptography
+      - name: Compile E6 test suite
+        run: python -m py_compile tests/test_e6_interoperability.py
+      - name: Run E6 interoperability and recovery suite
+        run: python tests/test_e6_interoperability.py
+      - name: Run existing .tkt regression suite
+        run: python -m unittest discover -s tests -p "test_tkt_backup.py" -v
+      - name: Record Android runtime boundary
+        shell: pwsh
+        run: |
+          Write-Host "::notice::E6 Python checks validate the portable .tkt contract only. Android APK/SAF runtime execution requires an Android instrumentation test on an emulator or device and is not counted as passed here."
