@@ -90,6 +90,22 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
           } >> "$GITHUB_ENV"
 
+      - name: Generate canonical APK metadata asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets
+          signer_sha256="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
+          python scripts/generate_artifact_metadata.py \
+            --file android/app/build.gradle \
+            --title "IRA ZTE Live Signal Charts" \
+            --subject "Android application package" \
+            --keywords "IRA,ZTE,network-monitoring,Android,APK" \
+            --signature-status present \
+            --algorithm "APK v2/v3" \
+            --signer "$signer_sha256" \
+            --trust-status unknown \
+            --output android/app/src/main/assets/artifact-metadata.json
       - name: Install icon generation dependency
         run: python -m pip install --upgrade pillow
 
@@ -103,6 +119,17 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
         run: gradle --no-daemon assembleRelease --stacktrace -PandroidVersionCode="$RUN_NUMBER" -PandroidVersionName="$BUILD_VERSION"
 
+      - name: Verify APK signature and publisher fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="android/app/build/outputs/apk/release/app-release.apk"
+          apksigner_path="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)"
+          test -n "$apksigner_path"
+          "$apksigner_path" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
+          expected="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
+          actual="$(grep -i 'Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP/apk-signature.txt" | head -n 1 | sed 's/.*: *//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$actual" && test "$actual" = "$expected" || { echo "::error::APK signer fingerprint mismatch."; exit 1; }
       - name: Rename APK
         shell: bash
         env:
