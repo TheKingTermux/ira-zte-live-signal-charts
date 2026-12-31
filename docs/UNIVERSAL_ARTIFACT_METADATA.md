@@ -111,3 +111,22 @@ A first-party signature can be cryptographically valid while its publisher is no
 ## Validation status
 
 The native handler is compiled by the PR Windows CI job. A successful compile is necessary but is not proof that Windows Explorer renders every custom property on every Windows build; Explorer Details/runtime registration must still be checked on a real Windows desktop before declaring the feature production-verified.
+
+
+## First-party repository rollout
+
+The same schema and Python adapters are being adopted by the active, non-fork first-party repositories. Each repository has its own PR and CI run; none is merged automatically:
+
+- [IRA ZTE Live Signal Charts PR #65](https://github.com/TheKingTermux/ira-zte-live-signal-charts/pull/65)
+- [Alice PR #1499](https://github.com/TheKingTermux/alice/pull/1499)
+- [TheKingTermux profile scripts PR #41](https://github.com/TheKingTermux/TheKingTermux/pull/41)
+- [MyAnimeList/NekoPoi Scraper PR #22](https://github.com/TheKingTermux/myanimelist-nekopoi-scrapper/pull/22)
+- [NekoPoi Renamer PR #34](https://github.com/TheKingTermux/nekopoi-renamer/pull/34)
+- [Genshin Update Announcement Scraper PR #7](https://github.com/TheKingTermux/genshin-update-announcement-scrapper/pull/7)
+- [GitHub Pages website PR #3](https://github.com/TheKingTermux/thekingtermux.github.io/pull/3)
+- [AdsBlock PR #1](https://github.com/TheKingTermux/AdsBlock/pull/1)
+- [Newbie PR #24](https://github.com/TheKingTermux/Newbie/pull/24)
+- [src-integrations PR #1](https://github.com/TheKingTermux/src-integrations/pull/1)
+- [src-vancedplus PR #1](https://github.com/TheKingTermux/src-vancedplus/pull/1)
+
+Forked repositories are intentionally not modified. Archived repositories are left archived rather than silently unarchived for metadata rollout.
