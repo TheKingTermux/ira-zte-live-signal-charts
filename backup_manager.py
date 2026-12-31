@@ -330,7 +330,7 @@ class TktBackupManager:
         self._set_progress("Menyiapkan manifest dan checksum", 35)
         return payloads, missing
 
-    def _build_zip(self, categories=None):
+    def _build_zip(self, categories=None, author=None, description=""):
         payloads, missing = self._collect(categories)
         file_entries = {}
         for name, data in payloads.items():
@@ -352,8 +352,8 @@ class TktBackupManager:
             "app_name": "IRA ZTE Live Signal Charts",
             "created_at": manifest["exported_at"],
             "record_counts": self._record_counts(payloads),
-            "author": "TheKingTermux",
-            "description": "",
+            "author": str(author or "").strip()[:120],
+            "description": str(description or "").strip()[:1000],
             "archive_id": "TKT-" + secrets.token_hex(12).upper(),
         }
         signature = None
@@ -460,14 +460,14 @@ class TktBackupManager:
         except Exception as exc:
             raise ValueError("Password salah atau autentikasi Encrypted Backup gagal.") from exc
 
-    def export(self, destination, categories=None, password=None):
+    def export(self, destination, categories=None, password=None, author=None, description=""):
         with self._lock:
             try:
                 selected = sorted(set(categories or set(KNOWN_FILES.values())))
                 self._log_event("export_started", "Ekspor backup dimulai.", categories=selected,
                                 encrypted=bool(password), destination_extension=".tkt")
                 self._set_progress("Memulai ekspor backup", 5)
-                raw = self._build_zip(categories)
+                raw = self._build_zip(categories, author=author, description=description)
                 if password:
                     self._set_progress("Mengenkripsi arsip AES-256-GCM", 75)
                     raw = self._encrypt(raw, password)
