@@ -17,7 +17,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", required=True, help="Artifact file being described")
     parser.add_argument("--title")
-    parser.add_argument("--subject", default="")\n    parser.add_argument("--created", help="Explicit UTC RFC3339 creation timestamp.")\n    parser.add_argument("--modified", help="Explicit UTC RFC3339 modification timestamp.")
+    parser.add_argument("--subject", default="")
+    parser.add_argument("--created", help="Explicit UTC RFC3339 creation timestamp.")
+    parser.add_argument("--modified", help="Explicit UTC RFC3339 modification timestamp.")
     parser.add_argument("--author", default="TheKingTermux")
     parser.add_argument("--owner", default="TheKingTermux")
     parser.add_argument("--keywords", default="")
@@ -44,7 +46,8 @@ def main():
         validate_metadata(metadata)
         metadata = dict(metadata)
         now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-        metadata["created"] = args.created or metadata["created"]\n        metadata["modified"] = args.modified or now
+        metadata["created"] = args.created or metadata["created"]
+        metadata["modified"] = args.modified or now
         metadata["signature"] = {
             "status": args.signature_status,
             "algorithm": args.algorithm,
