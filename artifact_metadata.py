@@ -8,13 +8,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import getpass
 import json
-import os
-import platform
 import uuid
 
 SCHEMA = "org.thekingtermux.artifact-metadata"
 SCHEMA_VERSION = 1
-SIGNATURE_STATES = {"unsigned", "valid", "invalid", "unsupported"}
+SIGNATURE_STATES = {"unsigned", "present", "valid", "invalid", "unsupported"}
 TRUST_STATES = {"trusted", "untrusted", "unknown", "not_applicable"}
 
 
@@ -88,7 +86,7 @@ def validate_metadata(value: dict) -> dict:
 
 def to_json_bytes(value: dict) -> bytes:
     validate_metadata(value)
-    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\\n").encode("utf-8")
+    return (json.dumps(value, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode("utf-8")
 
 
 def windows_version_strings(value: dict) -> dict[str, str]:
