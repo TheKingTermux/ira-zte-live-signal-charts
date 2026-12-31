@@ -150,6 +150,12 @@ jobs:
           $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
           $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx, $env:WINDOWS_CERT_PASSWORD, $flags)
           if ($cert.NotAfter -lt (Get-Date)) { throw "The signing certificate expired on $($cert.NotAfter)." }
+          if ($cert.Subject -ne $cert.Issuer) { throw "The configured signing certificate must be self-signed for this ephemeral CI trust bootstrap." }
+          $cer = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.cer"
+          Export-Certificate -Cert $cert -FilePath $cer -Force | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\TrustedPublisher | Out-Null
+          "WINDOWS_CERT_CER_PATH=$cer" >> $env:GITHUB_ENV
           Write-Host "Signing certificate: $($cert.Subject) | thumbprint $($cert.Thumbprint) | expires $($cert.NotAfter)"
           "WINDOWS_CERT_PATH=$pfx" >> $env:GITHUB_ENV
           "WINDOWS_CERT_PASSWORD=$($env:WINDOWS_CERT_PASSWORD)" >> $env:GITHUB_ENV
@@ -221,8 +227,15 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          if ($env:WINDOWS_CERT_PATH -and (Test-Path -LiteralPath $env:WINDOWS_CERT_PATH)) {
-            Remove-Item -LiteralPath $env:WINDOWS_CERT_PATH -Force
+          if ($env:WINDOWS_CERT_THUMBPRINT) {
+            foreach ($store in @("Cert:\CurrentUser\Root", "Cert:\CurrentUser\TrustedPublisher")) {
+              Get-ChildItem $store -ErrorAction SilentlyContinue |
+                Where-Object { $_.Thumbprint -eq $env:WINDOWS_CERT_THUMBPRINT } |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+            }
+          }
+          foreach ($path in @($env:WINDOWS_CERT_PATH, $env:WINDOWS_CERT_CER_PATH)) {
+            if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Force }
           }
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
