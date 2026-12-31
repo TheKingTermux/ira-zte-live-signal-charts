@@ -74,7 +74,7 @@ def main():
         author=COMPANY,
         owner=COMPANY,
         keywords=["IRA", "ZTE", "network-monitoring", "Windows", "EXE"],
-        signature={"status": "present", "algorithm": "Authenticode"},
+        signature={"status": "present-unverified", "algorithm": "Authenticode"},
         trust={"status": "unknown", "reason": "Trust is evaluated by Windows certificate policy."},
     )
     out = Path(args.out)
