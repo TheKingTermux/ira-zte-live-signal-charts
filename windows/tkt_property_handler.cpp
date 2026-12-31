@@ -53,7 +53,7 @@ static bool read_exact(IStream* s, void* p, ULONG n) {
 static uint16_t u16(const BYTE* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t u32(const BYTE* p) { return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
 
-class TktHandler final : public IInitializeWithStream, public IInitializeWithFile, public IPropertyStore {
+class TktHandler : public IInitializeWithStream, public IInitializeWithFile, public IPropertyStore {
     ULONG refs = 1;
     std::vector<std::pair<PROPERTYKEY, PROPVARIANT>> values;
     bool initialized = false;
@@ -112,7 +112,7 @@ class TktHandler final : public IInitializeWithStream, public IInitializeWithFil
     }
 public:
     TktHandler() { InterlockedIncrement(&g_objects); }
-    ~TktHandler() {
+    virtual ~TktHandler() {
         for (auto& item : values) PropVariantClear(&item.second);
         InterlockedDecrement(&g_objects);
     }
@@ -193,6 +193,21 @@ public:
     HRESULT STDMETHODCALLTYPE Commit() override { return S_OK; }
 };
 
+class TktScriptHandler final : public TktHandler {
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER;
+        *ppv = nullptr;
+        if (riid == IID_IUnknown || riid == IID_IInitializeWithFile)
+            *ppv = static_cast<IInitializeWithFile*>(this);
+        else if (riid == IID_IPropertyStore)
+            *ppv = static_cast<IPropertyStore*>(this);
+        else return E_NOINTERFACE;
+        AddRef();
+        return S_OK;
+    }
+};
+
 class Factory final : public IClassFactory {
     ULONG refs=1;
 public:
@@ -205,7 +220,7 @@ public:
     ULONG STDMETHODCALLTYPE Release() override { ULONG n=InterlockedDecrement((LONG*)&refs); if(!n)delete this; return n; }
     HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID riid, void** ppv) override {
         if(outer)return CLASS_E_NOAGGREGATION;
-        auto* h=new(std::nothrow) TktHandler(); if(!h)return E_OUTOFMEMORY;
+        TktHandler* h = scriptHandler ? static_cast<TktHandler*>(new(std::nothrow) TktScriptHandler()) : new(std::nothrow) TktHandler(); if(!h)return E_OUTOFMEMORY;
         HRESULT hr=h->QueryInterface(riid,ppv); h->Release(); return hr;
     }
     HRESULT STDMETHODCALLTYPE LockServer(BOOL lock) override { if(lock)InterlockedIncrement(&g_locks); else InterlockedDecrement(&g_locks); return S_OK; }
