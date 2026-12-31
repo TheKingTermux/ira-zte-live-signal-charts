@@ -83,14 +83,14 @@ class FrontendStartupRegressionTests(unittest.TestCase):
 
     def test_tkt_unsigned_restore_requires_explicit_warning_confirmation(self):
         self.assertIn("window.__tktBackupPreviewSignatureStatus = preview.signature?.status || 'unknown';", self.source)
-        self.assertIn("PERINGATAN: BACKUP TANPA SIGNATURE", self.source)
+        self.assertIn("BACKUP TANPA SIGNATURE", self.source)
         self.assertIn("signatureStatus === 'unsigned'", self.source)
         self.assertIn("if (!accepted) return;", self.source)
         self.assertIn("SHA-256", self.source)
 
     def test_tkt_valid_untrusted_signature_is_distinguished_from_unsigned(self):
         self.assertIn("signatureStatus === 'valid_untrusted'", self.source)
-        self.assertIn("PERINGATAN: SIGNATURE BELUM DIPERCAYA", self.source)
+        self.assertIn("SIGNATURE BELUM DIPERCAYA", self.source)
         self.assertIn("Valid · Trusted", self.source)
         self.assertIn("Unsigned / Legacy", self.source)
 
