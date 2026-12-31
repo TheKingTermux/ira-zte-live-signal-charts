@@ -1,3 +1,4 @@
+#include <cstring>
 // Windows Explorer property handler for unencrypted .tkt ZIP archives.
 // Reads metadata.json as the FIRST, ZIP_STORED member. Encrypted TKT envelopes
 // intentionally expose no unauthenticated metadata to Explorer.
@@ -5,6 +6,9 @@
 #define _UNICODE
 #include <windows.h>
 #include <shobjidl.h>
+#include <propsys.h>
+#include <shellapi.h>
+#include <new>
 #include <propsys.h>\n#include <shellapi.h>\n#include <new>
 #include <propkey.h>
 #include <propvarutil.h>
@@ -19,7 +23,7 @@
 #pragma comment(lib, "windowsapp.lib")
 
 static const CLSID CLSID_TktPropertyHandler =
-{0x8d56b2a1,0x74f3,0x4c1a,{0x9b,0x81,0x5d,0x42,0x91,0x0a,0x77,0x31}};
+{0x8d56b2a1,0x74f3,0x4c1a,{0x9b,0x81,0x5d,0x42,0x91,0x0a,0x77,0x31}};\nstatic const CLSID CLSID_TktScriptPropertyHandler =\n{0x9f6a3d2e,0x41c7,0x4b55,{0x8e,0x32,0x73,0x2a,0x19,0x4f,0x60,0x11}};
 static HMODULE g_module = nullptr;
 static long g_objects = 0;
 static long g_locks = 0;
@@ -80,7 +84,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         try {
             static thread_local bool winrtInitialized = false;
             if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
-            auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(json)));
+            auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(std::wstring_view(widen(json))));
             add_string(PKEY_Author, json_string(obj,L"author"));
             add_string(PKEY_Company, json_string(obj,L"owner"));
             add_string(PKEY_Title, json_string(obj,L"title"));
@@ -142,7 +146,7 @@ public:
             std::string headerJson(length, '\0');
             if (!read_exact(stream, headerJson.data(), length)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             try {
-                auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(headerJson)));
+                auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(std::wstring_view(widen(headerJson))));
                 if (!headerObject.HasKey(L"public_metadata")) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
                 auto publicMetadata = headerObject.GetNamedObject(L"public_metadata");
                 return parse_metadata(winrt::to_string(publicMetadata.Stringify()), true);
@@ -229,12 +233,12 @@ public:
 };
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) { if(reason==DLL_PROCESS_ATTACH){g_module=h; DisableThreadLibraryCalls(h);} return TRUE; }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
+STDAPI DllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
     if(clsid!=CLSID_TktPropertyHandler && clsid!=CLSID_TktScriptPropertyHandler)return CLASS_E_CLASSNOTAVAILABLE;
     auto* f=new(std::nothrow) Factory(clsid==CLSID_TktScriptPropertyHandler); if(!f)return E_OUTOFMEMORY;
     HRESULT hr=f->QueryInterface(iid,ppv); f->Release(); return hr;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
+STDAPI DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
 
 static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& name,const std::wstring& value);
 static HRESULT set_reg_if_empty(HKEY root,const std::wstring& path,const std::wstring& value) {
@@ -261,7 +265,7 @@ static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& na
     LONG rc=RegSetValueExW(key,name.empty()?nullptr:name.c_str(),0,REG_SZ,(const BYTE*)value.c_str(),(DWORD)((value.size()+1)*sizeof(wchar_t)));
     RegCloseKey(key); return rc==ERROR_SUCCESS?S_OK:E_FAIL;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
+STDAPI DllRegisterServer() {
     wchar_t module[MAX_PATH]; if(!GetModuleFileNameW(g_module,module,MAX_PATH))return HRESULT_FROM_WIN32(GetLastError());
     const std::wstring tktClsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
     const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
@@ -287,7 +291,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
 }
-extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
+STDAPI DllUnregisterServer() {
     const std::wstring tktClsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
     const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+tktClsid).c_str());
