@@ -302,8 +302,9 @@ public:
         if (_wcsicmp(suffix.c_str(),L".exe")==0 || _wcsicmp(suffix.c_str(),L".dll")==0) {
             // Sidecars provide missing installer identity fields only. Signature
             // and trust values are always overwritten by live WinVerifyTrust.
+            HRESULT peResult = load_pe_version_info(path);
             load_sidecar_metadata(path, false);
-            return load_pe_version_info(path);
+            return peResult;
         }
         HRESULT sidecarResult = load_sidecar_metadata(path, true);
         if (FAILED(sidecarResult)) return load_pe_version_info(path);
