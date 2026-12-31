@@ -53,7 +53,7 @@ static bool read_exact(IStream* s, void* p, ULONG n) {
 static uint16_t u16(const BYTE* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static uint32_t u32(const BYTE* p) { return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
 
-class TktHandler final : public IInitializeWithStream, public IPropertyStore {
+class TktHandler final : public IInitializeWithStream, public IInitializeWithFile, public IPropertyStore {
     ULONG refs = 1;
     std::vector<std::pair<PROPERTYKEY, PROPVARIANT>> values;
     bool initialized = false;
@@ -157,6 +157,26 @@ public:
         if (extra_len) { LARGE_INTEGER move{}; move.QuadPart=extra_len; if(FAILED(stream->Seek(move,STREAM_SEEK_CUR,nullptr))) return E_FAIL; }
         std::string json(uncompressed,'\0');
         if (!read_exact(stream,json.data(),uncompressed)) return HRESULT_FROM_WIN32(ERROR_HANDLE_EOF);
+        return parse_metadata(json);
+    }
+    HRESULT STDMETHODCALLTYPE Initialize(LPCWSTR path, DWORD) override {
+        if (initialized) return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
+        if (!path) return E_POINTER;
+        initialized = true;
+        std::wstring sidecar(path);
+        sidecar += L".metadata.json";
+        HANDLE file = CreateFileW(sidecar.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return HRESULT_FROM_WIN32(GetLastError());
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 65536) {
+            CloseHandle(file); return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+        }
+        std::string json((size_t)size.QuadPart, '\\0');
+        DWORD read = 0;
+        BOOL ok = ReadFile(file, json.data(), (DWORD)json.size(), &read, nullptr);
+        CloseHandle(file);
+        if (!ok || read != json.size()) return HRESULT_FROM_WIN32(ERROR_READ_FAULT);
         return parse_metadata(json);
     }
     HRESULT STDMETHODCALLTYPE GetCount(DWORD* count) override { if(!count)return E_POINTER; *count=(DWORD)values.size(); return S_OK; }
