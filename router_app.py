@@ -5071,12 +5071,17 @@ reconcileUsageCounters({
         }
 
         const diagnosticErrors = [];
+        function sanitizeDiagnosticText(value) {
+            return String(value ?? '').slice(0, 2000)
+                .replace(/(password|token|cookie|authorization|secret|api[_-]?key)(\\s*[=:]\\s*)["']?[^,\\s"'&}]+/gi, '$1$2[REDACTED]')
+                .replace(/Bearer\\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [REDACTED]');
+        }
         window.addEventListener('error', event => {
-            diagnosticErrors.push({ time: formatWibDateTime(), type: 'error', message: event.message || 'Unknown JS error', source: event.filename || '', line: event.lineno || 0 });
+            diagnosticErrors.push({ time: formatWibDateTime(), type: 'error', message: sanitizeDiagnosticText(event.message || 'Unknown JS error'), source: sanitizeDiagnosticText(event.filename || ''), line: event.lineno || 0 });
             if (diagnosticErrors.length > 200) diagnosticErrors.shift();
         });
         window.addEventListener('unhandledrejection', event => {
-            diagnosticErrors.push({ time: formatWibDateTime(), type: 'unhandledrejection', message: String(event.reason || 'Unknown rejection') });
+            diagnosticErrors.push({ time: formatWibDateTime(), type: 'unhandledrejection', message: sanitizeDiagnosticText(event.reason || 'Unknown rejection') });
             if (diagnosticErrors.length > 200) diagnosticErrors.shift();
         });
         // console.error juga ikut tercatat: banyak kegagalan API/jaringan hanya dilaporkan lewat console.error.
@@ -5088,7 +5093,7 @@ reconcileUsageCounters({
                     if (item !== null && typeof item === 'object') { try { return JSON.stringify(item); } catch (error) { return String(item); } }
                     return String(item);
                 }).join(' ');
-                diagnosticErrors.push({ time: formatWibDateTime(), type: 'console.error', message: text.slice(0, 800) });
+                diagnosticErrors.push({ time: formatWibDateTime(), type: 'console.error', message: sanitizeDiagnosticText(text).slice(0, 800) });
                 if (diagnosticErrors.length > 200) diagnosticErrors.shift();
             } catch (error) { /* pencatatan tidak boleh mengganggu aplikasi */ }
             nativeConsoleError(...args);
