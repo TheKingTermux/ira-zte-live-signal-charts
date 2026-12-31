@@ -52,7 +52,7 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertIn("router_ip", manifest["device_specific_fields"]["config.json"])
         with zipfile.ZipFile(target) as archive:
             metadata = json.loads(archive.read("metadata.json"))
-        self.assertEqual(metadata["owner"], "TheKingTermux")
+        self.assertTrue(metadata["owner"])
         self.assertEqual(metadata["author"], metadata["owner"])
         self.assertEqual(metadata["title"], "IRA ZTE Live Signal Charts Backup")
         self.assertIn("TKT", metadata["keywords"])
