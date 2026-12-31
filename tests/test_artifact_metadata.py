@@ -1,3 +1,8 @@
+import json
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 import unittest
 
 from artifact_metadata import (
@@ -39,6 +44,38 @@ class ArtifactMetadataTests(unittest.TestCase):
         )
         self.assertEqual(metadata["signature"]["status"], "valid")
         self.assertEqual(metadata["trust"]["status"], "untrusted")
+
+    def test_final_sidecar_template_preserves_archive_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifact = root / "app.apk"
+            artifact.write_bytes(b"apk-test")
+            template = canonical_metadata(
+                title="Canonical App",
+                subject="Android app",
+                author="TheKingTermux",
+                owner="TheKingTermux",
+                archive_id="APK-IDENTITY-123",
+                signature={"status": "present-unverified", "algorithm": "APK v2/v3", "signer": "abc"},
+                trust={"status": "unknown"},
+            )
+            template_path = root / "template.json"
+            template_path.write_text(json.dumps(template), encoding="utf-8")
+            subprocess.run([
+                sys.executable,
+                str(Path(__file__).resolve().parents[1] / "scripts" / "generate_artifact_metadata.py"),
+                "--file", str(artifact),
+                "--template", str(template_path),
+                "--signature-status", "valid",
+                "--algorithm", "APK v2/v3",
+                "--signer", "abc",
+                "--trust-status", "unknown",
+            ], check=True, capture_output=True, text=True)
+            result = json.loads((root / "app.apk.metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["archive_id"], "APK-IDENTITY-123")
+            self.assertEqual(result["title"], "Canonical App")
+            self.assertEqual(result["signature"]["status"], "valid")
+            self.assertEqual(result["trust"]["status"], "unknown")
 
     def test_windows_adapter_maps_canonical_properties(self):
         metadata = canonical_metadata(
