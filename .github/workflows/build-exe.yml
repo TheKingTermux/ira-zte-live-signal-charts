@@ -64,7 +64,7 @@ jobs:
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
-        run: python scripts/make_version_info.py --version "$env:BUILD_VERSION" --out build-assets/version_info.txt
+        run: python scripts/make_version_info.py --version "$env:BUILD_VERSION" --out build-assets/version_info.txt --metadata-out build-assets/metadata.json
       - name: Verify bundled frontend runtime assets
         shell: pwsh
         run: |
@@ -80,7 +80,8 @@ jobs:
           python -m PyInstaller --clean --noconfirm --onefile --windowed
           --collect-all webview
           --collect-all cryptography
-          --add-data "build-assets/frontend;frontend"
+          --add-data "build-assets/frontend;frontend" `
+          --add-data "build-assets/metadata.json;metadata"
           --icon "build-assets/icons/IRA ZTE Live Signal Charts.ico"
           --version-file build-assets/version_info.txt
           --name "IRA ZTE Live Signal Charts"
