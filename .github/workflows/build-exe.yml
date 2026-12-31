@@ -146,6 +146,52 @@ jobs:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: ./scripts/sign_windows_file.ps1 -File "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
 
+      # PR builds may use a newer installer definition than the reusable workflow
+      # on dev. Generate the canonical sidecar after Authenticode signing so its
+      # signature metadata describes the final signed bytes before Inno Setup
+      # bundles it beside the installed executable.
+      - name: Generate portable EXE metadata sidecar when required
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
+          $installerScript = "installer/IRA ZTE Live Signal Charts.iss"
+          $generator = "scripts/generate_artifact_metadata.py"
+          $template = "build-assets/metadata.json"
+          $installerRequiresSidecar = (Test-Path -LiteralPath $installerScript) -and
+            (Select-String -LiteralPath $installerScript -SimpleMatch ".exe.metadata.json" -Quiet)
+
+          if ($installerRequiresSidecar) {
+            foreach ($required in @($portable, $generator, $template)) {
+              if (!(Test-Path -LiteralPath $required)) {
+                throw "Required metadata-sidecar input is missing: $required"
+              }
+            }
+            $signature = Get-AuthenticodeSignature -LiteralPath $portable
+            if (-not $signature.SignerCertificate -or
+                $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT -or
+                $signature.Status -notin @("Valid", "NotTrusted")) {
+              throw "Portable EXE Authenticode signature invalid or signer mismatch (status: $($signature.Status))"
+            }
+            python $generator --file $portable --template $template --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
+            if ($LASTEXITCODE -ne 0) { throw "Portable EXE metadata sidecar generation failed." }
+            $sidecar = "$portable.metadata.json"
+            if (!(Test-Path -LiteralPath $sidecar) -or (Get-Item -LiteralPath $sidecar).Length -le 0) {
+              throw "Portable EXE metadata sidecar was not created or is empty: $sidecar"
+            }
+            $metadata = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json
+            if ($metadata.schema -ne "org.thekingtermux.artifact-metadata" -or
+                $metadata.schema_version -ne 1 -or
+                $metadata.signature.status -ne "valid" -or
+                $metadata.trust.status -ne "untrusted") {
+              throw "Portable EXE metadata sidecar failed canonical schema/signature/trust validation."
+            }
+            Write-Host "Validated canonical portable EXE metadata sidecar: $sidecar"
+          } else {
+            Write-Host "Installer does not require a portable EXE metadata sidecar; skipping generation."
+          }
+
       - name: Install Inno Setup
         shell: pwsh
         run: choco install innosetup --no-progress -y
