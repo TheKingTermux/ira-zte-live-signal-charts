@@ -78,7 +78,8 @@ class TktHandler final : public IInitializeWithStream, public IInitializeWithFil
     }
     HRESULT parse_metadata(const std::string& json, bool encryptedHeader = false) {
         try {
-            static thread_local bool winrtInitialized = false;\n            if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
+            static thread_local bool winrtInitialized = false;
+            if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
             auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(json)));
             add_string(PKEY_Author, json_string(obj,L"author"));
             add_string(PKEY_Company, json_string(obj,L"owner"));
