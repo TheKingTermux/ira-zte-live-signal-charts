@@ -131,7 +131,7 @@ jobs:
           test -n "$apksigner_path"
           "$apksigner_path" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/apk-signature.txt"
           expected="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
-          actual="$(grep -i 'Signer #1 certificate SHA-256 digest:' "$RUNNER_TEMP/apk-signature.txt" | head -n 1 | sed 's/.*: *//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          actual="$(grep -i 'certificate SHA-256 digest:' "$RUNNER_TEMP/apk-signature.txt" | head -n 1 | sed 's/.*: *//' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
           test -n "$actual" && test "$actual" = "$expected" || { echo "::error::APK signer fingerprint mismatch."; exit 1; }
       - name: Rename APK
         shell: bash
