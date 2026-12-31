@@ -174,8 +174,20 @@ Settings menyediakan **Backup & Restore** dengan arsip .tkt berbasis ZIP dan man
 - Arsip memvalidasi struktur, schema, ukuran, JSON, serta SHA-256; path traversal, entri duplikat, symlink, dan rasio kompresi berbahaya ditolak.
 - Format memisahkan preferensi portabel dari konfigurasi perangkat. IP router dan kredensial DPAPI lokal dipertahankan pada perangkat tujuan.
 - Password router, cookie, session token, dan ciphertext DPAPI/Keystore tidak pernah disertakan. Gunakan Encrypted Backup untuk mengenkripsi keseluruhan arsip dengan AES-256-GCM dan PBKDF2-HMAC-SHA256.
-- Backup otomatis Windows dijalankan melalui Task Scheduler dengan pemeriksaan setiap 12 jam dan trigger catch-up saat user login; backup dibuat jika sudah 11 jam sejak backup otomatis terakhir. Maksimum **7 backup otomatis**; backup manual tidak ikut dirotasi. `wan_diagnostics.json` ikut disertakan dalam Full Backup dan setiap backup otomatis, serta dapat dipilih terpisah pada Custom Backup.
+- Backup otomatis Windows dijalankan melalui Task Scheduler dengan trigger harian pukul 00.00 dan catch-up saat user login; guard internal membuat backup baru setelah genap 24 jam sejak backup otomatis terakhir. Maksimum **7 backup otomatis**; backup manual tidak ikut dirotasi. `wan_diagnostics.json` ikut disertakan dalam Full Backup dan setiap backup otomatis, serta dapat dipilih terpisah pada Custom Backup.
 - Jika Windows mati atau tugas terlewat, catch-up berjalan saat login berikutnya atau aplikasi dibuka. Task Scheduler tidak menjamin backup berjalan ketika perangkat mati atau pengguna tidak masuk.
+
+
+### 7.2 Metadata Universal & Signature
+
+Seluruh artefak first-party memakai kontrak metadata yang sama: **Author, Owner, Title, Subject, Created, Modified, Keywords, Copyright, Archive ID, Signature Status, dan Trust Status**. Implementasi dan adapter format dijelaskan di [docs/UNIVERSAL_ARTIFACT_METADATA.md](docs/UNIVERSAL_ARTIFACT_METADATA.md).
+
+- `.tkt` menyimpan metadata kanonis dan detached Ed25519 signature; Encrypted Backup mengekspos metadata publik non-rahasia melalui header AES-GCM.
+- EXE/DLL menyimpan metadata pada PE VERSIONINFO dan diperiksa dengan Authenticode/WinVerifyTrust.
+- APK menyertakan `assets/artifact-metadata.json`; Android memverifikasi fingerprint signer APK saat runtime.
+- Source scripts dan installer memperoleh sidecar `.metadata.json` dalam paket distribusi.
+- Windows Explorer memakai native Shell Property Handler untuk menampilkan properti standar dan properti TKT khusus. Signature validity dan publisher trust ditampilkan terpisah; status `valid` tidak otomatis berarti `trusted`.
+- Jika suatu verifier belum dapat memeriksa signature, status wajib `present-unverified`, bukan `valid`.
 
 **Catatan platform:** implementasi dan validasi saat ini difokuskan pada Python/Windows EXE. Format .tkt dirancang lintas platform, tetapi fitur Android dan uji pertukaran Windows↔Android belum termasuk tahap ini. Untuk menjalankan dari source Python dan memakai Encrypted Backup, pasang dependensi dengan `python -m pip install cryptography`; paket EXE akan membundelnya melalui workflow build.
 
