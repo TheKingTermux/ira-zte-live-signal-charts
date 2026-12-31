@@ -1,3 +1,4 @@
+import getpass
 import json
 import tempfile
 import unittest
@@ -70,6 +71,13 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(len(history["signal_history"]), 1)
         self.assertEqual(len(history["quality_score_history"]), 1)
 
+    def test_custom_backup_author_does_not_replace_owner_account(self):
+        target = self.root / "author-owner.tkt"
+        self.manager.export(target, author="Backup Operator")
+        with zipfile.ZipFile(target) as archive:
+            metadata = json.loads(archive.read("metadata.json"))
+        self.assertEqual(metadata["author"], "Backup Operator")
+        self.assertEqual(metadata["owner"], getpass.getuser() or "unknown")
     def test_encrypted_tkt_exposes_only_public_metadata_header(self):
         target = self.root / "encrypted-metadata.tkt"
         result = self.manager.export(target, password="correct horse battery")
