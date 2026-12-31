@@ -43,12 +43,13 @@ def main():
         metadata = json.loads(Path(args.template).read_text(encoding="utf-8"))
         validate_metadata(metadata)
         metadata = dict(metadata)
-        metadata["modified"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        metadata["modified"] = now
         metadata["signature"] = {
             "status": args.signature_status,
             "algorithm": args.algorithm,
             "signer": args.signer,
-            "verified_at": metadata.get("signature", {}).get("verified_at"),
+            "verified_at": now if args.signature_status == "valid" else None,
         }
         metadata["trust"] = {
             "status": args.trust_status,
