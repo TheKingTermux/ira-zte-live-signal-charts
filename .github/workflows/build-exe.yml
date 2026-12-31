@@ -206,7 +206,7 @@ jobs:
             }
 
             if ($signature.Status -ne "UnknownError") {
-              throw "Authenticode verification failed for $Path (status: $($signature.Status); message: $($signature.StatusMessage); HRESULT: $($signature.StatusMessage -as [string]))"
+              throw "Authenticode verification failed for $Path (status: $($signature.Status); message: $($signature.StatusMessage))"
             }
 
             # PowerShell's WinTrust wrapper can return UnknownError for a self-signed
