@@ -40,8 +40,41 @@ jobs:
           python-version: "3.12"
       - name: Install test dependencies
         run: python -m pip install --upgrade pip pywebview requests urllib3 pillow cryptography
+      - name: Set up MSVC for native property handler compile test
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile native TKT Explorer property handler
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/tkt-handler" | Out-Null
+          cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp windows/tkt_property_handler.def /link "/OUT:$env:RUNNER_TEMP/tkt-handler/tkt_property_handler.dll" propsys.lib windowsapp.lib ole32.lib shell32.lib advapi32.lib version.lib wintrust.lib
+          if ($LASTEXITCODE -ne 0) { throw "Native TKT property handler compilation failed." }
+      - name: Run native Shell property handler COM smoke test
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "tkt-handler-fixtures"
+          python scripts/create_shell_property_fixtures.py --output $fixture
+          if ($LASTEXITCODE -ne 0) { throw "Could not create native property handler fixtures." }
+          $smoke = Join-Path $env:RUNNER_TEMP "tkt-handler/shell-smoke.exe"
+          cl /nologo /std:c++17 /EHsc tests/test_tkt_property_handler.cpp /link "/OUT:$smoke" ole32.lib shell32.lib shlwapi.lib propsys.lib
+          if ($LASTEXITCODE -ne 0) { throw "Native Shell property handler smoke-test client failed to compile." }
+          Copy-Item -LiteralPath $smoke -Destination (Join-Path $fixture "sample.exe")
+          python scripts/generate_artifact_metadata.py --file (Join-Path $fixture "sample.exe") --title "CI Metadata Fixture" --subject "Native property-handler integration test" --author "CI Author" --owner "CI Owner" --keywords "CI,TKT,metadata" --copyright "Copyright (c) CI" --archive-id CI-SCRIPT-ARCHIVE --signature-status unsigned --trust-status not_applicable --output (Join-Path $fixture "sample.exe.metadata.json")
+          if ($LASTEXITCODE -ne 0) { throw "Could not generate PE metadata fixture." }
+          & $smoke "$env:RUNNER_TEMP/tkt-handler/tkt_property_handler.dll" $fixture
+          if ($LASTEXITCODE -ne 0) { throw "Native Shell property handler COM property smoke test failed." }
+      - name: Test source archive and ZIP metadata sidecar packaging
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "ira-source-with-metadata.zip"
+          python scripts/package_source_with_metadata.py --root . --output $archive
+          if ($LASTEXITCODE -ne 0) { throw "Source archive packaging failed." }
+          if (!(Test-Path -LiteralPath "$archive.metadata.json")) { throw "Source ZIP metadata sidecar was not created." }
+          python -c "import json,zipfile,sys; p=sys.argv[1]; m=json.load(open(p+'.metadata.json',encoding='utf-8')); assert m['signature']['status']=='unsigned' and m['trust']['status']=='not_applicable'; z=zipfile.ZipFile(p); assert 'router_app.py.metadata.json' in z.namelist(); assert 'docs/UNIVERSAL_ARTIFACT_METADATA.md.metadata.json' in z.namelist(); print('Source ZIP metadata packaging smoke test passed.')" $archive
+          if ($LASTEXITCODE -ne 0) { throw "Source ZIP metadata packaging smoke test failed." }
       - name: Compile Python sources
-        run: python -m py_compile router_app.py scripts/generate_app_icons.py scripts/make_version_info.py tests/test_aux_json_persistence.py
+        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/generate_source_metadata.py scripts/package_source_with_metadata.py scripts/create_shell_property_fixtures.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py
       - name: Run Python unit tests
         run: python -m unittest discover -s tests -v
 
@@ -129,3 +162,25 @@ jobs:
           go-version: "1.23"
       - name: Validate all workflow files
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
+
+  windows-artifact-build:
+    permissions:
+      contents: read
+    name: Windows EXE and installer metadata build
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 65
+    uses: ./.github/workflows/build-exe.yml
+    with:
+      version: "ci-pr65-${{ github.run_number }}"
+      source_ref: ${{ github.sha }}
+    secrets: inherit
+
+  android-artifact-build:
+    permissions:
+      contents: read
+    name: Android APK metadata build
+    if: github.event_name == 'pull_request' && github.event.pull_request.number == 65
+    uses: ./.github/workflows/build-apk.yml
+    with:
+      version: "ci-pr65-${{ github.run_number }}"
+      source_ref: ${{ github.sha }}
+    secrets: inherit
