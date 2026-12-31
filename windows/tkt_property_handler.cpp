@@ -69,6 +69,12 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         PROPVARIANT pv; PropVariantInit(&pv);
         if (SUCCEEDED(InitPropVariantFromString(value.c_str(), &pv))) values.emplace_back(key, pv);
     }
+    void add_string_vector(REFPROPERTYKEY key, const std::wstring& value) {
+        if (value.empty()) return;
+        PCWSTR items[] = { value.c_str() };
+        PROPVARIANT pv; PropVariantInit(&pv);
+        if (SUCCEEDED(InitPropVariantFromStringVector(items, 1, &pv))) values.emplace_back(key, pv);
+    }
     void add_date(REFPROPERTYKEY key, const std::wstring& iso) {
         // Convert canonical UTC RFC3339 timestamps to FILETIME.
         if (iso.size() < 19) return;
@@ -116,8 +122,8 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         if (!size || size>1024*1024) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
         std::vector<BYTE> data(size);
         if (!GetFileVersionInfoW(path,0,size,data.data())) return HRESULT_FROM_WIN32(GetLastError());
-        add_string(PKEY_Author,version_string(data.data(),L"Author"));
-        add_string(PKEY_Company,version_string(data.data(),L"Owner"));
+        add_string_vector(PKEY_Author,version_string(data.data(),L"Author"));
+        add_string_vector(PKEY_Company,version_string(data.data(),L"Owner"));
         add_string(PKEY_Title,version_string(data.data(),L"Title"));
         add_string(PKEY_Subject,version_string(data.data(),L"Subject"));
         add_string(PKEY_Copyright,version_string(data.data(),L"LegalCopyright"));
