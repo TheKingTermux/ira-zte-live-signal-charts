@@ -81,7 +81,20 @@ jobs:
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
-        run: python scripts/make_version_info.py --version "$env:BUILD_VERSION" --out build-assets/version_info.txt --metadata-out build-assets/metadata.json
+        run: |
+          python scripts/make_version_info.py --version "$env:BUILD_VERSION" --out build-assets/version_info.txt --metadata-out build-assets/metadata.json
+          if ($LASTEXITCODE -ne 0) { throw "Windows VERSIONINFO/canonical metadata generation failed." }
+          $metadataPath = "build-assets/metadata.json"
+          if (!(Test-Path -LiteralPath $metadataPath) -or (Get-Item -LiteralPath $metadataPath).Length -le 0) {
+            throw "Canonical Windows metadata template was not generated: $metadataPath"
+          }
+          $metadata = Get-Content -LiteralPath $metadataPath -Raw | ConvertFrom-Json
+          if ($metadata.schema -ne "org.thekingtermux.artifact-metadata" -or
+              $metadata.schema_version -ne 1 -or
+              [string]::IsNullOrWhiteSpace($metadata.archive_id)) {
+            throw "Generated Windows metadata does not satisfy the canonical schema."
+          }
+          Write-Host "Validated canonical Windows metadata template: $metadataPath (Archive ID: $($metadata.archive_id))"
       - name: Verify bundled frontend runtime assets
         shell: pwsh
         run: |
