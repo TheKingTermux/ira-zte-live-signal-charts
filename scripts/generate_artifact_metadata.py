@@ -27,7 +27,8 @@ def main():
     parser.add_argument("--signer")
     parser.add_argument("--trust-status", choices=("trusted", "untrusted", "unknown", "not_applicable"), default="unknown")
     parser.add_argument("--trust-authority")
-    parser.add_argument("--output")\n    parser.add_argument("--template", help="Reuse an existing canonical metadata JSON, preserving its Archive ID and identity fields.")
+    parser.add_argument("--output")
+    parser.add_argument("--template", help="Reuse an existing canonical metadata JSON, preserving its Archive ID and identity fields.")
     args = parser.parse_args()
 
     artifact = Path(args.file)
