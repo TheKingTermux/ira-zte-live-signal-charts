@@ -6,6 +6,7 @@
 #define _UNICODE
 #include <windows.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 #include <propsys.h>
 #include <shellapi.h>
 #include <new>
@@ -14,6 +15,7 @@
 #include <winrt/base.h>
 #include <wintrust.h>
 #include <softpub.h>
+#include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Data.Json.h>
 #include <string>
 #include <vector>
