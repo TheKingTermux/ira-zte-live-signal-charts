@@ -17,7 +17,7 @@ Every artifact adapter MUST expose these fields using the same names and meaning
 | keywords | Array of searchable keywords |
 | copyright | Rights notice |
 | archive_id | Stable unique identifier for this exact artifact |
-| signature.status | unsigned, valid, invalid, or unsupported |
+| signature.status | unsigned, present-unverified, valid, invalid, or unsupported |
 | signature.algorithm | Signature algorithm, or null |
 | signature.signer | Publisher identity/fingerprint, or null |
 | trust.status | trusted, untrusted, unknown, or not_applicable |
