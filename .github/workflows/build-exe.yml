@@ -167,14 +167,40 @@ jobs:
           if ($cert.Subject -ne $cert.Issuer) { throw "The signing certificate must be self-signed." }
           if ([string]::IsNullOrWhiteSpace($cert.Thumbprint)) { throw "The signing certificate has no thumbprint." }
 
-          Write-Host "[cert:5/6] Publishing signing environment."
+          Write-Host "[cert:5/6] Exporting public certificate for temporary CI verification trust."
+          $cer = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.cer"
+          [IO.File]::WriteAllBytes($cer, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+
+          Write-Host "[cert:6/6] Publishing signing environment."
           "WINDOWS_CERT_PATH=$pfx" >> $env:GITHUB_ENV
+          "WINDOWS_CERT_CER_PATH=$cer" >> $env:GITHUB_ENV
           "WINDOWS_CERT_PASSWORD=$($env:WINDOWS_CERT_PASSWORD)" >> $env:GITHUB_ENV
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
           "SIGNTOOL_PATH=$($signtool.FullName)" >> $env:GITHUB_ENV
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" | Write-Host
-          Write-Host "[cert:6/6] Certificate bootstrap completed; certificate stores were not modified."
+          Write-Host "Certificate bootstrap completed; public certificate exported. No private key material was exported."
           $cert.Dispose()
+      - name: Add ephemeral publisher trust for signature verification
+        shell: pwsh
+        timeout-minutes: 2
+        run: |
+          if (!(Test-Path -LiteralPath $env:WINDOWS_CERT_CER_PATH)) {
+            throw "Public signing certificate file is missing."
+          }
+          foreach ($store in @("Root", "TrustedPublisher")) {
+            Write-Host "Adding publisher certificate to CurrentUser\$store for this ephemeral CI job."
+            & certutil.exe -user -addstore -f $store $env:WINDOWS_CERT_CER_PATH
+            if ($LASTEXITCODE -ne 0) {
+              throw "certutil failed to add the publisher certificate to CurrentUser\$store (exit: $LASTEXITCODE)."
+            }
+          }
+          foreach ($store in @("Cert:\CurrentUser\Root", "Cert:\CurrentUser\TrustedPublisher")) {
+            $found = Get-ChildItem $store -ErrorAction Stop |
+              Where-Object { $_.Thumbprint -eq $env:WINDOWS_CERT_THUMBPRINT } |
+              Select-Object -First 1
+            if (-not $found) { throw "Publisher certificate was not found in $store after import." }
+          }
+          Write-Host "Ephemeral CurrentUser trust installed; cleanup step removes both entries after the job."
       - name: Sign native Explorer property handler
         shell: pwsh
         run: ./scripts/sign_windows_file.ps1 -File "build-assets/native/tkt_property_handler.dll"
@@ -199,30 +225,19 @@ jobs:
             if ([string]::IsNullOrWhiteSpace($thumbprint) -or $thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
               throw "Authenticode signer mismatch for $Path (status: $($signature.Status); signer: $thumbprint)"
             }
-
-            if ($signature.Status -in @("Valid", "NotTrusted")) {
-              Write-Host "Authenticode signature integrity verified for $Path; trust status: $($signature.Status)."
-              return
+            if ($signature.Status -ne "Valid") {
+              throw "Authenticode verification failed after ephemeral publisher trust was installed (status: $($signature.Status); message: $($signature.StatusMessage))"
             }
 
-            if ($signature.Status -ne "UnknownError") {
-              throw "Authenticode verification failed for $Path (status: $($signature.Status); message: $($signature.StatusMessage))"
-            }
-
-            # PowerShell's WinTrust wrapper can return UnknownError for a self-signed
-            # publisher. Accept that ambiguity only when SignTool independently reports
-            # the specific untrusted-root chain error and does not report a digest failure.
+            # Verify again with the Windows SDK. With the self-signed publisher trusted
+            # only in this disposable runner's CurrentUser stores, SignTool must validate
+            # the complete signature and timestamp chain and return success.
             $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $Path 2>&1 | Out-String)
             $verifyExitCode = $LASTEXITCODE
-            Write-Host "Authenticode fallback verification exit code: $verifyExitCode"
-            if ($verifyOutput -match "(?i)digital signature.*did not verify|hash mismatch|0x80096010|no signature found|failed to verify") {
-              throw "Authenticode cryptographic verification failed for $Path. SignTool reported a signature or digest failure."
+            if ($verifyExitCode -ne 0 -or $verifyOutput -notmatch "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]") {
+              throw "SignTool cryptographic/trust verification failed for $Path (exit: $verifyExitCode; output: $verifyOutput)"
             }
-            if ($verifyOutput -notmatch "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|root certificate which is not trusted") {
-              $safeOutput = ($verifyOutput -replace "(?i)(password|token|secret|cookie)\s*[:=]\s*\S+", '$1=[REDACTED]')
-              throw "Authenticode status is UnknownError and SignTool did not isolate an untrusted-root-only condition for $Path (exit: $verifyExitCode; message: $($signature.StatusMessage); output: $safeOutput)"
-            }
-            Write-Host "Authenticode signature digest accepted by SignTool; publisher chain is self-signed/untrusted as expected."
+            Write-Host "Authenticode signature, signer identity, digest, and timestamp verification passed for $Path."
           }
 
           foreach ($file in @($portable, $dll)) {
@@ -262,17 +277,15 @@ jobs:
           if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
             throw "Installer Authenticode signer mismatch (status: $($signature.Status); message: $($signature.StatusMessage))"
           }
-          if ($signature.Status -eq "UnknownError") {
-            $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $installer 2>&1 | Out-String)
-            $verifyExitCode = $LASTEXITCODE
-            if ($verifyOutput -match "(?i)digital signature.*did not verify|hash mismatch|0x80096010|no signature found|failed to verify" -or
-                $verifyOutput -notmatch "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|root certificate which is not trusted") {
-              throw "Installer Authenticode verification is inconclusive/failed (status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode)."
-            }
-            Write-Host "Installer signature digest accepted by SignTool; publisher chain is self-signed/untrusted as expected."
-          } elseif ($signature.Status -notin @("Valid", "NotTrusted")) {
-            throw "Installer Authenticode verification failed (status: $($signature.Status); message: $($signature.StatusMessage))."
+          if ($signature.Status -ne "Valid") {
+            throw "Installer Authenticode verification failed after ephemeral publisher trust was installed (status: $($signature.Status); message: $($signature.StatusMessage))."
           }
+          $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $installer 2>&1 | Out-String)
+          $verifyExitCode = $LASTEXITCODE
+          if ($verifyExitCode -ne 0 -or $verifyOutput -notmatch "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]") {
+            throw "Installer SignTool verification failed (exit: $verifyExitCode; output: $verifyOutput)."
+          }
+          Write-Host "Installer Authenticode signature, signer identity, digest, and timestamp verification passed."
           python scripts/generate_artifact_metadata.py --file $installer --title ([IO.Path]::GetFileName($installer)) --subject "Signed first-party Windows setup installer" --keywords "TheKingTermux,IRA,ZTE,Windows,Installer,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
           if ($LASTEXITCODE -ne 0) { throw "Installer metadata sidecar generation failed." }
           $source = "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
