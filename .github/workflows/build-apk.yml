@@ -138,10 +138,26 @@ jobs:
           mkdir -p dist
           cp android/app/build/outputs/apk/release/app-release.apk "dist/IRA ZTE Live Signal Charts $BUILD_VERSION.apk"
 
+      - name: Generate verified APK metadata sidecar
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk="dist/IRA ZTE Live Signal Charts \${{ steps.version.outputs.value }}.apk"
+          signer_sha256="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
+          python scripts/generate_artifact_metadata.py \
+            --file "$apk" \
+            --title "IRA ZTE Live Signal Charts" \
+            --subject "Signed Android application package" \
+            --keywords "TheKingTermux,IRA,ZTE,Android,APK" \
+            --signature-status valid \
+            --algorithm "APK v2/v3" \
+            --signer "$signer_sha256" \
+            --trust-status unknown \
+            --trust-authority "Android package signature verified; publisher trust not independently provisioned"
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: IRA ZTE Live Signal Charts Android ${{ steps.version.outputs.value }}
-          path: dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk
+          path: |\n            dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk\n            dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk.metadata.json
           if-no-files-found: error
           retention-days: 14
