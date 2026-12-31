@@ -222,6 +222,8 @@ jobs:
                 }
               }
               const highestCommentNumber = commentNumbers.reduce((max, number) => Math.max(max, number), 0);
+              // Reservation ref hanya pengunci atomik untuk build paralel; bukan sumber nomor urut.
+              const reservationPrefix = 'automation/pr-build-reservations/pr-' + prNumber + '/build-';
               let candidate = highestCommentNumber + 1;
               core.info('PR #' + prNumber + ' build sequence source: comment_history=' + highestCommentNumber
                 + ', next_candidate=' + candidate);
