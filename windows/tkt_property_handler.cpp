@@ -9,7 +9,6 @@
 #include <propsys.h>
 #include <shellapi.h>
 #include <new>
-#include <propsys.h>\n#include <shellapi.h>\n#include <new>
 #include <propkey.h>
 #include <propvarutil.h>
 #include <winrt/base.h>
@@ -17,13 +16,14 @@
 #include <string>
 #include <vector>
 #include <algorithm>
-#include <cstdint>\n#include <cstring>
 
 #pragma comment(lib, "propsys.lib")
 #pragma comment(lib, "windowsapp.lib")
 
 static const CLSID CLSID_TktPropertyHandler =
-{0x8d56b2a1,0x74f3,0x4c1a,{0x9b,0x81,0x5d,0x42,0x91,0x0a,0x77,0x31}};\nstatic const CLSID CLSID_TktScriptPropertyHandler =\n{0x9f6a3d2e,0x41c7,0x4b55,{0x8e,0x32,0x73,0x2a,0x19,0x4f,0x60,0x11}};
+{0x8d56b2a1,0x74f3,0x4c1a,{0x9b,0x81,0x5d,0x42,0x91,0x0a,0x77,0x31}};
+static const CLSID CLSID_TktScriptPropertyHandler =
+{0x9f6a3d2e,0x41c7,0x4b55,{0x8e,0x32,0x73,0x2a,0x19,0x4f,0x60,0x11}};
 static HMODULE g_module = nullptr;
 static long g_objects = 0;
 static long g_locks = 0;
