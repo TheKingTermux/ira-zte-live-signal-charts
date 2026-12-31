@@ -77,7 +77,7 @@ static bool check_store(IPropertyStore* store, const wchar_t* archiveId,
            expect_author(store);
 }
 
-static bool check_script(const std::wstring& path) {
+static bool check_script(const std::wstring& path, const wchar_t* signature = L"unsigned", const wchar_t* trust = L"not_applicable") {
     IInitializeWithFile* init = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TktScriptPropertyHandler, nullptr, CLSCTX_INPROC_SERVER,
                                   IID_IInitializeWithFile, (void**)&init);
@@ -86,7 +86,7 @@ static bool check_script(const std::wstring& path) {
     IPropertyStore* store = nullptr;
     if (SUCCEEDED(hr)) hr = init->QueryInterface(IID_IPropertyStore, (void**)&store);
     bool ok = SUCCEEDED(hr) && store &&
-              check_store(store, L"CI-SCRIPT-ARCHIVE", L"unsigned", L"not_applicable");
+              check_store(store, L"CI-SCRIPT-ARCHIVE", signature, trust);
     if (store) store->Release();
     init->Release();
     return ok;
@@ -125,16 +125,17 @@ int wmain(int argc, wchar_t** argv) {
     }
     std::wstring root(argv[2]);
     bool scriptOk = check_script(root + L"\\sample.py");
+    bool peOk = check_script(root + L"\\sample.exe", L"unsigned", L"not_applicable");
     bool tktOk = check_tkt(root + L"\\sample.tkt", false);
     bool encryptedOk = check_tkt(root + L"\\sample-encrypted.tkt", true);
     HRESULT unregisterHr = unregisterServer();
     FreeLibrary(dll);
     CoUninitialize();
-    if (!scriptOk || !tktOk || !encryptedOk || FAILED(unregisterHr)) {
+    if (!scriptOk || !peOk || !tktOk || !encryptedOk || FAILED(unregisterHr)) {
         std::wcerr << L"Shell property handler COM smoke test failed: script=" << scriptOk
-                   << L", tkt=" << tktOk << L", encrypted=" << encryptedOk << L"\n";
+                   << L", pe=" << peOk << L", tkt=" << tktOk << L", encrypted=" << encryptedOk << L"\n";
         return 1;
     }
-    std::wcout << L"Shell property handler COM smoke test passed: source, TKT, encrypted TKT.\n";
+    std::wcout << L"Shell property handler COM smoke test passed: source, PE, TKT, encrypted TKT.\n";
     return 0;
 }
