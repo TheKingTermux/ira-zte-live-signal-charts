@@ -738,8 +738,8 @@ class MainActivity : Activity() {
                         val value = source.opt(key)
                         if (value is String || value is Number || value is Boolean) {
                             val safeValue = if (value is String) value.take(500)
-                                .replace(Regex("(password|token|cookie|authorization|secret|api[_-]?key)(\\s*[=:]\\\\s*)[^,\\\\s&}]+", RegexOption.IGNORE_CASE), "$1$2[REDACTED]")
-                                .replace(Regex("Bearer\\\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE), "Bearer [REDACTED]")
+                                .replace(Regex("(password|token|cookie|authorization|secret|api[_-]?key)(\\s*[=:]\\s*)[^,\\s&}]+", RegexOption.IGNORE_CASE), "$1$2[REDACTED]")
+                                .replace(Regex("Bearer\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE), "Bearer [REDACTED]")
                                 else value
                             event.put(key, safeValue)
                         }
