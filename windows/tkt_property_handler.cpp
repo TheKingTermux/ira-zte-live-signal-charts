@@ -177,13 +177,13 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         }
         return values.empty()?HRESULT_FROM_WIN32(ERROR_NOT_FOUND):S_OK;
     }
-    HRESULT parse_metadata(const std::string& json) {
+    HRESULT parse_metadata(const std::string& json, bool applySignatureTrust = true) {
         try {
             static thread_local bool winrtInitialized = false;
             if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
             auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(widen(json).c_str()));
-            add_string(PKEY_Author, json_string(obj,L"author"));
-            add_string(PKEY_Company, json_string(obj,L"owner"));
+            add_string_vector(PKEY_Author, json_string(obj,L"author"));
+            add_string_vector(PKEY_Company, json_string(obj,L"owner"));\n            add_string(PKEY_TktOwner, json_string(obj,L"owner"));
             add_string(PKEY_Title, json_string(obj,L"title"));
             add_string(PKEY_Subject, json_string(obj,L"subject"));
             add_string(PKEY_Copyright, json_string(obj,L"copyright"));
@@ -191,19 +191,18 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             add_string(PKEY_TktArchiveId, json_string(obj,L"archive_id"));
             add_date(PKEY_DateCreated, json_string(obj,L"created"));
             add_date(PKEY_DateModified, json_string(obj,L"modified"));
-            std::wstring declaredSignatureStatus = L"unsigned";
-            if (obj.HasKey(L"signature")) {
-                auto sig = obj.GetNamedObject(L"signature");
-                declaredSignatureStatus = json_string(sig,L"status");
+            if (applySignatureTrust) {
+                std::wstring declaredSignatureStatus = L"unsigned";
+                if (obj.HasKey(L"signature")) {
+                    auto sig = obj.GetNamedObject(L"signature");
+                    declaredSignatureStatus = json_string(sig,L"status");
+                }
+                // The Shell handler cannot verify TKT Ed25519 from untrusted JSON.
+                add_string(PKEY_TktSignatureStatus,
+                    (declaredSignatureStatus.empty() || declaredSignatureStatus == L"unsigned") ? L"unsigned" : L"present-unverified");
+                add_string(PKEY_TktTrustStatus,
+                    (declaredSignatureStatus == L"unsigned") ? L"not_applicable" : L"unknown");
             }
-            // This Shell handler does not perform Ed25519 archive verification.
-            // Never trust a status string supplied by the archive itself.
-            add_string(PKEY_TktSignatureStatus,
-                (declaredSignatureStatus.empty() || declaredSignatureStatus == L"unsigned") ? L"unsigned" : L"present-unverified");
-            // Unsigned source files have no publisher identity to trust. TKT archives
-            // and signed artifacts stay unknown until a real verifier/trust anchor runs.
-            add_string(PKEY_TktTrustStatus,
-                (declaredSignatureStatus == L"unsigned") ? L"not_applicable" : L"unknown");
             if (obj.HasKey(L"keywords")) {
                 auto arr = obj.GetNamedArray(L"keywords");
                 std::vector<PCWSTR> items;
@@ -211,7 +210,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
                 for (auto const& item : arr) if (item.ValueType()==winrt::Windows::Data::Json::JsonValueType::String) strings.emplace_back(item.GetString().c_str());
                 for (auto const& item : strings) items.push_back(item.c_str());
                 PROPVARIANT pv; PropVariantInit(&pv);
-                if (!items.empty() && SUCCEEDED(InitPropVariantFromStringVector(items.data(), (ULONG)items.size(), &pv))) values.emplace_back(PKEY_Keywords,pv);
+                if (!items.empty() && SUCCEEDED(InitPropVariantFromStringVector(items.data(), (ULONG)items.size(), &pv))) store_value(PKEY_Keywords,pv);
             }
             return S_OK;
         } catch (...) { return HRESULT_FROM_WIN32(ERROR_INVALID_DATA); }
