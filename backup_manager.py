@@ -93,7 +93,7 @@ def _public_metadata(metadata):
         "verified_at": signature.get("verified_at"),
     }
     public["trust"] = {
-        "status": "unknown",
+        "status": "not_applicable" if signature.get("status", "unsigned") == "unsigned" else "unknown",
         "authority": None,
         "reason": "Encrypted envelope metadata is not trusted until AES-GCM authentication succeeds.",
     }
@@ -717,9 +717,9 @@ class TktBackupManager:
                 "copyright": metadata.get("copyright", ""),
                 "archive_id": metadata.get("archive_id", ""),
                 "signature_status": signature_status.get("status", "unknown"),
-                "trust_status": ("trusted" if signature_status.get("trusted") else
-                                 "untrusted" if signature_status.get("valid") else
-                                 "unknown" if signature_status.get("status") == "unsigned" else "unknown"),
+                "trust_status": ("not_applicable" if signature_status.get("status") == "unsigned" else
+                                 "trusted" if signature_status.get("trusted") else
+                                 "untrusted" if signature_status.get("valid") else "unknown"),
             },
             }
             self._log_event("archive_validated", "Arsip .tkt berhasil divalidasi.",
