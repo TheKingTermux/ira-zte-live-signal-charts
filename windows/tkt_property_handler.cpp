@@ -12,6 +12,8 @@
 #include <propkey.h>
 #include <propvarutil.h>
 #include <winrt/base.h>
+#include <wintrust.h>
+#include <softpub.h>
 #include <winrt/Windows.Data.Json.h>
 #include <string>
 #include <vector>
@@ -91,6 +93,24 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         if (!VerQueryValueW((void*)data,L"\\VarFileInfo\\Translation",(LPVOID*)&translation,&count) || !count) return L"";
         return std::wstring(value);
     }
+    LONG verify_authenticode(LPCWSTR path) {
+        WINTRUST_FILE_INFO fileInfo{};
+        fileInfo.cbStruct = sizeof(fileInfo);
+        fileInfo.pcwszFilePath = path;
+        WINTRUST_DATA trustData{};
+        trustData.cbStruct = sizeof(trustData);
+        trustData.dwUIChoice = WTD_UI_NONE;
+        trustData.fdwRevocationChecks = WTD_REVOKE_NONE;
+        trustData.dwUnionChoice = WTD_CHOICE_FILE;
+        trustData.pFile = &fileInfo;
+        trustData.dwStateAction = WTD_STATEACTION_VERIFY;
+        trustData.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
+        GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+        LONG status = WinVerifyTrust(nullptr, &action, &trustData);
+        trustData.dwStateAction = WTD_STATEACTION_CLOSE;
+        WinVerifyTrust(nullptr, &action, &trustData);
+        return status;
+    }
     HRESULT load_pe_version_info(LPCWSTR path) {
         DWORD ignored=0; DWORD size=GetFileVersionInfoSizeW(path,&ignored);
         if (!size || size>1024*1024) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
@@ -114,6 +134,24 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             std::vector<PCWSTR> items; for(const auto& item:strings)items.push_back(item.c_str());
             PROPVARIANT pv; PropVariantInit(&pv);
             if(!items.empty()&&SUCCEEDED(InitPropVariantFromStringVector(items.data(),(ULONG)items.size(),&pv)))values.emplace_back(PKEY_Keywords,pv);
+        }
+        LONG signatureResult = verify_authenticode(path);
+        if (signatureResult == ERROR_SUCCESS) {
+            add_string(PKEY_TktSignatureStatus,L"valid");
+            add_string(PKEY_TktTrustStatus,L"trusted");
+        } else if (signatureResult == TRUST_E_NOSIGNATURE) {
+            add_string(PKEY_TktSignatureStatus,L"unsigned");
+            add_string(PKEY_TktTrustStatus,L"not_applicable");
+        } else if (signatureResult == TRUST_E_BAD_DIGEST) {
+            add_string(PKEY_TktSignatureStatus,L"invalid");
+            add_string(PKEY_TktTrustStatus,L"untrusted");
+        } else if (signatureResult == CERT_E_UNTRUSTEDROOT || signatureResult == CERT_E_CHAINING ||
+                   signatureResult == TRUST_E_SUBJECT_NOT_TRUSTED) {
+            add_string(PKEY_TktSignatureStatus,L"valid");
+            add_string(PKEY_TktTrustStatus,L"untrusted");
+        } else {
+            add_string(PKEY_TktSignatureStatus,L"unknown");
+            add_string(PKEY_TktTrustStatus,L"unknown");
         }
         return values.empty()?HRESULT_FROM_WIN32(ERROR_NOT_FOUND):S_OK;
     }
@@ -208,6 +246,11 @@ public:
         if (initialized) return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
         if (!path) return E_POINTER;
         initialized = true;
+        std::wstring extension(path);
+        auto dot = extension.find_last_of(L'.');
+        std::wstring suffix = dot == std::wstring::npos ? L"" : extension.substr(dot);
+        if (_wcsicmp(suffix.c_str(),L".exe")==0 || _wcsicmp(suffix.c_str(),L".dll")==0)
+            return load_pe_version_info(path);
         std::wstring sidecar(path);
         sidecar += L".metadata.json";
         HANDLE file = CreateFileW(sidecar.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
