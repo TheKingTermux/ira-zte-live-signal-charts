@@ -2699,8 +2699,18 @@ Channel: — · Max. Association: —</div></div>
                     ' · Kategori tidak tersedia: ' + (summary.files_skipped_missing_from_backup ?? 0) +
                     ' · Gagal: ' + (summary.failed ?? 0) +
                     (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') +
-                    '. Dashboard akan dimuat ulang…');
-                setTimeout(() => window.location.reload(), 1200);
+                    '. Aplikasi akan memuat ulang dengan splash screen…');
+                // Hapus penanda sesi agar splash tampil lagi setelah HTML WebView dimuat ulang.
+                try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
+                setTimeout(async () => {
+                    try {
+                        const reloadResult = await api.reload_application();
+                        if (!reloadResult?.success) throw new Error(reloadResult?.error || 'Reload aplikasi gagal.');
+                    } catch (reloadError) {
+                        backupStatusText('Restore berhasil, tetapi aplikasi gagal dimuat ulang: ' + (reloadError.message || reloadError), true);
+                        if (window.__iraReportStartup) window.__iraReportStartup('restore_ui_reload_failed', reloadError?.stack || reloadError?.message || reloadError);
+                    }
+                }, 900);
             } catch (error) { backupStatusText(error.message || error, true); }
         }
         async function openTktBackupFolder() {
@@ -6818,6 +6828,46 @@ class Api:
         except Exception as exc:
             self._errors.add("backup", "restore_api_failed", f"{type(exc).__name__}: {exc}",
                              level="error", mode=str(mode))
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def reload_application(self):
+        """Reload the embedded HTML through pywebview, preserving the native window."""
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                raise RuntimeError("Jendela WebView tidak tersedia untuk memuat ulang aplikasi.")
+
+            window = windows[0]
+
+            def reload_window():
+                try:
+                    window.load_html(HTML_CONTENT)
+                    self._errors.add(
+                        "backup", "restore_ui_reload_scheduled",
+                        "HTML aplikasi dimuat ulang melalui WebView setelah restore.",
+                        level="info",
+                    )
+                    _write_startup_log("restore_ui_reload", "HTML_CONTENT dimuat ulang melalui Window.load_html.")
+                except Exception as exc:
+                    self._errors.add(
+                        "backup", "restore_ui_reload_failed",
+                        f"{type(exc).__name__}: {exc}", level="error",
+                    )
+                    _write_startup_log("restore_ui_reload_failed", traceback.format_exc())
+
+            # Jangan mengganti dokumen sebelum bridge API sempat mengirim respons ke JavaScript.
+            timer = threading.Timer(0.35, reload_window)
+            timer.daemon = True
+            timer.start()
+            self._errors.add(
+                "backup", "restore_ui_reload_requested",
+                "Permintaan reload aplikasi dijadwalkan melalui pywebview Window.load_html.",
+                level="info",
+            )
+            return {"success": True, "scheduled": True}
+        except Exception as exc:
+            self._errors.add("backup", "restore_ui_reload_request_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def backup_status(self):
