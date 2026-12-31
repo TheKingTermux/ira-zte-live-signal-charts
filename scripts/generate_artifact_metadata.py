@@ -22,7 +22,7 @@ def main():
     parser.add_argument("--owner", default="TheKingTermux")
     parser.add_argument("--keywords", default="")
     parser.add_argument("--copyright", default="Copyright (c) TheKingTermux")
-    parser.add_argument("--signature-status", choices=("unsigned", "present", "valid", "invalid", "unsupported"), default="unsigned")
+    parser.add_argument("--signature-status", choices=("unsigned", "present", "present-unverified", "valid", "invalid", "unsupported"), default="unsigned")
     parser.add_argument("--algorithm")
     parser.add_argument("--signer")
     parser.add_argument("--trust-status", choices=("trusted", "untrusted", "unknown", "not_applicable"), default="unknown")
