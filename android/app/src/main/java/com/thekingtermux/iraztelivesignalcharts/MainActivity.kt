@@ -133,6 +133,27 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(RouterBridge(), "AndroidBridge")
         setContentView(webView)
+        // Verify the installed APK against its embedded canonical metadata and include
+        // only safe publisher fields in the exported Debug Log.
+        val artifactMetadata = ArtifactMetadataInspector.inspect(this)
+        val artifactSignatureStatus = artifactMetadata.optString("signature_status", "unknown")
+        val artifactTrustStatus = artifactMetadata.optString("trust_status", "unknown")
+        errorLog.add(
+            source = "artifact_metadata",
+            operation = "android_apk_signature_inspection",
+            message = "Installed APK metadata and signer fingerprint inspected.",
+            details = mapOf(
+                "title" to artifactMetadata.optString("title"),
+                "author" to artifactMetadata.optString("author"),
+                "owner" to artifactMetadata.optString("owner"),
+                "archive_id" to artifactMetadata.optString("archive_id"),
+                "signature_status" to artifactSignatureStatus,
+                "trust_status" to artifactTrustStatus,
+                "signer_sha256" to artifactMetadata.optString("signer_sha256")
+            ),
+            dedupeKey = "artifact_metadata:apk:$artifactSignatureStatus:$artifactTrustStatus",
+            level = if (artifactSignatureStatus == "valid") "success" else "warning"
+        )
         // Muat halaman hanya bila belum ada state yang bisa dipulihkan (mis. setelah proses dibunuh sistem).
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl("file:///android_asset/index.html")
