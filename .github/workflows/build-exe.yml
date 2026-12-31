@@ -182,6 +182,7 @@ jobs:
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: |
+          $ErrorActionPreference = "Stop"
           $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
           $installerScript = "installer/IRA ZTE Live Signal Charts.iss"
           $generator = "scripts/generate_artifact_metadata.py"
@@ -195,14 +196,44 @@ jobs:
                 throw "Required metadata-sidecar input is missing: $required"
               }
             }
+
+            Write-Host "[authenticode:1/4] Inspecting signed portable EXE."
             $signature = Get-AuthenticodeSignature -LiteralPath $portable
-            if (-not $signature.SignerCertificate -or
-                $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT -or
-                $signature.Status -notin @("Valid", "NotTrusted")) {
-              throw "Portable EXE Authenticode signature invalid or signer mismatch (status: $($signature.Status))"
+            $thumbprint = if ($signature.SignerCertificate) { $signature.SignerCertificate.Thumbprint } else { "" }
+            if ([string]::IsNullOrWhiteSpace($thumbprint) -or
+                $thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
+              throw "Portable EXE signer mismatch (status: $($signature.Status); signer: $thumbprint; message: $($signature.StatusMessage))"
             }
+
+            Write-Host "[authenticode:2/4] Verifying PE digest and embedded signature with SignTool."
+            $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $portable 2>&1 | Out-String)
+            $verifyExitCode = $LASTEXITCODE
+            $normalizedOutput = [regex]::Replace($verifyOutput, '\s+', ' ')
+            $verified = $verifyExitCode -eq 0 -and
+              $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+            $hasExpectedSigner = $normalizedOutput -match [regex]::Escape($env:WINDOWS_CERT_THUMBPRINT)
+            $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
+            $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
+              $normalizedOutput -match "(?i)Number of errors:\s*1"
+            $statusMessage = [string]$signature.StatusMessage
+            $hasUntrustedRoot = $signature.Status.ToString() -in @("UnknownError", "NotTrusted") -and
+              $statusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
+            $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and
+              $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
+
+            if (-not $verified -and -not $untrustedRootOnly) {
+              throw "Portable EXE Authenticode integrity verification failed (PowerShell status: $($signature.Status); message: $statusMessage; SignTool exit: $verifyExitCode; output: $verifyOutput)"
+            }
+            if ($untrustedRootOnly) {
+              Write-Warning "Authenticode digest/signature verified for the expected self-signed signer; only the publisher trust chain is untrusted."
+            } else {
+              Write-Host "Authenticode signature, signer identity, and PE digest verification passed."
+            }
+
+            Write-Host "[authenticode:3/4] Generating canonical metadata sidecar from final signed bytes."
             python $generator --file $portable --template $template --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
             if ($LASTEXITCODE -ne 0) { throw "Portable EXE metadata sidecar generation failed." }
+
             $sidecar = "$portable.metadata.json"
             if (!(Test-Path -LiteralPath $sidecar) -or (Get-Item -LiteralPath $sidecar).Length -le 0) {
               throw "Portable EXE metadata sidecar was not created or is empty: $sidecar"
@@ -214,7 +245,7 @@ jobs:
                 $metadata.trust.status -ne "untrusted") {
               throw "Portable EXE metadata sidecar failed canonical schema/signature/trust validation."
             }
-            Write-Host "Validated canonical portable EXE metadata sidecar: $sidecar"
+            Write-Host "[authenticode:4/4] Validated canonical sidecar: $sidecar"
           } else {
             Write-Host "Installer does not require a portable EXE metadata sidecar; skipping generation."
           }
