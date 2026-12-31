@@ -44,7 +44,8 @@ def main():
                     owner=args.owner,
                     created=__import__("datetime").datetime.fromtimestamp(stat.st_ctime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                     modified=__import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-                    keywords=["TheKingTermux", "source", source.suffix.lower().lstrip("."), "sha256:" + digest],\n                    archive_id="SRC-" + digest[:24].upper(),
+                    keywords=["TheKingTermux", "source", source.suffix.lower().lstrip("."), "sha256:" + digest],
+                    archive_id="SRC-" + digest[:24].upper(),
                     signature={"status": "unsigned"},
                     trust={"status": "not_applicable"},
                 )
