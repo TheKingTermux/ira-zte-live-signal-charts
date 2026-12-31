@@ -1,24 +1,19 @@
 #!/usr/bin/env python3
-"""Buat berkas version-info untuk PyInstaller (--version-file).
-
-Task Manager menampilkan FileDescription pada tab Proses/Aplikasi, bukan nama berkas. Tanpa berkas ini
-PyInstaller tidak menulis metadata sehingga nama proses dapat mengikuti nama teknis berkas. Dengan berkas ini, nama yang ditampilkan menjadi "IRA ZTE Live Signal Charts".
-
-Pemakaian:
-    python scripts/make_version_info.py --version 1.1-dev.10 --out build-assets/version_info.txt
-"""
+"""Generate PE VERSIONINFO and the canonical artifact metadata sidecar."""
 import argparse
 import re
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from artifact_metadata import canonical_metadata, to_json_bytes, windows_version_strings
 
 APP_NAME = "IRA ZTE Live Signal Charts"
 COMPANY = "TheKingTermux"
 EXE_NAME = "IRA ZTE Live Signal Charts.exe"
-COPYRIGHT = "Copyright (c) TheKingTermux"
 
 
 def parse_version(label):
-    """'1.1-dev.10' -> (1, 1, 0, 10); '1.1' -> (1, 1, 0, 0). Tiap bagian dibatasi 0..65535 (aturan Windows)."""
     text = str(label or "").strip()
     text = text[1:] if text[:1] in ("v", "V") else text
     pre = re.search(r"[-.]?(dev|alpha|beta|rc|pre)[.-]?(\d+)?", text, re.IGNORECASE)
@@ -29,11 +24,20 @@ def parse_version(label):
     return tuple(min(max(n, 0), 65535) for n in (*numbers, build))
 
 
-def render(label):
+def render(label, metadata):
     numbers = parse_version(label)
-    dotted = ".".join(str(n) for n in numbers)
     tuple_text = ", ".join(str(n) for n in numbers)
-    safe_label = str(label or dotted).replace("'", "")
+    dotted = ".".join(str(n) for n in numbers)
+    strings = windows_version_strings(metadata)
+    strings.update({
+        "FileVersion": dotted,
+        "OriginalFilename": EXE_NAME,
+        "ProductVersion": str(label),
+    })
+    entries = "\n".join(
+        f"        StringStruct({key!r}, {value!r}),"
+        for key, value in strings.items()
+    )
     return f"""# UTF-8
 VSVersionInfo(
   ffi=FixedFileInfo(
@@ -49,14 +53,7 @@ VSVersionInfo(
   kids=[
     StringFileInfo([
       StringTable('040904B0', [
-        StringStruct('CompanyName', '{COMPANY}'),
-        StringStruct('FileDescription', '{APP_NAME}'),
-        StringStruct('FileVersion', '{dotted}'),
-        StringStruct('InternalName', '{APP_NAME}'),
-        StringStruct('LegalCopyright', '{COPYRIGHT}'),
-        StringStruct('OriginalFilename', '{EXE_NAME}'),
-        StringStruct('ProductName', '{APP_NAME}'),
-        StringStruct('ProductVersion', '{safe_label}')
+{entries}
       ])
     ]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
@@ -67,13 +64,27 @@ VSVersionInfo(
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True, help="label versi build, mis. 1.1-dev.10")
-    parser.add_argument("--out", required=True, help="berkas keluaran")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--out", required=True)
+    parser.add_argument("--metadata-out")
     args = parser.parse_args()
+    metadata = canonical_metadata(
+        title=APP_NAME,
+        subject="Windows desktop application",
+        author=COMPANY,
+        owner=COMPANY,
+        keywords=["IRA", "ZTE", "network-monitoring", "Windows", "EXE"],
+        signature={"status": "present", "algorithm": "Authenticode"},
+        trust={"status": "unknown", "reason": "Trust is evaluated by Windows certificate policy."},
+    )
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(render(args.version), encoding="utf-8")
-    print(f"Menulis {out} (versi {'.'.join(str(n) for n in parse_version(args.version))})")
+    out.write_text(render(args.version, metadata), encoding="utf-8")
+    if args.metadata_out:
+        sidecar = Path(args.metadata_out)
+        sidecar.parent.mkdir(parents=True, exist_ok=True)
+        sidecar.write_bytes(to_json_bytes(metadata))
+    print(f"Generated PE VERSIONINFO and canonical metadata for {args.version}")
 
 
 if __name__ == "__main__":
