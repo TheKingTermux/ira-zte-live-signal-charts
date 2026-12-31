@@ -66,12 +66,16 @@ class ArtifactMetadataTests(unittest.TestCase):
                 str(Path(__file__).resolve().parents[1] / "scripts" / "generate_artifact_metadata.py"),
                 "--file", str(artifact),
                 "--template", str(template_path),
+                "--created", "2026-12-30T12:00:00Z",
+                "--modified", "2026-12-31T12:00:00Z",
                 "--signature-status", "valid",
                 "--algorithm", "APK v2/v3",
                 "--signer", "abc",
                 "--trust-status", "unknown",
             ], check=True, capture_output=True, text=True)
             result = json.loads((root / "app.apk.metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["created"], "2026-12-30T12:00:00Z")
+            self.assertEqual(result["modified"], "2026-12-31T12:00:00Z")
             self.assertEqual(result["archive_id"], "APK-IDENTITY-123")
             self.assertEqual(result["title"], "Canonical App")
             self.assertEqual(result["signature"]["status"], "valid")
