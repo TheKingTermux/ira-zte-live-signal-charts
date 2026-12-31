@@ -23,7 +23,7 @@ Every artifact adapter MUST expose these fields using the same names and meaning
 | trust.status | trusted, untrusted, unknown, or not_applicable |
 | trust.authority | Trust anchor used for the decision, or null |
 
-The canonical JSON representation uses schema `org.thekingtermux.artifact-metadata`, version 1.
+The canonical JSON representation uses schema `org.thekingtermux.artifact-metadata`, version 1. `present-unverified` is an additional safe state used when a signature blob exists but the current reader has not cryptographically checked it.
 
 ## Canonical JSON example
 
@@ -77,7 +77,7 @@ One canonical object is produced at build time and adapted without changing its 
 
 ## Windows Explorer Details
 
-A native Windows Shell Property Handler is required for custom properties on .tkt. VERSIONINFO resources cover PE files, but do not substitute for a .tkt handler. The handler must expose the canonical properties through IPropertyStore and must not report trust as trusted unless the configured trust policy succeeds.
+A native Windows Shell Property Handler exposes canonical properties for `.tkt`, `.apk`, and supported first-party scripts. PE `.exe`/`.dll` files use VERSIONINFO resources and a live WinVerifyTrust check. The handler must not report a TKT signature as valid or trusted from self-declared JSON fields; without native Ed25519 verification it reports `present-unverified` / `unknown`. Custom Archive ID, Signature Status, and Trust Status descriptions are registered from the property schema.
 
 ## Compatibility and rollout
 
@@ -91,11 +91,11 @@ A native Windows Shell Property Handler is required for custom properties on .tk
 
 - `artifact_metadata.py` is the canonical Python schema/validator.
 - `scripts/generate_artifact_metadata.py --file <path>` creates a canonical sidecar for one file.
-- `scripts/generate_source_metadata.py --root <repo>` creates adjacent `<filename>.metadata.json` sidecars for supported source files. The Windows handler reads these for `.py`, `.ps1`, `.bat`, `.cmd`, `.sh`, `.kt`, `.cpp`, `.h`, and `.xml`.
+- `scripts/generate_source_metadata.py --root <repo>` creates adjacent `<filename>.metadata.json` sidecars for supported source files. The Windows handler reads these for `.py`, `.ps1`, `.psm1`, `.bat`, `.cmd`, `.sh`, `.kt`, `.kts`, `.cpp`, `.h`, `.hpp`, `.c`, `.cs`, `.js`, `.ts`, `.xml`, and `.apk`.
 - `scripts/make_version_info.py` generates EXE VERSIONINFO; `scripts/make_pe_resource.py` generates native PE VERSIONINFO for DLL/EXE resources.
 - `windows/tkt_property_handler.cpp` implements a per-user COM `IPropertyStore` handler. The app copies the signed DLL to a stable LocalAppData path and registers it for the current user. Custom Archive ID, Signature Status, and Trust Status property descriptions are registered from `windows/tkt_property_schema.xml`.
-- Unencrypted `.tkt` files store `metadata.json` as the first uncompressed ZIP entry for Explorer. Encrypted `.tkt` files expose only the non-secret `public_metadata` header; Explorer deliberately reports signature as `present-unverified` and trust as `unknown` until the archive is decrypted and verified. The header is authenticated by AES-GCM as part of decryption.
-- APK builds embed `assets/artifact-metadata.json`; the Android runtime independently compares the installed APK signer SHA-256 fingerprint with the metadata and records the result in Debug Log. Publisher trust remains unknown without an independent trust anchor.
+- Unencrypted `.tkt` files store `metadata.json` as the first uncompressed ZIP entry for Explorer. Encrypted `.tkt` files expose only the non-secret `public_metadata` header; Explorer deliberately reports signature as `present-unverified` and trust as `unknown` because the header is not authenticated until decryption. The app verifies AES-GCM before trusting any protected metadata.
+- APK builds embed `assets/artifact-metadata.json`; the Android runtime independently compares the installed APK signer SHA-256 fingerprint with the embedded signer and reports `valid` or `invalid`. The post-build `.apk.metadata.json` sidecar reuses the embedded Archive ID and records the verified signature. Publisher trust remains `unknown` without an independent trust anchor.\n- Windows EXE/DLL sidecars reuse the Archive ID from their embedded VERSIONINFO resource; Explorer independently evaluates Authenticode validity and local Windows trust with WinVerifyTrust. A cryptographically valid self-signed signature can therefore correctly show `valid` + `untrusted`.
 
 ## Trust onboarding
 
@@ -105,3 +105,4 @@ A first-party signature can be cryptographically valid while its publisher is no
 - Windows Authenticode certificates can be installed for the current user only after independently verifying the thumbprint: `scripts/trust_windows_publisher.ps1 -File <signed-file> -ExpectedThumbprint <thumbprint> -AcceptTrust`.
 - Never trust a key/certificate solely because it is embedded in the file being checked. A valid self-signed certificate is not automatically a trusted publisher.
 - The Windows trust script does not create public CA reputation or SmartScreen reputation. Self-signed publisher trust is local to the current Windows profile.
+\n\n## Validation status\n\nThe native handler is compiled by the PR Windows CI job. A successful compile is necessary but is not proof that Windows Explorer renders every custom property on every Windows build; Explorer Details/runtime registration must still be checked on a real Windows desktop before declaring the feature production-verified.\n
