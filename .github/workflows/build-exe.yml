@@ -192,11 +192,41 @@ jobs:
           $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
           $dll = "dist/IRA ZTE TKT Property Handler $($env:BUILD_VERSION).dll"
           Copy-Item -LiteralPath "build-assets/native/tkt_property_handler.dll" -Destination $dll
-          foreach ($file in @($portable, $dll)) {
-            $signature = Get-AuthenticodeSignature -LiteralPath $file
-            if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT -or $signature.Status -notin @("Valid", "NotTrusted")) {
-              throw "Authenticode signature invalid or signer mismatch for $file (status: $($signature.Status))"
+          function Assert-AuthenticodeArtifact {
+            param([Parameter(Mandatory = $true)][string]$Path)
+            $signature = Get-AuthenticodeSignature -LiteralPath $Path
+            $thumbprint = $signature.SignerCertificate.Thumbprint
+            if ([string]::IsNullOrWhiteSpace($thumbprint) -or $thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
+              throw "Authenticode signer mismatch for $Path (status: $($signature.Status); signer: $thumbprint)"
             }
+
+            if ($signature.Status -in @("Valid", "NotTrusted")) {
+              Write-Host "Authenticode signature integrity verified for $Path; trust status: $($signature.Status)."
+              return
+            }
+
+            if ($signature.Status -ne "UnknownError") {
+              throw "Authenticode verification failed for $Path (status: $($signature.Status); message: $($signature.StatusMessage); HRESULT: $($signature.StatusMessage -as [string]))"
+            }
+
+            # PowerShell's WinTrust wrapper can return UnknownError for a self-signed
+            # publisher. Accept that ambiguity only when SignTool independently reports
+            # the specific untrusted-root chain error and does not report a digest failure.
+            $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $Path 2>&1 | Out-String)
+            $verifyExitCode = $LASTEXITCODE
+            Write-Host "Authenticode fallback verification exit code: $verifyExitCode"
+            if ($verifyOutput -match "(?i)digital signature.*did not verify|hash mismatch|0x80096010|no signature found|failed to verify") {
+              throw "Authenticode cryptographic verification failed for $Path. SignTool reported a signature or digest failure."
+            }
+            if ($verifyOutput -notmatch "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|root certificate which is not trusted") {
+              $safeOutput = ($verifyOutput -replace "(?i)(password|token|secret|cookie)\s*[:=]\s*\S+", '$1=[REDACTED]')
+              throw "Authenticode status is UnknownError and SignTool did not isolate an untrusted-root-only condition for $Path (exit: $verifyExitCode; message: $($signature.StatusMessage); output: $safeOutput)"
+            }
+            Write-Host "Authenticode signature digest accepted by SignTool; publisher chain is self-signed/untrusted as expected."
+          }
+
+          foreach ($file in @($portable, $dll)) {
+            Assert-AuthenticodeArtifact -Path $file
             $template = if ($file -eq $portable) { "build-assets/metadata.json" } else { "build-assets/native/tkt_property_handler.metadata.json" }
             python scripts/generate_artifact_metadata.py --file $file --template $template --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
             if ($LASTEXITCODE -ne 0) { throw "Metadata sidecar generation failed for $file" }
@@ -229,8 +259,19 @@ jobs:
         run: |
           $installer = "dist/IRA ZTE Live Signal Charts Setup $($env:BUILD_VERSION).exe"
           $signature = Get-AuthenticodeSignature -LiteralPath $installer
-          if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT -or $signature.Status -notin @("Valid", "NotTrusted")) {
-            throw "Installer Authenticode signature invalid or signer mismatch (status: $($signature.Status))"
+          if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
+            throw "Installer Authenticode signer mismatch (status: $($signature.Status); message: $($signature.StatusMessage))"
+          }
+          if ($signature.Status -eq "UnknownError") {
+            $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $installer 2>&1 | Out-String)
+            $verifyExitCode = $LASTEXITCODE
+            if ($verifyOutput -match "(?i)digital signature.*did not verify|hash mismatch|0x80096010|no signature found|failed to verify" -or
+                $verifyOutput -notmatch "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|root certificate which is not trusted") {
+              throw "Installer Authenticode verification is inconclusive/failed (status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode)."
+            }
+            Write-Host "Installer signature digest accepted by SignTool; publisher chain is self-signed/untrusted as expected."
+          } elseif ($signature.Status -notin @("Valid", "NotTrusted")) {
+            throw "Installer Authenticode verification failed (status: $($signature.Status); message: $($signature.StatusMessage))."
           }
           python scripts/generate_artifact_metadata.py --file $installer --title ([IO.Path]::GetFileName($installer)) --subject "Signed first-party Windows setup installer" --keywords "TheKingTermux,IRA,ZTE,Windows,Installer,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
           if ($LASTEXITCODE -ne 0) { throw "Installer metadata sidecar generation failed." }
