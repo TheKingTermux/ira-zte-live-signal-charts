@@ -102,3 +102,68 @@ def verify_signature(metadata: dict, manifest: dict, signature: dict | None,
     except Exception as exc:
         return {"status": "invalid", "valid": False, "trusted": False,
                 "reason": f"Verifikasi signature gagal: {type(exc).__name__}."}
+
+
+def get_or_create_windows_private_key(storage_path=None):
+    """Load or create a per-Windows-user Ed25519 key protected by DPAPI.
+
+    No plaintext private-key file is written. Other platforms must provide their
+    native keystore adapter instead of silently falling back to plaintext.
+    """
+    import os
+    from pathlib import Path
+    if os.name != "nt":
+        raise RuntimeError("Native secure signing-key storage is unavailable on this platform.")
+    import ctypes
+    from ctypes import wintypes
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    def blob(data):
+        buf = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
+        return DATA_BLOB(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_ubyte))), buf
+
+    def protect(data, decrypt=False):
+        source, keepalive = blob(data)
+        output = DATA_BLOB()
+        if decrypt:
+            ok = crypt32.CryptUnprotectData(ctypes.byref(source), None, None, None, None,
+                                            0x1, ctypes.byref(output))
+        else:
+            ok = crypt32.CryptProtectData(ctypes.byref(source), "IRA TKT signing key",
+                                          None, None, None, 0x1, ctypes.byref(output))
+        if not ok:
+            raise OSError(ctypes.get_last_error(), "Windows DPAPI operation failed")
+        try:
+            return ctypes.string_at(output.pbData, output.cbData)
+        finally:
+            kernel32.LocalFree(output.pbData)
+
+    if storage_path is None:
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+        storage_path = base / "IRA ZTE Live Signal Charts" / "tkt_signing_key.dpapi"
+    path = Path(storage_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        private_raw = protect(path.read_bytes(), decrypt=True)
+        return Ed25519PrivateKey.from_private_bytes(private_raw)
+    key = Ed25519PrivateKey.generate()
+    private_raw = key.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    protected = protect(private_raw)
+    temp = path.with_suffix(path.suffix + ".tmp")
+    with temp.open("xb") as stream:
+        stream.write(protected)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temp, path)
+    return key
