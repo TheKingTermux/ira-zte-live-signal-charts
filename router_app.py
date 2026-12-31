@@ -1568,7 +1568,7 @@ Channel: — · Max. Association: —</div></div>
         function autoLoginAfterWanRecovery(){if(wanRecoveryLoginBusy)return;if(routerSessionExpiryAt>Date.now()){recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'session_already_valid',session_state:'valid'});return;}wanRecoveryLoginBusy=true;recordWanDiagnosticEvent('auto_login_triggered',{trigger:'wan_recovery',result:'started',session_state:'expired_or_unknown'});const finish=(result)=>{wanRecoveryLoginBusy=false;const ok=!!result?.success;recordWanDiagnosticEvent(ok?'auto_login_succeeded':(result?.skipped?'auto_login_skipped':'auto_login_failed'),{trigger:'wan_recovery',result:ok?'success':(result?.skipped?'skipped':'failed'),failure:ok?null:String(result?.error||'Authentication failed').slice(0,400),session_state:ok?'valid':'invalid'});if(ok){const timeout=normalizeRouterSessionTimeout(result.timeout);startRouterSessionKeeper(timeout);routerSessionFailureNotified=false;logRouterSessionDebugEvent('auto_login_success',timeout,'auto');playAlertSound('auth_auto_success');}else if(!result?.skipped){logRouterSessionDebugEvent('auto_login_failed',0,'auto');}};try{if(window.pywebview?.api?.auto_login_router){Promise.resolve(window.pywebview.api.auto_login_router()).then(finish,error=>finish({success:false,error:error?.message||String(error)}));}else if(window.AndroidBridge?.autoLoginRouterForRecoveryAsync){const id=Date.now();window.__wanRecoveryLoginCallbacks=window.__wanRecoveryLoginCallbacks||{};window.__wanRecoveryLoginCallbacks[id]=finish;window.AndroidBridge.autoLoginRouterForRecoveryAsync(id);}else finish({success:false,error:'Auto-login bridge unavailable'});}catch(error){finish({success:false,error:error?.message||String(error)});}}
         function recordWanOutageStart(reason){if(wanOutageStartedAt)return;wanOutageStartedAt=Date.now();wanOutageReason=reason||'WAN tidak tersedia';try{safeStorage.setItem('ira_wan_outage_started_at_v1',String(wanOutageStartedAt));safeStorage.setItem('ira_wan_outage_reason_v1',wanOutageReason);}catch(_){}recordWanDiagnosticEvent('outage_started',{reason:wanOutageReason,started_at:wanOutageStartedAt,status:'down'});renderAutoReconnectHistory();}
         function recordWanReconnect(){if(!wanOutageStartedAt)return;const endedAt=Date.now(),startedAt=wanOutageStartedAt,duration=endedAt-startedAt,events=readLocalHistory('ira_auto_reconnect_history_v1');events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:duration,reason:wanOutageReason||'WAN terputus'});writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));recordWanDiagnosticEvent('recovery_confirmed',{reason:wanOutageReason||'WAN terputus',started_at:startedAt,ended_at:endedAt,duration_ms:duration,status:'recovered'});wanOutageStartedAt=0;wanOutageReason='';try{safeStorage.removeItem('ira_wan_outage_started_at_v1');safeStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}renderAutoReconnectHistory();if(wanRecoveryLoginTimer)clearTimeout(wanRecoveryLoginTimer);wanRecoveryLoginTimer=setTimeout(()=>{wanRecoveryLoginTimer=0;if(wasConnected===true&&wasInternetOk===true&&wasWanConnected!==false)autoLoginAfterWanRecovery();else recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'connection_not_stable',status:'recheck_failed'});},12000);}
-        function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\n')||'Belum ada gangguan WAN yang tercatat.';}
+        function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\\n')||'Belum ada gangguan WAN yang tercatat.';}
         function saveSpeedBenchmark(status){const r=status?.results||{},num=v=>v===undefined||v===null||!Number.isFinite(Number(v))?null:Number(v),item={timestamp:Date.now(),server:status?.servers?.download||status?.servers?.latency||'',download:num(r.download?.avg),upload:num(r.upload?.avg),latency:num(r.latency?.avg),jitter:num(r.latency?.jitter)};if(![item.download,item.upload,item.latency].some(v=>v!==null))return;const h=readLocalHistory('ira_speed_benchmark_history_v1');h.unshift(item);writeLocalHistory('ira_speed_benchmark_history_v1',h.slice(0,50));renderSpeedBenchmarkHistory();}
         function renderSpeedBenchmarkHistory() {
             const target = document.getElementById('speed-benchmark-history');
@@ -1581,7 +1581,7 @@ Channel: — · Max. Association: —</div></div>
                     item.latency === null ? 'Ping —' : 'Ping ' + Number(item.latency).toFixed(1) + ' ms',
                     item.jitter === null ? '' : 'Jitter ' + Number(item.jitter).toFixed(1) + ' ms'
                 ].filter(Boolean).join(' · ');
-                return (index === 0 ? 'Terbaru · ' : '') + new Date(item.timestamp).toLocaleString('id-ID') + '\n' + values + (item.server ? '\n' + item.server : '');
+                return (index === 0 ? 'Terbaru · ' : '') + new Date(item.timestamp).toLocaleString('id-ID') + '\\n' + values + (item.server ? '\\n' + item.server : '');
             });
             if (history.length > 1) {
                 const current = history[0], previous = history[1];
@@ -1593,7 +1593,7 @@ Channel: — · Max. Association: —</div></div>
                 ].filter(Boolean);
                 if (changes.length) lines.splice(1, 0, 'Perubahan vs tes sebelumnya: ' + changes.join(' · '));
             }
-            target.textContent = lines.join('\n\n') || 'Belum ada hasil benchmark tersimpan.';
+            target.textContent = lines.join('\\n\\n') || 'Belum ada hasil benchmark tersimpan.';
         }
 
 
@@ -2012,14 +2012,14 @@ Channel: — · Max. Association: —</div></div>
                 const validation = result.configuration;
                 const validationText = validation
                     ? 'Validasi konfigurasi: ' + (validation.valid ? 'VALID' : 'PERLU PERBAIKAN') +
-                        ((validation.issues || []).length ? '\n' + validation.issues.join('\n') : '')
+                        ((validation.issues || []).length ? '\\n' + validation.issues.join('\\n') : '')
                     : 'Validasi konfigurasi tidak tersedia.';
                 const fileText = result.files.map(file =>
                     (file.exists ? '✓ ' : '– ') + file.name + ' · ' +
                     (file.exists ? Number(file.size_bytes || 0).toLocaleString('id-ID') + ' byte' : 'belum dibuat') +
-                    '\n' + file.path
-                ).join('\n\n') || 'Tidak ada file yang diperiksa.';
-                if (output) output.textContent = validationText + '\n\n' + fileText;
+                    '\\n' + file.path
+                ).join('\\n\\n') || 'Tidak ada file yang diperiksa.';
+                if (output) output.textContent = validationText + '\\n\\n' + fileText;
             } catch (error) {
                 if (output) output.textContent = 'Pemeriksaan gagal: ' + (error?.message || String(error));
             }
@@ -2437,7 +2437,7 @@ Channel: — · Max. Association: —</div></div>
             btn.disabled = true;
             btn.innerText = 'Pinging...';
             outputEl.classList.add('animate-pulse');
-            outputEl.innerText = `Mengirim paket ping ke ${host}...\n`;
+            outputEl.innerText = `Mengirim paket ping ke ${host}...\\n`;
 
             try {
                 const api = window.pywebview.api;
@@ -2464,7 +2464,7 @@ Channel: — · Max. Association: —</div></div>
                         const p95=received?sorted[Math.min(sorted.length-1,Math.ceil(sorted.length*.95)-1)]:null;
                         const min=received?Math.min(...times):null,max=received?Math.max(...times):null;
                         const fmt=value=>value===null?'—':value.toFixed(1)+' ms';
-                        const summary='\n\nAnalisis 4 paket: diterima '+received+'/'+sent+' · packet loss '+loss+'% · min '+fmt(min)+' · avg '+fmt(avg)+' · max '+fmt(max)+' · jitter '+fmt(jitter)+' · p95 '+fmt(p95);
+                        const summary='\\n\\nAnalisis 4 paket: diterima '+received+'/'+sent+' · packet loss '+loss+'% · min '+fmt(min)+' · avg '+fmt(avg)+' · max '+fmt(max)+' · jitter '+fmt(jitter)+' · p95 '+fmt(p95);
                         const key='ira_ping_host_stats_v1',hist=readLocalHistory(key);
                         hist.unshift({host,timestamp:Date.now(),sent,received,loss,avg,jitter,p95});
                         writeLocalHistory(key,hist.slice(0,100));
@@ -2475,7 +2475,7 @@ Channel: — · Max. Association: —</div></div>
                 }
             } catch (e) {
                 outputEl.classList.remove('animate-pulse');
-                outputEl.innerText += (outputEl.innerText ? '\n' : '') + `Gagal menjalankan ping: ${e}`;
+                outputEl.innerText += (outputEl.innerText ? '\\n' : '') + `Gagal menjalankan ping: ${e}`;
             }
             btn.disabled = false;
             btn.innerText = 'Ping';
@@ -2758,7 +2758,7 @@ Channel: — · Max. Association: —</div></div>
                     ...(preview.missing_optional_files || []).map(x => 'Opsional tidak tersedia: ' + x)
                 ];
                 const pane = document.getElementById('backup-preview');
-                if (pane) { pane.textContent = lines.join('\n'); pane.classList.remove('hidden'); }
+                if (pane) { pane.textContent = lines.join('\\n'); pane.classList.remove('hidden'); }
                 const restore = document.getElementById('backup-restore-button');
                 if (restore) restore.disabled = false;
                 backupStatusText('Backup valid. Periksa preview, pilih mode, lalu jalankan restore.');
@@ -2831,7 +2831,7 @@ Channel: — · Max. Association: —</div></div>
             if (signatureStatus === 'unsigned') {
                 const accepted = await showTktConfirmModal({
                     title: 'BACKUP TANPA SIGNATURE',
-                    message: 'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital.\n\nLanjutkan hanya jika Anda mempercayai sumber file ini.',
+                    message: 'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital.\\n\\nLanjutkan hanya jika Anda mempercayai sumber file ini.',
                     icon: '⚠️', tone: 'red', acceptLabel: 'Tetap Pulihkan'
                 });
                 if (!accepted) return;
@@ -2948,7 +2948,7 @@ Channel: — · Max. Association: —</div></div>
 
         function parseReleaseNotes(body) {
             const result = { groups: { new: [], fix: [], changed: [], other: [] }, intro: [], changelogUrl: null, since: null, total: 0 };
-            const lines = String(body || '').replace(/\\r\n?/g, '\n').split('\n');
+            const lines = String(body || '').replace(/\\r\\n?/g, '\\n').split('\\n');
             let headingKey = null;
 
             const addItem = (rawText) => {
@@ -3865,7 +3865,7 @@ persistHistoryFile(true);
             updateSignalHistoryChart(signalHistoryCharts.rsrq, items, 'rsrq');
             updateSignalHistoryChart(signalHistoryCharts.snr, items, 'sinr');
             const list = document.getElementById('signal-history-list');
-            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSSI ' + (sample.rssi ?? '—') + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\n') || 'Belum ada sampel pada periode ini.';
+            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSSI ' + (sample.rssi ?? '—') + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\\n') || 'Belum ada sampel pada periode ini.';
         }
         try { loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) {
@@ -4843,7 +4843,7 @@ persistHistoryFile(true);
                 if (statusEl) { const isOn = status === 'ON', isOff = status === 'OFF'; statusEl.className = 'wifi-status-pill ' + (isOn ? 'wifi-status-on' : isOff ? 'wifi-status-off' : 'wifi-status-unknown'); statusEl.textContent = isOn ? '✓ ON' : isOff ? '✕ OFF' : '—'; }
                 const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
                 const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
-                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + '\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + '\\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
             };
             renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled');
             renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled');
@@ -5030,7 +5030,7 @@ reconcileUsageCounters({
             const liveEvents=Array.isArray(log.events)?log.events.slice(-200):[];
             if(liveEvents.length){persistedKeylogEvents=liveEvents;saveMonitoringFile('keylog',{version:1,events:persistedKeylogEvents});}
             const events=(liveEvents.length?liveEvents:persistedKeylogEvents).slice(-200).reverse();
-            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\n'+(e.description||'')).join('\n\n')||'Tidak ada event yang dapat diklasifikasikan.';
+            if(el('insight-log-events'))el('insight-log-events').textContent=events.map(e=>(e.timestamp||'')+'\\n'+(e.type==='explicit_boot_marker'?'Boot marker':'Inisialisasi layanan')+'\\n'+(e.description||'')).join('\\n\\n')||'Tidak ada event yang dapat diklasifikasikan.';
             const onlineRoot=r['zwrt_router.api.router_wireless_access_list']||{};
             const offlineRoot=r['zwrt_router.api.router_offline_list']||{};
             const lanRoot=r['zwrt_router.api.router_get_modified_lan_hostname']||{};
@@ -5183,8 +5183,8 @@ reconcileUsageCounters({
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
             const lines=entries.slice(0,64).map(v=>{
                 const state=v.status==='online'?'ONLINE':v.status==='offline'?'OFFLINE':'LAST KNOWN';
-                const names=Array.isArray(v.name_history)&&v.name_history.length?'\nNama sebelumnya: '+v.name_history.slice(-3).map(item=>item.name).join(' → '):'';
-                return state+' · '+(v.hostname||'Unknown Device')+'\nIP: '+(v.ip_address||'IP tidak tersedia')+'\nMAC: '+(v.mac_address||'MAC tidak valid')+' · '+(v.band||v.interface_type||'Interface tidak diketahui')+'\nFirst seen: '+(v.first_seen||'Tidak diketahui')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+'\nDurasi terdeteksi: '+formatDurationMs(v.detected_duration_ms||0)+(v.last_offline?'\nOffline sejak: '+v.last_offline:'')+names;
+                const names=Array.isArray(v.name_history)&&v.name_history.length?'\\nNama sebelumnya: '+v.name_history.slice(-3).map(item=>item.name).join(' → '):'';
+                return state+' · '+(v.hostname||'Unknown Device')+'\\nIP: '+(v.ip_address||'IP tidak tersedia')+'\\nMAC: '+(v.mac_address||'MAC tidak valid')+' · '+(v.band||v.interface_type||'Interface tidak diketahui')+'\\nFirst seen: '+(v.first_seen||'Tidak diketahui')+' · Last seen: '+(v.last_seen||'Tidak diketahui')+'\\nDurasi terdeteksi: '+formatDurationMs(v.detected_duration_ms||0)+(v.last_offline?'\\nOffline sejak: '+v.last_offline:'')+names;
             });
             const liveValues=[...current.values()];
             const onlineCount=liveValues.filter(v=>v._status==='online').length;
@@ -5192,7 +5192,7 @@ reconcileUsageCounters({
             const noLive=liveValues.length===0;
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+onlineCount+' online · '+offlineCount+' offline'+(noLive?' · tidak ada data live':'');
             const lanDisplay=lan.length?lan:persistedLanDevices;
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\n\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\n\nHostname LAN terdaftar (bukan daftar client aktif):\n'+lanDisplay.map(v=>(nameOf(v)||'Unknown')+'\nMAC: '+(macOf(v)||'MAC tidak tersedia')).join('\n\n'):'');
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(nameOf(v)||'Unknown')+'\\nMAC: '+(macOf(v)||'MAC tidak tersedia')).join('\\n\\n'):'');
             // Ignore absent/blank router fields: Number(null) and Number('') are 0,
             // which previously produced false Quality Scores (often 100/100) for missing metrics.
             const scores=[];
@@ -7739,7 +7739,7 @@ class Api:
 
     @_record_failures("storage")
     def get_storage_diagnostics(self):
-        """Return safe metadata for persistent app files; never read file contents."""
+        """Return file metadata and validate config structure without exposing secrets."""
         files = []
         for name, path in (
             ("config.json", self._config_file),
@@ -7776,14 +7776,13 @@ class Api:
                     remember = bool(raw_config.get("router_remember_password", False))
                     auto_login = bool(raw_config.get("router_auto_login", False))
                     if remember and not isinstance(protected, str):
-                        config_issues.append("Preferensi Remember Password tidak memiliki kredensial terenkripsi.")
+                        config_issues.append("Remember Password tidak memiliki kredensial terenkripsi.")
                     if auto_login and not remember:
                         config_issues.append("Auto Login aktif tanpa Remember Password.")
         except (OSError, ValueError, TypeError):
             config_issues.append("config.json tidak dapat dibaca atau JSON-nya rusak.")
         configuration = {"valid": not config_issues, "issues": config_issues}
-        self._errors.add("settings", "configuration_validation",
-                         "Validasi struktur konfigurasi selesai.",
+        self._errors.add("settings", "configuration_validation", "Validasi struktur konfigurasi selesai.",
                          level="success" if not config_issues else "warning",
                          valid=not config_issues, issue_count=len(config_issues))
         return {"success": True, "files": files, "configuration": configuration}
