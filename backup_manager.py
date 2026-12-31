@@ -79,6 +79,27 @@ def _json_bytes(value):
     return json.dumps(value, ensure_ascii=False, indent=2).encode("utf-8")
 
 
+def _public_metadata(metadata):
+    """Return the deliberately non-secret metadata projection exposed by encrypted TKT envelopes."""
+    keys = ("schema", "schema_version", "author", "owner", "title", "subject",
+            "created", "modified", "keywords", "copyright", "archive_id")
+    public = {key: metadata.get(key) for key in keys if key in metadata}
+    signature = metadata.get("signature") if isinstance(metadata.get("signature"), dict) else {}
+    trust = metadata.get("trust") if isinstance(metadata.get("trust"), dict) else {}
+    public["signature"] = {
+        "status": signature.get("status", "unsigned"),
+        "algorithm": signature.get("algorithm"),
+        "signer": signature.get("signer"),
+        "verified_at": signature.get("verified_at"),
+    }
+    public["trust"] = {
+        "status": "unknown",
+        "authority": None,
+        "reason": "Encrypted envelope metadata is not trusted until AES-GCM authentication succeeds.",
+    }
+    return public
+
+
 def _redact_sensitive(value):
     """Recursively remove credentials and session material from every exported JSON source."""
     sensitive = {''.join(ch for ch in key.lower() if ch.isalnum()) for key in SENSITIVE_CONFIG_KEYS}
@@ -443,22 +464,30 @@ class TktBackupManager:
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
         from hashlib import pbkdf2_hmac
         key = pbkdf2_hmac("sha256", password.encode("utf-8"), salt, KDF_ITERATIONS, dklen=32)
+        # Only non-secret canonical fields are exposed. The entire header, including
+        # public_metadata, is authenticated as AES-GCM associated data.
+        from io import BytesIO
+        source_buffer = BytesIO(raw)
+        with zipfile.ZipFile(source_buffer, "r") as source:
+            metadata = json.loads(source.read("metadata.json").decode("utf-8"))
         header = {
             "algorithm": "AES-256-GCM",
             "kdf": "PBKDF2-HMAC-SHA256",
             "iterations": KDF_ITERATIONS,
             "salt": salt.hex(),
             "nonce": nonce.hex(),
+            "public_metadata": _public_metadata(metadata),
         }
-        # Store KDF and nonce metadata in manifest as required by the portable format.
-        from io import BytesIO
+        # The manifest carries only encryption parameters; public metadata stays in
+        # the authenticated envelope header and is cross-checked after decryption.
+        manifest_header = {key: value for key, value in header.items() if key != "public_metadata"}
         rewritten = BytesIO()
         with zipfile.ZipFile(BytesIO(raw), "r") as source, zipfile.ZipFile(rewritten, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as target:
             for info in source.infolist():
                 data = source.read(info.filename)
                 if info.filename == "manifest.json":
                     manifest = json.loads(data.decode("utf-8"))
-                    manifest["encryption"] = {"enabled": True, **header}
+                    manifest["encryption"] = {"enabled": True, **manifest_header}
                     data = _json_bytes(manifest)
                 target.writestr(info.filename, data)
         raw = rewritten.getvalue()
@@ -607,6 +636,9 @@ class TktBackupManager:
             raise ValueError("Daftar file manifest tidak valid.")
         if set(files) - set(KNOWN_FILES):
             raise ValueError("Manifest memuat file yang tidak dikenal.")
+        if encrypted and isinstance(encryption_header, dict) and "public_metadata" in encryption_header:
+            if _canonical(encryption_header["public_metadata"]) != _canonical(_public_metadata(metadata)):
+                raise ValueError("Public metadata header does not match the authenticated archive metadata.")
         if encrypted:
             encryption = manifest.get("encryption", {})
             if (not isinstance(encryption, dict) or encryption.get("enabled") is not True
