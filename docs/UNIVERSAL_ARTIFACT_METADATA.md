@@ -85,3 +85,23 @@ A native Windows Shell Property Handler is required for custom properties on .tk
 - Metadata migration must preserve Archive ID when modifying an existing artifact only if it remains the same logical artifact; a rebuilt release gets a new ID.
 - Every build pipeline must generate the canonical metadata once, then pass it to each format adapter.
 - Tests must cover field parity, timestamps, signature tampering, trusted/untrusted/unknown signer states, unsigned files, and format-specific property extraction.
+
+
+## Current first-party implementation
+
+- `artifact_metadata.py` is the canonical Python schema/validator.
+- `scripts/generate_artifact_metadata.py --file <path>` creates a canonical sidecar for one file.
+- `scripts/generate_source_metadata.py --root <repo>` creates adjacent `<filename>.metadata.json` sidecars for supported source files. The Windows handler reads these for `.py`, `.ps1`, `.bat`, `.cmd`, `.sh`, `.kt`, `.cpp`, `.h`, and `.xml`.
+- `scripts/make_version_info.py` generates EXE VERSIONINFO; `scripts/make_pe_resource.py` generates native PE VERSIONINFO for DLL/EXE resources.
+- `windows/tkt_property_handler.cpp` implements a per-user COM `IPropertyStore` handler. The app copies the signed DLL to a stable LocalAppData path and registers it for the current user. Custom Archive ID, Signature Status, and Trust Status property descriptions are registered from `windows/tkt_property_schema.xml`.
+- Unencrypted `.tkt` files store `metadata.json` as the first uncompressed ZIP entry for Explorer. Encrypted `.tkt` files expose only the non-secret `public_metadata` header; Explorer deliberately reports signature as `present-unverified` and trust as `unknown` until the archive is decrypted and verified. The header is authenticated by AES-GCM as part of decryption.
+- APK builds embed `assets/artifact-metadata.json`; the Android runtime independently compares the installed APK signer SHA-256 fingerprint with the metadata and records the result in Debug Log. Publisher trust remains unknown without an independent trust anchor.
+
+## Trust onboarding
+
+A first-party signature can be cryptographically valid while its publisher is not trusted. This is intentional.
+
+- TKT Ed25519 trust is per-user and device-local. After independently comparing a publisher fingerprint over a trusted channel, pin it with `python scripts/trust_tkt_publisher.py --fingerprint <64-hex> --confirm-fingerprint <same-64-hex> --label "TheKingTermux"`.
+- Windows Authenticode certificates can be installed for the current user only after independently verifying the thumbprint: `scripts/trust_windows_publisher.ps1 -File <signed-file> -ExpectedThumbprint <thumbprint> -AcceptTrust`.
+- Never trust a key/certificate solely because it is embedded in the file being checked. A valid self-signed certificate is not automatically a trusted publisher.
+- The Windows trust script does not create public CA reputation or SmartScreen reputation. Self-signed publisher trust is local to the current Windows profile.
