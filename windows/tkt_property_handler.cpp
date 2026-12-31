@@ -68,16 +68,28 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
     ULONG refs = 1;
     std::vector<std::pair<PROPERTYKEY, PROPVARIANT>> values;
     bool initialized = false;
+    void store_value(REFPROPERTYKEY key, PROPVARIANT& pv) {
+        for (auto& item : values) {
+            if (IsEqualPropertyKey(item.first, key)) {
+                PropVariantClear(&item.second);
+                item.second = pv;
+                PropVariantInit(&pv);
+                return;
+            }
+        }
+        values.emplace_back(key, pv);
+        PropVariantInit(&pv);
+    }
     void add_string(REFPROPERTYKEY key, const std::wstring& value) {
         if (value.empty()) return;
         PROPVARIANT pv; PropVariantInit(&pv);
-        if (SUCCEEDED(InitPropVariantFromString(value.c_str(), &pv))) values.emplace_back(key, pv);
+        if (SUCCEEDED(InitPropVariantFromString(value.c_str(), &pv))) store_value(key, pv);
     }
     void add_string_vector(REFPROPERTYKEY key, const std::wstring& value) {
         if (value.empty()) return;
         PCWSTR items[] = { value.c_str() };
         PROPVARIANT pv; PropVariantInit(&pv);
-        if (SUCCEEDED(InitPropVariantFromStringVector(items, 1, &pv))) values.emplace_back(key, pv);
+        if (SUCCEEDED(InitPropVariantFromStringVector(items, 1, &pv))) store_value(key, pv);
     }
     void add_date(REFPROPERTYKEY key, const std::wstring& iso) {
         // Convert canonical UTC RFC3339 timestamps to FILETIME.
@@ -91,7 +103,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         FILETIME ft{};
         if (!SystemTimeToFileTime(&st, &ft)) return;
         PROPVARIANT pv; PropVariantInit(&pv);
-        if (SUCCEEDED(InitPropVariantFromFileTime(&ft, &pv))) values.emplace_back(key, pv);
+        if (SUCCEEDED(InitPropVariantFromFileTime(&ft, &pv))) store_value(key, pv);
     }
     std::wstring version_string(const BYTE* data, const wchar_t* name) {
         struct LANGANDCODEPAGE { WORD language; WORD codepage; };
