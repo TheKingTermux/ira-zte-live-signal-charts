@@ -19,9 +19,9 @@ if ($sig.Status -notin @('Valid','NotTrusted')) {
 }
 if ($PSCmdlet.ShouldProcess($actual, 'Trust this code-signing certificate for current Windows user')) {
     $cert = $sig.SignerCertificate
-    $root = Get-Item Cert:\CurrentUser\Root
-    $publishers = Get-Item Cert:\CurrentUser\TrustedPublisher
-    if (-not ($root.GetChildItem() | Where-Object Thumbprint -eq $actual)) {
+    $root = Get-ChildItem Cert:\CurrentUser\Root
+    $publishers = Get-ChildItem Cert:\CurrentUser\TrustedPublisher
+    if (-not ($root | Where-Object Thumbprint -eq $actual)) {
         Import-Certificate -FilePath (Export-Certificate -Cert $cert -FilePath (Join-Path $env:TEMP "ira-publisher-$actual.cer") -Force).FullName -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
     }
     if (-not ($publishers | Where-Object Thumbprint -eq $actual)) {
