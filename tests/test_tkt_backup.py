@@ -251,7 +251,12 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertIn("HOURLY", calls[0])
         self.assertIn("12", calls[0])
         self.assertIn("ONLOGON", calls[1])
-        self.assertIn("--auto-backup", calls[0][calls[0].index("/TR") + 1])
+        scheduled_action = calls[0][calls[0].index("/TR") + 1]
+        self.assertIn("auto_backup_launcher.cmd", scheduled_action)
+        launcher = self.manager.data_dir / "auto_backup_launcher.cmd"
+        self.assertTrue(launcher.is_file())
+        self.assertIn("--auto-backup", launcher.read_text(encoding="utf-8"))
+        self.assertIn(r"C:\\Program Files\\IRA.exe", launcher.read_text(encoding="utf-8"))
 
     def test_windows_scheduler_uses_per_user_logon_fallback_when_access_is_denied(self):
         from types import SimpleNamespace
@@ -275,7 +280,9 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertIn("Fallback login Windows", result["schedule"])
         fake_winreg.CreateKeyEx.assert_called_once()
         fake_winreg.SetValueEx.assert_called_once()
-        self.assertIn("--auto-backup", fake_winreg.SetValueEx.call_args.args[-1])
+        self.assertIn("auto_backup_launcher.cmd", fake_winreg.SetValueEx.call_args.args[-1])
+        launcher = self.manager.data_dir / "auto_backup_launcher.cmd"
+        self.assertIn("--auto-backup", launcher.read_text(encoding="utf-8"))
 
     def test_auto_backup_does_not_create_duplicate_catchup(self):
         first = self.manager.run_auto_backup(force=True)
