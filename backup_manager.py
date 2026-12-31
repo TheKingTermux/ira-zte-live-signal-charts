@@ -936,15 +936,15 @@ class TktBackupManager:
             launcher_path.parent.mkdir(parents=True, exist_ok=True)
             launch_command = subprocess.list2cmdline(launch_args)
             launcher_content = (
-                "@echo off\\r\\n"
-                "setlocal\\r\\n"
-                f"if not exist \"{executable}\" exit /b 2\\r\\n"
-                f"start \"\" /wait {launch_command}\\r\\n"
-                "exit /b %errorlevel%\\r\\n"
+                "@echo off\r\n"
+                "setlocal\r\n"
+                f"if not exist \"{executable}\" exit /b 2\r\n"
+                f"start \"\" /wait {launch_command}\r\n"
+                "exit /b %errorlevel%\r\n"
             )
             _atomic_write(launcher_path, launcher_content.encode("utf-8"))
             command_processor = os.environ.get("COMSPEC") or str(
-                Path(os.environ.get("WINDIR", r"C:\\Windows")) / "System32" / "cmd.exe"
+                Path(os.environ.get("WINDIR", r"C:\Windows")) / "System32" / "cmd.exe"
             )
             command = f'"{command_processor}" /d /s /c ""{launcher_path}""'
             self._log_event("scheduler_launcher_prepared",
