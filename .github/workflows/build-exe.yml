@@ -190,8 +190,8 @@ jobs:
           Copy-Item -LiteralPath "build-assets/native/tkt_property_handler.dll" -Destination $dll
           foreach ($file in @($portable, $installer, $dll)) {
             $signature = Get-AuthenticodeSignature -LiteralPath $file
-            if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
-              throw "Authenticode signer mismatch for $file"
+            if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT -or $signature.Status -notin @("Valid", "NotTrusted")) {
+              throw "Authenticode signature invalid or signer mismatch for $file (status: $($signature.Status))"
             }
             python scripts/generate_artifact_metadata.py --file $file --title ([IO.Path]::GetFileName($file)) --subject "Signed first-party Windows artifact" --keywords "TheKingTermux,IRA,ZTE,Windows,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
             if ($LASTEXITCODE -ne 0) { throw "Metadata sidecar generation failed for $file" }
