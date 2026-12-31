@@ -206,27 +206,33 @@ jobs:
             let buildTag = isPrBuild ? tag + '-pr' + prNumber : tag;
             let reservationBranchName = '';
             if (isPrBuild) {
-              // Riwayat komentar PR adalah satu-satunya sumber nomor build yang sudah terpakai.
-              // Satu komentar riwayat dapat berisi BANYAK marker; wajib scan semua marker,
-              // bukan String.match() yang hanya mengambil marker pertama (penyebab build selalu kembali ke 2).
+              // Reservation refs are the durable high-water mark; keep them while the PR is open.
+              // Comment markers recover sequence state for older builds whose refs were already cleaned.
               const comments = await github.paginate(github.rest.issues.listComments, {
                 owner, repo, issue_number: prNumber, per_page: 100
               });
-              const markerPattern = new RegExp('<!--\\s*ira-zte-pr-build:' + prNumber + ':[^>]*?\\.build-(\\d+)\\s*-->', 'g');
-              const commentNumbers = [];
-              for (const comment of comments) {
-                const body = String(comment.body || '');
-                for (const match of body.matchAll(markerPattern)) {
-                  const number = Number(match[1]);
-                  if (Number.isSafeInteger(number) && number > 0) commentNumbers.push(number);
-                }
-              }
-              const highestCommentNumber = commentNumbers.reduce((max, number) => Math.max(max, number), 0);
-              // Reservation ref hanya pengunci atomik untuk build paralel; bukan sumber nomor urut.
+              const markerPattern = new RegExp('<!-- ira-zte-pr-build:' + prNumber + ':[^>]*\\.build-(\\d+)\\s*-->');
+              const commentNumbers = comments
+                .map(comment => String(comment.body || '').match(markerPattern))
+                .filter(Boolean)
+                .map(match => Number(match[1]))
+                .filter(Number.isSafeInteger);
               const reservationPrefix = 'automation/pr-build-reservations/pr-' + prNumber + '/build-';
-              let candidate = highestCommentNumber + 1;
-              core.info('PR #' + prNumber + ' build sequence source: comment_history=' + highestCommentNumber
-                + ', next_candidate=' + candidate);
+              const reservationBranches = await github.paginate(github.rest.repos.listBranches, {
+                owner, repo, per_page: 100
+              });
+              const reservationNumbers = reservationBranches
+                .map(item => String(item.name || ''))
+                .filter(name => name.startsWith(reservationPrefix))
+                .map(name => name.slice(reservationPrefix.length))
+                .filter(suffix => suffix.length > 0 && Number.isSafeInteger(Number(suffix)))
+                .map(Number)
+                .filter(Number.isSafeInteger);
+              const highestCommentNumber = commentNumbers.reduce((max, number) => Math.max(max, number), 0);
+              const highestReservationNumber = reservationNumbers.reduce((max, number) => Math.max(max, number), 0);
+              let candidate = Math.max(highestCommentNumber, highestReservationNumber) + 1;
+              core.info('PR #' + prNumber + ' build sequence sources: comments=' + highestCommentNumber
+                + ', reservation_refs=' + highestReservationNumber + ', candidate=' + candidate);
               let reserved = false;
               for (let attempt = 0; attempt < 100; attempt++, candidate++) {
                 const reservationBranch = reservationPrefix + candidate;
