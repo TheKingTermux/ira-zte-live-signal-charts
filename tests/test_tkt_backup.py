@@ -48,7 +48,7 @@ class TktBackupManagerTests(unittest.TestCase):
         preview = self.manager.inspect(target)
         self.assertTrue(preview["valid"])
         with zipfile.ZipFile(target) as archive:
-            manifest = json.loads(archive.read("manifest.json"))
+            first = archive.infolist()[0]\n            self.assertEqual(first.filename, "metadata.json")\n            self.assertEqual(first.compress_type, zipfile.ZIP_STORED)\n            manifest = json.loads(archive.read("manifest.json"))
         self.assertIn("router_ip", manifest["device_specific_fields"]["config.json"])
         with zipfile.ZipFile(target) as archive:
             metadata = json.loads(archive.read("metadata.json"))
