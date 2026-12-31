@@ -673,6 +673,7 @@ class TktBackupManager:
                 "owner": metadata.get("owner", ""),
                 "title": metadata.get("title", ""),
                 "subject": metadata.get("subject", metadata.get("description", "")),
+                "description": metadata.get("description", metadata.get("subject", "")),
                 "created": metadata.get("created", metadata.get("created_at", manifest.get("exported_at"))),
                 "modified": metadata.get("modified", metadata.get("modified_at", manifest.get("exported_at"))),
                 "keywords": metadata.get("keywords", []),
