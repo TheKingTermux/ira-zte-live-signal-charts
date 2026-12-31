@@ -70,6 +70,24 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(len(history["signal_history"]), 1)
         self.assertEqual(len(history["quality_score_history"]), 1)
 
+    def test_encrypted_tkt_exposes_only_public_metadata_header(self):
+        target = self.root / "encrypted-metadata.tkt"
+        result = self.manager.export(target, password="correct horse battery")
+        self.assertTrue(result["success"])
+        raw = target.read_bytes()
+        magic = b"IRA-TKT-ENC1\\n"
+        self.assertTrue(raw.startswith(magic))
+        offset = len(magic)
+        header_length = int.from_bytes(raw[offset:offset + 4], "big")
+        header = json.loads(raw[offset + 4:offset + 4 + header_length].decode("utf-8"))
+        public = header["public_metadata"]
+        self.assertEqual(public["title"], "IRA ZTE Live Signal Charts Backup")
+        self.assertTrue(public["archive_id"])
+        self.assertNotIn(b'"router_ip"', raw[offset + 4 + header_length:])
+        preview = self.manager.inspect(target, password="correct horse battery")
+        self.assertTrue(preview["valid"])
+        self.assertTrue(preview["encrypted"])
+
     def test_wan_diagnostics_is_in_full_backup_and_restores_with_merge(self):
         source = self.root / "wan_diagnostics.json"
         source.write_text(json.dumps({
