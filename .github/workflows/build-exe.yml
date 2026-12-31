@@ -221,7 +221,7 @@ jobs:
             $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
             $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
               $normalizedOutput -match "(?i)Number of errors:\s*1"
-            $hasUntrustedRoot = $normalizedOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+            $hasUntrustedRoot = $signature.Status.ToString() -eq "UnknownError" -and $signature.StatusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
             $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
             if (-not $verified -and -not $untrustedRootOnly) {
               throw "Authenticode integrity verification failed for $Path (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)"
@@ -278,7 +278,7 @@ jobs:
           $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
           $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
             $normalizedOutput -match "(?i)Number of errors:\s*1"
-          $hasUntrustedRoot = $normalizedOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+          $hasUntrustedRoot = $signature.Status.ToString() -eq "UnknownError" -and $signature.StatusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
           $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
           if (-not $verified -and -not $untrustedRootOnly) {
             throw "Installer Authenticode integrity verification failed (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)."
