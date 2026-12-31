@@ -61,6 +61,60 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(len(history["signal_history"]), 1)
         self.assertEqual(len(history["quality_score_history"]), 1)
 
+    def test_wan_diagnostics_is_in_full_backup_and_restores_with_merge(self):
+        source = self.root / "wan_diagnostics.json"
+        source.write_text(json.dumps({
+            "schema_version": 1,
+            "updated_at": 1767000000000,
+            "events": [
+                {"event": "outage_started", "timestamp": 1767000000000, "reason": "WAN down"},
+                {"event": "recovery_confirmed", "timestamp": 1767000012000, "duration_ms": 12000},
+            ],
+        }), encoding="utf-8")
+        target = self.root / "wan-full.tkt"
+        self.manager.export(target)
+        with zipfile.ZipFile(target) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            saved = json.loads(archive.read("wan_diagnostics.json"))
+        self.assertEqual(manifest["files"]["wan_diagnostics.json"]["category"], "wan_diagnostics")
+        self.assertEqual(len(saved["events"]), 2)
+        source.write_text(json.dumps({"schema_version": 1, "events": [
+            {"event": "local_event", "timestamp": 1767000020000}
+        ]}), encoding="utf-8")
+        self.manager.restore(target, mode="merge")
+        restored = json.loads(source.read_text(encoding="utf-8"))
+        self.assertEqual({event["event"] for event in restored["events"]},
+                         {"outage_started", "recovery_confirmed", "local_event"})
+
+    def test_wan_diagnostics_can_be_custom_exported_and_replaced(self):
+        source = self.root / "wan_diagnostics.json"
+        source.write_text(json.dumps({"schema_version": 1, "events": [
+            {"event": "outage_started", "timestamp": 1}
+        ]}), encoding="utf-8")
+        target = self.root / "wan-only.tkt"
+        self.manager.export(target, categories={"wan_diagnostics"})
+        with zipfile.ZipFile(target) as archive:
+            self.assertEqual(archive.namelist().count("wan_diagnostics.json"), 1)
+            self.assertNotIn("history.json", archive.namelist())
+        source.write_text(json.dumps({"schema_version": 1, "events": [
+            {"event": "local_only", "timestamp": 2}
+        ]}), encoding="utf-8")
+        result = self.manager.restore(target, mode="replace", categories={"wan_diagnostics"})
+        restored = json.loads(source.read_text(encoding="utf-8"))
+        self.assertTrue(result["success"])
+        self.assertEqual([event["event"] for event in restored["events"]], ["outage_started"])
+
+    def test_wan_diagnostics_rejects_invalid_schema_and_secret_fields(self):
+        source = self.root / "wan_diagnostics.json"
+        source.write_text(json.dumps({"schema_version": 2, "events": []}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Skema wan_diagnostics"):
+            self.manager.export(self.root / "invalid-wan.tkt")
+        source.write_text(json.dumps({"schema_version": 1, "events": [
+            {"event": "bad", "session_token": "must-not-export"}
+        ]}), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "kredensial|material sesi"):
+            self.manager.export(self.root / "secret-wan.tkt")
+
     def test_nested_session_tokens_are_redacted(self):
         target = self.root / "redacted.tkt"
         self.manager.export(target)
