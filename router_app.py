@@ -2294,7 +2294,7 @@ Channel: — · Max. Association: —</div></div>
                     if (status.done) {
                         outputEl.classList.remove('animate-pulse');
                         if (status.error) throw new Error(status.error);
-                        const times=[...raw.matchAll(/time[=<]\s*(\\d+(?:[.,]\\d+)?)\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
+                        const times=[...raw.matchAll(/time[=<]\\s*(\\d+(?:[.,]\\d+)?)\\s*ms/gi)].map(m=>Number(m[1].replace(',','.'))),sorted=times.slice().sort((a,b)=>a-b);
                         const sent=4,received=times.length,loss=Math.max(0,100-Math.round(received/sent*100));
                         const avg=received?times.reduce((a,b)=>a+b,0)/received:null;
                         const jitter=received>1?times.slice(1).reduce((sum,value,index)=>sum+Math.abs(value-times[index]),0)/(received-1):(received?0:null);
@@ -2536,7 +2536,7 @@ Channel: — · Max. Association: —</div></div>
         };
 
         function releaseHeadingKey(title) {
-            const t = String(title).toLowerCase().replace(/[^a-z\s']/g, ' ').replace(/\s+/g, ' ').trim();
+            const t = String(title).toLowerCase().replace(/[^a-z\\s']/g, ' ').replace(/\\s+/g, ' ').trim();
             if (/what'?s changed|changelog|ringkasan|summary/.test(t)) return null;
             if (/\\b(new|feature|features|baru|fitur)\\b/.test(t)) return 'new';
             if (/\\b(fix|fixes|fixed|bug|bugs|perbaikan|perbaiki)\\b/.test(t)) return 'fix';
@@ -2553,14 +2553,14 @@ Channel: — · Max. Association: —</div></div>
             const addItem = (rawText) => {
                 let text = rawText.replace(/\\[([^\\]]+)\\]\\([^)]*\\)/g, '$1').replace(/`/g, '').replace(/\\*\\*/g, '').trim();
                 let author = null, ref = null;
-                const by = text.match(/^(.*?)\s+by\s+@([\\w-]+)\s+in\s+(https?:\\/\\/\\S+)\s*$/);
+                const by = text.match(/^(.*?)\\s+by\\s+@([\\w-]+)\\s+in\\s+(https?:\\/\\/\\S+)\\s*$/);
                 if (by) {
                     text = by[1].trim();
                     author = by[2];
                     const pr = by[3].match(/\\/pull\\/(\\d+)/);
                     if (pr) ref = '#' + pr[1];
                 }
-                const sha = text.match(/\s*\\(([0-9a-f]{7,10})\\)\s*$/);
+                const sha = text.match(/\\s*\\(([0-9a-f]{7,10})\\)\\s*$/);
                 if (sha) {
                     text = text.slice(0, sha.index).trim();
                     if (!ref) ref = sha[1];
@@ -2568,7 +2568,7 @@ Channel: — · Max. Association: —</div></div>
                 if (!text || /^merge\\b/i.test(text) || /stamp build version/i.test(text) || /^automated\\b/i.test(text)) return;
 
                 let key = headingKey;
-                const prefix = text.match(/^(\\w+)(?:\\([^)]*\\))?!?:\s*(.*)$/);
+                const prefix = text.match(/^(\\w+)(?:\\([^)]*\\))?!?:\\s*(.*)$/);
                 if (prefix) {
                     const typed = RELEASE_TYPE_MAP[prefix[1].toLowerCase()];
                     if (typed) {
@@ -2577,7 +2577,7 @@ Channel: — · Max. Association: —</div></div>
                     }
                 }
                 if (!key) {
-                    const first = (text.split(/\s+/)[0] || '').toLowerCase();
+                    const first = (text.split(/\\s+/)[0] || '').toLowerCase();
                     if (/^(fix|fixed|fixes|perbaiki|perbaikan|bugfix)$/.test(first)) key = 'fix';
                     else if (/^(add|added|new|tambah|tambahkan|baru)$/.test(first)) key = 'new';
                     else key = 'changed';
@@ -2591,13 +2591,13 @@ Channel: — · Max. Association: —</div></div>
             lines.forEach(raw => {
                 const line = raw.trim();
                 if (!line) return;
-                const full = line.match(/Full Changelog\\*{0,2}:?\s*(https?:\\/\\/\\S+)/i);
+                const full = line.match(/Full Changelog\\*{0,2}:?\\s*(https?:\\/\\/\\S+)/i);
                 if (full) { result.changelogUrl = full[1]; return; }
-                const heading = line.match(/^#{1,6}\s*(.+)$/);
+                const heading = line.match(/^#{1,6}\\s*(.+)$/);
                 if (heading) { headingKey = releaseHeadingKey(heading[1]); return; }
-                const bullet = line.match(/^[*+-]\s+(.*)$/);
+                const bullet = line.match(/^[*+-]\\s+(.*)$/);
                 if (bullet) { addItem(bullet[1]); return; }
-                const since = line.match(/Changes since\s+(\\S+?)\\.?$/i);
+                const since = line.match(/Changes since\\s+(\\S+?)\\.?$/i);
                 if (since) { result.since = since[1]; return; }
                 result.intro.push(line);
             });
