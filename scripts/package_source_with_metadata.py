@@ -9,6 +9,7 @@ import sys
 import zipfile
 
 EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist", ".gradle", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode"}
+BINARY_SUFFIXES = {".dll", ".exe", ".res", ".obj", ".pdb", ".lib", ".pyc", ".pyo", ".apk", ".aab", ".class", ".jar", ".zip", ".7z", ".gz"}
 
 
 def main():
@@ -27,7 +28,7 @@ def main():
             dirs[:] = sorted(d for d in dirs if d not in EXCLUDED)
             for name in sorted(files):
                 path = Path(current) / name
-                if path.resolve() == output or path.suffix.lower() in {".pyc", ".pyo"}:
+                if path.resolve() == output or path.suffix.lower() in BINARY_SUFFIXES:
                     continue
                 relative = path.relative_to(root).as_posix()
                 archive.write(path, relative)
