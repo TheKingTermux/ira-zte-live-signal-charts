@@ -400,8 +400,13 @@ class TktBackupManager:
             signature = create_signature(metadata, manifest, signing_key)
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as spool:
             with zipfile.ZipFile(spool, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
+                # Explorer's native property handler reads this first uncompressed
+                # local-file member without extracting the archive. Never put secrets here.
+                metadata_info = zipfile.ZipInfo("metadata.json")
+                metadata_info.compress_type = zipfile.ZIP_STORED
+                metadata_info.external_attr = 0o600 << 16
+                archive.writestr(metadata_info, _json_bytes(metadata))
                 archive.writestr("manifest.json", _json_bytes(manifest))
-                archive.writestr("metadata.json", _json_bytes(metadata))
                 if signature is not None:
                     archive.writestr("signature.json", _json_bytes(signature))
                 for name, data in payloads.items():
