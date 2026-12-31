@@ -25,7 +25,9 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn('resetAllApplicationSettings()', self.source)
         self.assertIn('api.reset_all_settings()', self.source)
         self.assertIn('api.get_storage_diagnostics()', self.source)
-        self.assertIn('safeStorage.clear()', self.source)
+        self.assertIn('safeStorage.clearPreferences()', self.source)
+        self.assertIn('window.localStorage.removeItem(key)', self.source)
+        self.assertNotIn('window.localStorage.clear()', self.source)
 
     def test_reset_all_settings_preserves_user_data_and_clears_router_credentials(self):
         self.assertIn('def reset_all_settings(self):', self.source)

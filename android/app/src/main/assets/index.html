@@ -949,9 +949,19 @@ Channel: — · Max. Association: —</div></div>
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
                 },
-                clear: function() {
-                    Object.keys(mem).forEach(k => delete mem[k]);
-                    if (ok) { try { window.localStorage.clear(); } catch (e) {} }
+                clearPreferences: function() {
+                    const keys = [
+                        'auto_update_check', 'router_freq', 'router_ping_freq', 'router_theme',
+                        'suppress_internet_popup', 'suppress_tower_popup', 'update_channel',
+                        'update_hidden_series', 'update_skipped_tag', 'signal_history_paused',
+                        'quality_history_paused', 'usage_history_paused', 'history_pointer_details_hidden',
+                        'signal_history_paused_phase', 'quality_history_paused_phase', 'usage_history_paused_phase',
+                        'history_pointer_defaults_v2', 'history_pointer_details_by_section'
+                    ];
+                    keys.forEach(key => {
+                        delete mem[key];
+                        if (ok) { try { window.localStorage.removeItem(key); } catch (e) {} }
+                    });
                 }
             };
         })();
@@ -3656,7 +3666,7 @@ Channel: — · Max. Association: —</div></div>
                 else if (window.AndroidBridge?.resetAllSettings) result = JSON.parse(window.AndroidBridge.resetAllSettings());
                 else throw new Error('Reset pengaturan tidak tersedia pada versi aplikasi ini.');
                 if (!result?.success) throw new Error(result?.error || 'Reset gagal.');
-                safeStorage.clear();
+                safeStorage.clearPreferences();
                 try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
                 const password = document.getElementById('router-login-password');
                 if (password) password.value = '';
