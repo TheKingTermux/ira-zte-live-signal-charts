@@ -213,8 +213,6 @@ jobs:
           $source = "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
           python scripts/package_source_with_metadata.py --root . --output $source
           if ($LASTEXITCODE -ne 0) { throw "Source metadata archive generation failed." }
-          python scripts/generate_artifact_metadata.py --file $source --title "IRA ZTE Live Signal Charts Source" --subject "Source distribution archive with canonical sidecars" --keywords "TheKingTermux,IRA,ZTE,Source,ZIP" --signature-status unsigned --trust-status not_applicable
-          if ($LASTEXITCODE -ne 0) { throw "Source archive metadata sidecar generation failed." }
       - name: Remove signing certificate from runner
         if: always()
         shell: pwsh
