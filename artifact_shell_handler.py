@@ -17,10 +17,13 @@ def register_tkt_property_handler() -> dict:
         result["reason"] = "not_windows"
         return result
     candidates = []
+    schema_candidates = []
     bundle = getattr(sys, "_MEIPASS", None)
     if bundle:
         candidates.append(Path(bundle) / "native" / "tkt_property_handler.dll")
+        schema_candidates.append(Path(bundle) / "metadata" / "tkt_property_schema.xml")
     candidates.append(Path(__file__).resolve().parents[1] / "build-assets" / "native" / "tkt_property_handler.dll")
+    schema_candidates.append(Path(__file__).resolve().parents[1] / "windows" / "tkt_property_schema.xml")
     source = next((p for p in candidates if p.is_file()), None)
     if source is None:
         result["reason"] = "handler_dll_not_bundled"
@@ -36,13 +39,24 @@ def register_tkt_property_handler() -> dict:
             temp = target.with_suffix(".tmp")
             shutil.copy2(source, temp)
             os.replace(temp, target)
+        schema_source = next((p for p in schema_candidates if p.is_file()), None)
+        if schema_source:
+            schema_target = root / "tkt_property_schema.xml"
+            shutil.copy2(schema_source, schema_target)
+            propsys = ctypes.WinDLL("propsys.dll", use_last_error=True)
+            register_schema = propsys.PSRegisterPropertySchema
+            register_schema.argtypes = [ctypes.c_wchar_p]
+            register_schema.restype = ctypes.c_long
+            schema_hr = register_schema(str(schema_target))
+            if schema_hr < 0:
+                raise OSError(f"PSRegisterPropertySchema failed: HRESULT 0x{schema_hr & 0xffffffff:08X}")
         dll = ctypes.WinDLL(str(target), use_last_error=True)
         register = dll.DllRegisterServer
         register.restype = ctypes.c_long
         hr = register()
         if hr < 0:
             raise OSError(f"DllRegisterServer failed: HRESULT 0x{hr & 0xffffffff:08X}")
-        result.update(registered=True, reason="registered", dll=str(target), sha256=digest)
+        result.update(registered=True, reason="registered", dll=str(target), sha256=digest, schema_registered=bool(schema_source))
         log.info("TKT Explorer property handler registered (per-user, sha256=%s).", digest)
     except Exception as exc:
         result["reason"] = f"registration_failed:{type(exc).__name__}"
