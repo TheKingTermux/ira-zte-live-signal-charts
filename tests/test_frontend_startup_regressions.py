@@ -41,6 +41,17 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertNotIn("window.location.reload()", restore)
         self.assertIn("restore_ui_reload_failed", self.source)
 
+    def test_tkt_restore_warnings_use_accessible_tower_style_custom_modal(self):
+        self.assertIn('id="tktConfirmModal"', self.source)
+        self.assertIn('id="tktConfirmBox"', self.source)
+        self.assertIn('role="alertdialog"', self.source)
+        self.assertIn("function showTktConfirmModal(", self.source)
+        self.assertIn("await showTktConfirmModal({", self.source)
+        self.assertIn("accept.removeEventListener('click', onAccept)", self.source)
+        self.assertIn("event.key === 'Escape'", self.source)
+        restore = self.source.split("async function restoreTktBackup()", 1)[1].split("async function openTktBackupFolder()", 1)[0]
+        self.assertNotIn("confirm(", restore)
+
     def test_tkt_unsigned_restore_requires_explicit_warning_confirmation(self):
         self.assertIn("window.__tktBackupPreviewSignatureStatus = preview.signature?.status || 'unknown';", self.source)
         self.assertIn("PERINGATAN: BACKUP TANPA SIGNATURE", self.source)
