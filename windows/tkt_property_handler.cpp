@@ -425,7 +425,7 @@ STDAPI DllRegisterServer() {
     HRESULT hr=registerClass(tktClsid,L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
     if(FAILED(hr=registerClass(scriptClsid,L"First-party Script Metadata Property Handler")))return hr;
     const wchar_t* tktExtensions[] = {L".tkt"};
-    const wchar_t* scriptExtensions[] = {L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml", L".gradle", L".yml", L".yaml", L".toml", L".ini", L".cfg", L".properties", L".iss", L".def", L".rc", L".md", L".html", L".css", L".java", L".go", L".rs", L".rb", L".php", L".sql", L".swift", L".lua", L".dart", L".vue", L".svelte", L".jsx", L".tsx", L".json"};
+    const wchar_t* scriptExtensions[] = {L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml", L".gradle", L".yml", L".yaml", L".toml", L".ini", L".cfg", L".properties", L".iss", L".def", L".rc", L".md", L".html", L".css", L".java", L".go", L".rs", L".rb", L".php", L".sql", L".swift", L".lua", L".dart", L".vue", L".svelte", L".jsx", L".tsx", L".json", L".patch", L".diff", L".lock"};
     auto registerExtensions = [&](const wchar_t** extensions, size_t count, const std::wstring& clsid) -> HRESULT {
         for (size_t i=0;i<count;i++) {
             std::wstring key=L"Software\\Classes\\"+std::wstring(extensions[i])+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
