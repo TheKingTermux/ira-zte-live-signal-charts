@@ -164,6 +164,8 @@ jobs:
         run: go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7 -color
 
   windows-artifact-build:
+    permissions:
+      contents: read
     name: Windows EXE and installer metadata build
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 65
     uses: ./.github/workflows/build-exe.yml
@@ -173,6 +175,8 @@ jobs:
     secrets: inherit
 
   android-artifact-build:
+    permissions:
+      contents: read
     name: Android APK metadata build
     if: github.event_name == 'pull_request' && github.event.pull_request.number == 65
     uses: ./.github/workflows/build-apk.yml
