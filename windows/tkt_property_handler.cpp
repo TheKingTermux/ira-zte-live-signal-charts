@@ -222,6 +222,24 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             return S_OK;
         } catch (...) { return HRESULT_FROM_WIN32(ERROR_INVALID_DATA); }
     }
+    HRESULT load_sidecar_metadata(LPCWSTR path, bool applySignatureTrust) {
+        std::wstring sidecar(path);
+        sidecar += L".metadata.json";
+        HANDLE file = CreateFileW(sidecar.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return HRESULT_FROM_WIN32(GetLastError());
+        LARGE_INTEGER size{};
+        if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 65536) {
+            CloseHandle(file); return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
+        }
+        std::string json((size_t)size.QuadPart, '\0');
+        DWORD read = 0;
+        BOOL ok = ReadFile(file, json.data(), (DWORD)json.size(), &read, nullptr);
+        CloseHandle(file);
+        if (!ok || read != json.size()) return HRESULT_FROM_WIN32(ERROR_READ_FAULT);
+        return parse_metadata(json, applySignatureTrust);
+    }
+
 public:
     TktHandler() { InterlockedIncrement(&g_objects); }
     virtual ~TktHandler() {
@@ -281,23 +299,15 @@ public:
         std::wstring extension(path);
         auto dot = extension.find_last_of(L'.');
         std::wstring suffix = dot == std::wstring::npos ? L"" : extension.substr(dot);
-        if (_wcsicmp(suffix.c_str(),L".exe")==0 || _wcsicmp(suffix.c_str(),L".dll")==0)
+        if (_wcsicmp(suffix.c_str(),L".exe")==0 || _wcsicmp(suffix.c_str(),L".dll")==0) {
+            // Sidecars provide missing installer identity fields only. Signature
+            // and trust values are always overwritten by live WinVerifyTrust.
+            load_sidecar_metadata(path, false);
             return load_pe_version_info(path);
-        std::wstring sidecar(path);
-        sidecar += L".metadata.json";
-        HANDLE file = CreateFileW(sidecar.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                                  nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE) return load_pe_version_info(path);
-        LARGE_INTEGER size{};
-        if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 65536) {
-            CloseHandle(file); return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
         }
-        std::string json((size_t)size.QuadPart, '\0');
-        DWORD read = 0;
-        BOOL ok = ReadFile(file, json.data(), (DWORD)json.size(), &read, nullptr);
-        CloseHandle(file);
-        if (!ok || read != json.size()) return HRESULT_FROM_WIN32(ERROR_READ_FAULT);
-        return parse_metadata(json);
+        HRESULT sidecarResult = load_sidecar_metadata(path, true);
+        if (FAILED(sidecarResult)) return load_pe_version_info(path);
+        return sidecarResult;
     }
     HRESULT STDMETHODCALLTYPE GetCount(DWORD* count) override { if(!count)return E_POINTER; *count=(DWORD)values.size(); return S_OK; }
     HRESULT STDMETHODCALLTYPE GetAt(DWORD i, PROPERTYKEY* key) override { if(!key)return E_POINTER; if(i>=values.size())return E_INVALIDARG; *key=values[i].first; return S_OK; }
