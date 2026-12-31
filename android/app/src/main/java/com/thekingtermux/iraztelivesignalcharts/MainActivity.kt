@@ -152,7 +152,7 @@ class MainActivity : Activity() {
                 "signer_sha256" to artifactMetadata.optString("signer_sha256")
             ),
             dedupeKey = "artifact_metadata:apk:$artifactSignatureStatus:$artifactTrustStatus",
-            level = if (artifactSignatureStatus == "valid") "success" else "warning"
+            level = when (artifactSignatureStatus) { "valid" -> "success"; "invalid" -> "error"; else -> "warning" }
         )
         // Muat halaman hanya bila belum ada state yang bisa dipulihkan (mis. setelah proses dibunuh sistem).
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
