@@ -78,6 +78,7 @@ class TktHandler final : public IInitializeWithStream, public IInitializeWithFil
     }
     HRESULT parse_metadata(const std::string& json, bool encryptedHeader = false) {
         try {
+            winrt::init_apartment(winrt::apartment_type::single_threaded);
             auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(json)));
             add_string(PKEY_Author, json_string(obj,L"author"));
             add_string(PKEY_Company, json_string(obj,L"owner"));
@@ -117,6 +118,7 @@ public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
         if (!ppv) return E_POINTER; *ppv=nullptr;
         if (riid==IID_IUnknown || riid==IID_IInitializeWithStream) *ppv=static_cast<IInitializeWithStream*>(this);
+        else if (riid==IID_IInitializeWithFile) *ppv=static_cast<IInitializeWithFile*>(this);
         else if (riid==IID_IPropertyStore) *ppv=static_cast<IPropertyStore*>(this);
         else return E_NOINTERFACE;
         AddRef(); return S_OK;
