@@ -51,7 +51,7 @@ jobs:
           cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp /link "/OUT:$env:RUNNER_TEMP/tkt-handler/tkt_property_handler.dll" propsys.lib windowsapp.lib ole32.lib shell32.lib advapi32.lib
           if ($LASTEXITCODE -ne 0) { throw "Native TKT property handler compilation failed." }
       - name: Compile Python sources
-        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py
+        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/generate_source_metadata.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py
       - name: Run Python unit tests
         run: python -m unittest discover -s tests -v
 
