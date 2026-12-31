@@ -83,7 +83,7 @@ class TktBackupManagerTests(unittest.TestCase):
         result = self.manager.export(target, password="correct horse battery")
         self.assertTrue(result["success"])
         raw = target.read_bytes()
-        magic = b"IRA-TKT-ENC1\\n"
+        magic = b"IRA-TKT-ENC1\n"
         self.assertTrue(raw.startswith(magic))
         offset = len(magic)
         header_length = int.from_bytes(raw[offset:offset + 4], "big")
