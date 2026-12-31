@@ -7200,8 +7200,8 @@ class Api:
 
     def log_router_session_event(self, event, timeout_seconds=0, trigger=""):
         """Record allowlisted router-session lifecycle metadata; never accept credentials or tokens."""
-        allowed = {"login_success", "auto_login_success", "refresh_started",
-                   "refresh_success", "refresh_failed", "session_expired"}
+        allowed = {"login_success", "auto_login_success", "auto_login_failed", "auto_login_skipped",
+                   "refresh_started", "refresh_success", "refresh_failed", "session_expired"}
         event = str(event or "")
         if event not in allowed:
             return {"success": False, "error": "Jenis peristiwa sesi tidak valid."}
