@@ -128,39 +128,52 @@ jobs:
           $result = Get-Content -LiteralPath $stdout -Raw | ConvertFrom-Json
           if (-not $result.success -or $result.algorithm -ne "Ed25519" -or -not $result.signature_round_trip) { throw "Packaged portable EXE returned an invalid cryptography smoke-test result." }
 
-      # Sertifikat penandatanganan tetap (setara keystore APK): semua rilis memakai sertifikat yang sama sehingga
-      # updater bisa menolak update yang ditandatangani sertifikat lain. Buat sekali dengan scripts/create_windows_codesign_cert.ps1.
+      # Persistent publisher identity is used for signing; do not mutate the runner certificate stores.
       - name: Prepare persistent Windows signing certificate
+        timeout-minutes: 3
         shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
+          $ErrorActionPreference = "Stop"
+          Write-Host "[cert:1/6] Validating signing secrets."
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) {
-            Write-Host "::error::Configure WINDOWS_CERT_PFX_BASE64 and WINDOWS_CERT_PASSWORD repository Actions secrets to sign the EXE and installer (create them with scripts/create_windows_codesign_cert.ps1)."
-            exit 1
+            throw "Missing WINDOWS_CERT_PFX_BASE64 or WINDOWS_CERT_PASSWORD repository Actions secret."
           }
+
+          Write-Host "[cert:2/6] Decoding PFX payload."
           $pfx = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64))
-          if ((Get-Item -LiteralPath $pfx).Length -le 0) { throw "Decoded PFX is empty." }
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
-          if (-not $signtool) { throw "signtool.exe (Windows SDK) was not found on this runner." }
-          # Memeriksa PFX + kata sandi sekaligus mencatat thumbprint sebagai pegangan.
+          $pfxBytes = [Convert]::FromBase64String(($env:WINDOWS_CERT_PFX_BASE64 -replace '\\s', ''))
+          if ($pfxBytes.Length -lt 128) { throw "Decoded PFX payload is unexpectedly small." }
+          [IO.File]::WriteAllBytes($pfx, $pfxBytes)
+          Remove-Variable pfxBytes
+
+          Write-Host "[cert:3/6] Locating Windows SDK signtool."
+          $sdkRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+          if (!(Test-Path -LiteralPath $sdkRoot)) { throw "Windows SDK bin directory not found: $sdkRoot" }
+          $signtool = Get-ChildItem -LiteralPath $sdkRoot -Filter signtool.exe -File -Recurse -ErrorAction Stop |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+          if (-not $signtool) { throw "x64 signtool.exe was not found in the Windows SDK." }
+
+          Write-Host "[cert:4/6] Loading PFX and validating certificate identity."
           $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
-          $cert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($pfx, $env:WINDOWS_CERT_PASSWORD, $flags)
-          if ($cert.NotAfter -lt (Get-Date)) { throw "The signing certificate expired on $($cert.NotAfter)." }
-          if ($cert.Subject -ne $cert.Issuer) { throw "The configured signing certificate must be self-signed for this ephemeral CI trust bootstrap." }
-          $cer = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.cer"
-          Export-Certificate -Cert $cert -FilePath $cer -Force | Out-Null
-          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
-          Import-Certificate -FilePath $cer -CertStoreLocation Cert:\CurrentUser\TrustedPublisher | Out-Null
-          "WINDOWS_CERT_CER_PATH=$cer" >> $env:GITHUB_ENV
-          Write-Host "Signing certificate: $($cert.Subject) | thumbprint $($cert.Thumbprint) | expires $($cert.NotAfter)"
+          $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, $env:WINDOWS_CERT_PASSWORD, $flags)
+          if (-not $cert.HasPrivateKey) { throw "The signing certificate does not contain a private key." }
+          if ($cert.NotAfter -le (Get-Date)) { throw "The signing certificate expired on $($cert.NotAfter.ToString('o'))." }
+          if ($cert.Subject -ne $cert.Issuer) { throw "The signing certificate must be self-signed." }
+          if ([string]::IsNullOrWhiteSpace($cert.Thumbprint)) { throw "The signing certificate has no thumbprint." }
+
+          Write-Host "[cert:5/6] Publishing signing environment."
           "WINDOWS_CERT_PATH=$pfx" >> $env:GITHUB_ENV
           "WINDOWS_CERT_PASSWORD=$($env:WINDOWS_CERT_PASSWORD)" >> $env:GITHUB_ENV
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
           "SIGNTOOL_PATH=$($signtool.FullName)" >> $env:GITHUB_ENV
+          "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" | Write-Host
+          Write-Host "[cert:6/6] Certificate bootstrap completed; certificate stores were not modified."
+          $cert.Dispose()
       - name: Sign native Explorer property handler
         shell: pwsh
         run: ./scripts/sign_windows_file.ps1 -File "build-assets/native/tkt_property_handler.dll"
