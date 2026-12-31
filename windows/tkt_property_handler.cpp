@@ -183,7 +183,8 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
             auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(widen(json).c_str()));
             add_string_vector(PKEY_Author, json_string(obj,L"author"));
-            add_string_vector(PKEY_Company, json_string(obj,L"owner"));\n            add_string(PKEY_TktOwner, json_string(obj,L"owner"));
+            add_string_vector(PKEY_Company, json_string(obj,L"owner"));
+            add_string(PKEY_TktOwner, json_string(obj,L"owner"));
             add_string(PKEY_Title, json_string(obj,L"title"));
             add_string(PKEY_Subject, json_string(obj,L"subject"));
             add_string(PKEY_Copyright, json_string(obj,L"copyright"));
