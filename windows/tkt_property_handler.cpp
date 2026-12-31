@@ -172,12 +172,15 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             if (obj.HasKey(L"signature")) {
                 auto sig = obj.GetNamedObject(L"signature");
                 auto signatureStatus = json_string(sig,L"status");
-                add_string(PKEY_TktSignatureStatus, (encryptedHeader || signatureStatus == L"present") ? L"present-unverified" : signatureStatus);
+                // This Shell handler does not perform Ed25519 archive verification.
+                // Never trust a status string supplied by the archive itself.
+                add_string(PKEY_TktSignatureStatus,
+                    (signatureStatus.empty() || signatureStatus == L"unsigned") ? L"unsigned" : L"present-unverified");
+            } else {
+                add_string(PKEY_TktSignatureStatus,L"unsigned");
             }
-            if (obj.HasKey(L"trust")) {
-                auto trust = obj.GetNamedObject(L"trust");
-                add_string(PKEY_TktTrustStatus, encryptedHeader ? L"unknown" : json_string(trust,L"status"));
-            }
+            // Archive author trust is not inferred from self-declared metadata.
+            add_string(PKEY_TktTrustStatus,L"unknown");
             if (obj.HasKey(L"keywords")) {
                 auto arr = obj.GetNamedArray(L"keywords");
                 std::vector<PCWSTR> items;
@@ -359,7 +362,7 @@ STDAPI DllRegisterServer() {
     HRESULT hr=registerClass(tktClsid,L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
     if(FAILED(hr=registerClass(scriptClsid,L"First-party Script Metadata Property Handler")))return hr;
     const wchar_t* tktExtensions[] = {L".tkt"};
-    const wchar_t* scriptExtensions[] = {L".exe", L".dll", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
+    const wchar_t* scriptExtensions[] = {L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     auto registerExtensions = [&](const wchar_t** extensions, size_t count, const std::wstring& clsid) -> HRESULT {
         for (size_t i=0;i<count;i++) {
             std::wstring key=L"Software\\Classes\\"+std::wstring(extensions[i])+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
@@ -377,7 +380,7 @@ STDAPI DllUnregisterServer() {
     const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+tktClsid).c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+scriptClsid).c_str());
-    const wchar_t* extensions[] = {L".tkt", L".exe", L".dll", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
+    const wchar_t* extensions[] = {L".tkt", L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     for (const auto* extension : extensions) {
         std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
         const std::wstring owner = (std::wstring(extension) == L".tkt") ? tktClsid : scriptClsid;
