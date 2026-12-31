@@ -1,0 +1,198 @@
+// Windows Explorer property handler for unencrypted .tkt ZIP archives.
+// Reads metadata.json as the FIRST, ZIP_STORED member. Encrypted TKT envelopes
+// intentionally expose no unauthenticated metadata to Explorer.
+#define UNICODE
+#define _UNICODE
+#include <windows.h>
+#include <shobjidl.h>
+#include <propsys.h>
+#include <propkey.h>
+#include <propvarutil.h>
+#include <winrt/base.h>
+#include <winrt/Windows.Data.Json.h>
+#include <string>
+#include <vector>
+#include <algorithm>
+#include <cstdint>
+
+#pragma comment(lib, "propsys.lib")
+#pragma comment(lib, "windowsapp.lib")
+
+static const CLSID CLSID_TktPropertyHandler =
+{0x8d56b2a1,0x74f3,0x4c1a,{0x9b,0x81,0x5d,0x42,0x91,0x0a,0x77,0x31}};
+static HMODULE g_module = nullptr;
+static long g_objects = 0;
+static long g_locks = 0;
+
+static const PROPERTYKEY PKEY_TktArchiveId =
+{ {0x6d8d55c2,0x28a7,0x4d89,{0x91,0x23,0x2a,0x70,0x6b,0x4f,0x18,0x02}}, 2 };
+static const PROPERTYKEY PKEY_TktSignatureStatus =
+{ {0x6d8d55c2,0x28a7,0x4d89,{0x91,0x23,0x2a,0x70,0x6b,0x4f,0x18,0x02}}, 3 };
+static const PROPERTYKEY PKEY_TktTrustStatus =
+{ {0x6d8d55c2,0x28a7,0x4d89,{0x91,0x23,0x2a,0x70,0x6b,0x4f,0x18,0x02}}, 4 };
+
+static std::wstring widen(const std::string& s) {
+    if (s.empty()) return L"";
+    int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), nullptr, 0);
+    if (!n) return L"";
+    std::wstring out(n, L'\0');
+    MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), out.data(), n);
+    return out;
+}
+static std::wstring json_string(const winrt::Windows::Data::Json::JsonObject& o, const wchar_t* key) {
+    auto k = winrt::hstring(key);
+    if (!o.HasKey(k)) return L"";
+    auto v = o.GetNamedValue(k);
+    if (v.ValueType() != winrt::Windows::Data::Json::JsonValueType::String) return L"";
+    return v.GetString().c_str();
+}
+static bool read_exact(IStream* s, void* p, ULONG n) {
+    ULONG got = 0;
+    return SUCCEEDED(s->Read(p, n, &got)) && got == n;
+}
+static uint16_t u16(const BYTE* p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static uint32_t u32(const BYTE* p) { return (uint32_t)p[0] | ((uint32_t)p[1]<<8) | ((uint32_t)p[2]<<16) | ((uint32_t)p[3]<<24); }
+
+class TktHandler final : public IInitializeWithStream, public IPropertyStore {
+    ULONG refs = 1;
+    std::vector<std::pair<PROPERTYKEY, PROPVARIANT>> values;
+    bool initialized = false;
+    void add_string(REFPROPERTYKEY key, const std::wstring& value) {
+        if (value.empty()) return;
+        PROPVARIANT pv; PropVariantInit(&pv);
+        if (SUCCEEDED(InitPropVariantFromString(value.c_str(), &pv))) values.emplace_back(key, pv);
+    }
+    void add_date(REFPROPERTYKEY key, const std::wstring& iso) {
+        // Convert canonical UTC RFC3339 timestamps to FILETIME.
+        if (iso.size() < 19) return;
+        SYSTEMTIME st{};
+        try {
+            st.wYear=(WORD)std::stoi(iso.substr(0,4)); st.wMonth=(WORD)std::stoi(iso.substr(5,2));
+            st.wDay=(WORD)std::stoi(iso.substr(8,2)); st.wHour=(WORD)std::stoi(iso.substr(11,2));
+            st.wMinute=(WORD)std::stoi(iso.substr(14,2)); st.wSecond=(WORD)std::stoi(iso.substr(17,2));
+        } catch (...) { return; }
+        FILETIME ft{};
+        if (!SystemTimeToFileTime(&st, &ft)) return;
+        PROPVARIANT pv; PropVariantInit(&pv);
+        if (SUCCEEDED(InitPropVariantFromFileTime(&ft, &pv))) values.emplace_back(key, pv);
+    }
+    HRESULT parse_metadata(const std::string& json) {
+        try {
+            auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(json)));
+            add_string(PKEY_Author, json_string(obj,L"author"));
+            add_string(PKEY_Company, json_string(obj,L"owner"));
+            add_string(PKEY_Title, json_string(obj,L"title"));
+            add_string(PKEY_Subject, json_string(obj,L"subject"));
+            add_string(PKEY_Copyright, json_string(obj,L"copyright"));
+            add_string(PKEY_Comment, json_string(obj,L"subject"));
+            add_string(PKEY_TktArchiveId, json_string(obj,L"archive_id"));
+            add_date(PKEY_DateCreated, json_string(obj,L"created"));
+            add_date(PKEY_DateModified, json_string(obj,L"modified"));
+            auto sig = obj.GetNamedObject(L"signature", nullptr);
+            auto trust = obj.GetNamedObject(L"trust", nullptr);
+            if (sig) add_string(PKEY_TktSignatureStatus, json_string(sig,L"status"));
+            if (trust) add_string(PKEY_TktTrustStatus, json_string(trust,L"status"));
+            if (obj.HasKey(L"keywords")) {
+                auto arr = obj.GetNamedArray(L"keywords");
+                std::vector<PCWSTR> items;
+                std::vector<std::wstring> strings;
+                for (auto const& item : arr) if (item.ValueType()==winrt::Windows::Data::Json::JsonValueType::String) strings.emplace_back(item.GetString().c_str());
+                for (auto const& item : strings) items.push_back(item.c_str());
+                PROPVARIANT pv; PropVariantInit(&pv);
+                if (!items.empty() && SUCCEEDED(InitPropVariantFromStringVector(items.data(), (ULONG)items.size(), &pv))) values.emplace_back(PKEY_Keywords,pv);
+            }
+            return S_OK;
+        } catch (...) { return HRESULT_FROM_WIN32(ERROR_INVALID_DATA); }
+    }
+public:
+    TktHandler() { InterlockedIncrement(&g_objects); }
+    ~TktHandler() {
+        for (auto& item : values) PropVariantClear(&item.second);
+        InterlockedDecrement(&g_objects);
+    }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if (!ppv) return E_POINTER; *ppv=nullptr;
+        if (riid==IID_IUnknown || riid==IID_IInitializeWithStream) *ppv=static_cast<IInitializeWithStream*>(this);
+        else if (riid==IID_IPropertyStore) *ppv=static_cast<IPropertyStore*>(this);
+        else return E_NOINTERFACE;
+        AddRef(); return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement((LONG*)&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { ULONG n=InterlockedDecrement((LONG*)&refs); if(!n) delete this; return n; }
+    HRESULT STDMETHODCALLTYPE Initialize(IStream* stream, DWORD) override {
+        if (initialized) return HRESULT_FROM_WIN32(ERROR_ALREADY_INITIALIZED);
+        if (!stream) return E_POINTER;
+        initialized=true;
+        LARGE_INTEGER zero{}; if (FAILED(stream->Seek(zero,STREAM_SEEK_SET,nullptr))) return E_FAIL;
+        BYTE header[30]{};
+        if (!read_exact(stream,header,sizeof(header)) || u32(header)!=0x04034b50) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        uint16_t method=u16(header+8), name_len=u16(header+26), extra_len=u16(header+28);
+        uint32_t compressed=u32(header+18), uncompressed=u32(header+22);
+        if (method!=0 || compressed!=uncompressed || compressed>65536 || name_len==0 || name_len>256) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        std::string name(name_len,'\0');
+        if (!read_exact(stream,name.data(),name_len) || name!="metadata.json") return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
+        if (extra_len) { LARGE_INTEGER move{}; move.QuadPart=extra_len; if(FAILED(stream->Seek(move,STREAM_SEEK_CUR,nullptr))) return E_FAIL; }
+        std::string json(uncompressed,'\0');
+        if (!read_exact(stream,json.data(),uncompressed)) return HRESULT_FROM_WIN32(ERROR_HANDLE_EOF);
+        return parse_metadata(json);
+    }
+    HRESULT STDMETHODCALLTYPE GetCount(DWORD* count) override { if(!count)return E_POINTER; *count=(DWORD)values.size(); return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetAt(DWORD i, PROPERTYKEY* key) override { if(!key)return E_POINTER; if(i>=values.size())return E_INVALIDARG; *key=values[i].first; return S_OK; }
+    HRESULT STDMETHODCALLTYPE GetValue(REFPROPERTYKEY key, PROPVARIANT* pv) override {
+        if(!pv)return E_POINTER; PropVariantInit(pv);
+        for(auto& item:values) if(IsEqualPropertyKey(item.first,key)) return PropVariantCopy(pv,&item.second);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetValue(REFPROPERTYKEY, REFPROPVARIANT) override { return STG_E_ACCESSDENIED; }
+    HRESULT STDMETHODCALLTYPE Commit() override { return S_OK; }
+};
+
+class Factory final : public IClassFactory {
+    ULONG refs=1;
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
+        if(!ppv)return E_POINTER; *ppv=nullptr;
+        if(riid==IID_IUnknown || riid==IID_IClassFactory)*ppv=this; else return E_NOINTERFACE;
+        AddRef(); return S_OK;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return InterlockedIncrement((LONG*)&refs); }
+    ULONG STDMETHODCALLTYPE Release() override { ULONG n=InterlockedDecrement((LONG*)&refs); if(!n)delete this; return n; }
+    HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID riid, void** ppv) override {
+        if(outer)return CLASS_E_NOAGGREGATION;
+        auto* h=new(std::nothrow) TktHandler(); if(!h)return E_OUTOFMEMORY;
+        HRESULT hr=h->QueryInterface(riid,ppv); h->Release(); return hr;
+    }
+    HRESULT STDMETHODCALLTYPE LockServer(BOOL lock) override { if(lock)InterlockedIncrement(&g_locks); else InterlockedDecrement(&g_locks); return S_OK; }
+};
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) { if(reason==DLL_PROCESS_ATTACH){g_module=h; DisableThreadLibraryCalls(h);} return TRUE; }
+extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID clsid, REFIID iid, void** ppv) {
+    if(clsid!=CLSID_TktPropertyHandler)return CLASS_E_CLASSNOTAVAILABLE;
+    auto* f=new(std::nothrow) Factory(); if(!f)return E_OUTOFMEMORY;
+    HRESULT hr=f->QueryInterface(iid,ppv); f->Release(); return hr;
+}
+extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
+
+static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& name,const std::wstring& value) {
+    HKEY key=nullptr; if(RegCreateKeyExW(root,path.c_str(),0,nullptr,0,KEY_WRITE,nullptr,&key,nullptr)!=ERROR_SUCCESS)return E_FAIL;
+    LONG rc=RegSetValueExW(key,name.empty()?nullptr:name.c_str(),0,REG_SZ,(const BYTE*)value.c_str(),(DWORD)((value.size()+1)*sizeof(wchar_t)));
+    RegCloseKey(key); return rc==ERROR_SUCCESS?S_OK:E_FAIL;
+}
+extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
+    wchar_t module[MAX_PATH]; if(!GetModuleFileNameW(g_module,module,MAX_PATH))return HRESULT_FROM_WIN32(GetLastError());
+    const std::wstring clsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
+    std::wstring base=L"Software\\Classes\\CLSID\\"+clsid;
+    HRESULT hr=set_reg(HKEY_CURRENT_USER,base,L"",L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
+    if(FAILED(hr=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"",module)))return hr;
+    if(FAILED(hr=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"ThreadingModel",L"Apartment")))return hr;
+    if(FAILED(hr=set_reg(HKEY_CURRENT_USER,L"Software\\Classes\\.tkt\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}",L"",clsid)))return hr;
+    SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
+    return S_OK;
+}
+extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
+    const std::wstring clsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
+    RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+clsid).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER,L"Software\\Classes\\.tkt\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}");
+    SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
+    return S_OK;
+}
