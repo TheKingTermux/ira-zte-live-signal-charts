@@ -97,7 +97,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             add_date(PKEY_DateModified, json_string(obj,L"modified"));
             if (obj.HasKey(L"signature")) {
                 auto sig = obj.GetNamedObject(L"signature");
-                add_string(PKEY_TktSignatureStatus, encryptedHeader ? L"present-unverified" : json_string(sig,L"status"));
+                auto signatureStatus = json_string(sig,L"status");\n                add_string(PKEY_TktSignatureStatus, (encryptedHeader || signatureStatus == L"present") ? L"present-unverified" : signatureStatus);
             }
             if (obj.HasKey(L"trust")) {
                 auto trust = obj.GetNamedObject(L"trust");
