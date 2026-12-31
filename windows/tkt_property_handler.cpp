@@ -241,25 +241,38 @@ static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& na
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
     wchar_t module[MAX_PATH]; if(!GetModuleFileNameW(g_module,module,MAX_PATH))return HRESULT_FROM_WIN32(GetLastError());
-    const std::wstring clsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
-    std::wstring base=L"Software\\Classes\\CLSID\\"+clsid;
-    HRESULT hr=set_reg(HKEY_CURRENT_USER,base,L"",L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
-    if(FAILED(hr=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"",module)))return hr;
-    if(FAILED(hr=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"ThreadingModel",L"Apartment")))return hr;
-    const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".bat", L".cmd", L".sh", L".kt", L".cpp", L".h", L".xml"};
-    for (const auto* extension : extensions) {
-        std::wstring key = L"Software\\Classes\\" + std::wstring(extension) + L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-        if (FAILED(hr=set_reg(HKEY_CURRENT_USER,key,L"",clsid))) return hr;
-    }
+    const std::wstring tktClsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
+    const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
+    auto registerClass = [&](const std::wstring& clsid, const std::wstring& label) -> HRESULT {
+        std::wstring base=L"Software\\Classes\\CLSID\\"+clsid;
+        HRESULT result=set_reg(HKEY_CURRENT_USER,base,L"",label); if(FAILED(result))return result;
+        if(FAILED(result=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"",module)))return result;
+        return set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"ThreadingModel",L"Apartment");
+    };
+    HRESULT hr=registerClass(tktClsid,L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
+    if(FAILED(hr=registerClass(scriptClsid,L"First-party Script Metadata Property Handler")))return hr;
+    const wchar_t* tktExtensions[] = {L".tkt"};
+    const wchar_t* scriptExtensions[] = {L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
+    auto registerExtensions = [&](const wchar_t** extensions, size_t count, const std::wstring& clsid) -> HRESULT {
+        for (size_t i=0;i<count;i++) {
+            std::wstring key=L"Software\\Classes\\"+std::wstring(extensions[i])+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
+            HRESULT result=set_reg(HKEY_CURRENT_USER,key,L"",clsid); if(FAILED(result))return result;
+        }
+        return S_OK;
+    };
+    if(FAILED(hr=registerExtensions(tktExtensions,_countof(tktExtensions),tktClsid)))return hr;
+    if(FAILED(hr=registerExtensions(scriptExtensions,_countof(scriptExtensions),scriptClsid)))return hr;
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
-    const std::wstring clsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
-    RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+clsid).c_str());
-    const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".bat", L".cmd", L".sh", L".kt", L".cpp", L".h", L".xml"};
+    const std::wstring tktClsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
+    const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
+    RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+tktClsid).c_str());
+    RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+scriptClsid).c_str());
+    const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     for (const auto* extension : extensions) {
-        std::wstring key = L"Software\\Classes\\" + std::wstring(extension) + L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
+        std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
         RegDeleteTreeW(HKEY_CURRENT_USER,key.c_str());
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
