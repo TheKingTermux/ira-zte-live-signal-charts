@@ -44,6 +44,7 @@ Name: "startup"; Description: "Jalankan {#MyAppName} saat &Windows dimulai"; Gro
 
 [Files]
 Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe.metadata.json"; DestDir: "{app}"; DestName: "{#MyAppExeName}.metadata.json"; Flags: ignoreversion
 
 ; Entri startup (Task Manager > Aplikasi startup) ditulis lewat [Code] di bawah (RegisterStartupEntry), bukan [Registry],
 ; agar status Aktif/Nonaktif yang sudah dipilih pengguna tidak tertimpa saat upgrade.
