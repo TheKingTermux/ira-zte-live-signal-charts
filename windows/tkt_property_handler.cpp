@@ -362,7 +362,7 @@ class Factory final : public IClassFactory {
     ULONG refs=1;
     bool scriptHandler=false;
 public:
-    explicit Factory(bool script) : scriptHandler(script) {}
+    explicit Factory(bool script) : scriptHandler(script) { InterlockedIncrement(&g_objects); }\n    ~Factory() { InterlockedDecrement(&g_objects); }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
         if(!ppv)return E_POINTER; *ppv=nullptr;
         if(riid==IID_IUnknown || riid==IID_IClassFactory)*ppv=this; else return E_NOINTERFACE;
