@@ -42,7 +42,7 @@ def main():
                     subject=f"First-party source artifact: {relative}",
                     author=args.author,
                     owner=args.owner,
-                    created=__import__("datetime").datetime.fromtimestamp(stat.st_ctime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+                    created=__import__("datetime").datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                     modified=__import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
                     keywords=["TheKingTermux", "source", source.suffix.lower().lstrip("."), "sha256:" + digest],
                     archive_id="SRC-" + digest[:24].upper(),
