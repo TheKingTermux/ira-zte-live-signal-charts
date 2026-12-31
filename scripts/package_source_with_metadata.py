@@ -8,7 +8,7 @@ import subprocess
 import sys
 import zipfile
 
-EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist", ".gradle"}
+EXCLUDED = {".git", ".venv", "venv", "node_modules", "__pycache__", "build", "dist", ".gradle", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode"}
 
 
 def main():
@@ -24,7 +24,7 @@ def main():
     count = 0
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
         for current, dirs, files in os.walk(root):
-            dirs[:] = sorted(d for d in dirs if d not in EXCLUDED and not d.startswith("."))
+            dirs[:] = sorted(d for d in dirs if d not in EXCLUDED)
             for name in sorted(files):
                 path = Path(current) / name
                 if path.resolve() == output or path.suffix.lower() in {".pyc", ".pyo"}:
