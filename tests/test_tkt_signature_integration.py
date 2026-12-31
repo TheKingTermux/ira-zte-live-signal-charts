@@ -68,7 +68,8 @@ class TktSignedArchiveIntegrationTests(unittest.TestCase):
 
     def test_unsigned_legacy_archive_remains_readable(self):
         target = self.root / "legacy.tkt"
-        raw = self.manager._build_zip()
+        with patch("backup_manager.get_or_create_windows_private_key", return_value=self.key):
+            raw = self.manager._build_zip()
         rewritten = BytesIO()
         with zipfile.ZipFile(BytesIO(raw), "r") as source, zipfile.ZipFile(
             rewritten, "w", compression=zipfile.ZIP_DEFLATED
