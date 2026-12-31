@@ -81,6 +81,24 @@ class ArtifactMetadataTests(unittest.TestCase):
             self.assertEqual(result["signature"]["status"], "valid")
             self.assertEqual(result["trust"]["status"], "unknown")
 
+    def test_cli_accepts_explicit_archive_id_and_copyright(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            artifact = root / "script.py"
+            artifact.write_text("print('metadata')\\n", encoding="utf-8")
+            subprocess.run([
+                sys.executable,
+                str(Path(__file__).resolve().parents[1] / "scripts" / "generate_artifact_metadata.py"),
+                "--file", str(artifact),
+                "--archive-id", "CI-EXPLICIT-ARCHIVE",
+                "--copyright", "Copyright (c) CI",
+                "--signature-status", "unsigned",
+                "--trust-status", "not_applicable",
+            ], check=True, capture_output=True, text=True)
+            result = json.loads((root / "script.py.metadata.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["archive_id"], "CI-EXPLICIT-ARCHIVE")
+            self.assertEqual(result["copyright"], "Copyright (c) CI")
+
     def test_windows_adapter_maps_canonical_properties(self):
         metadata = canonical_metadata(
             title="Test Artifact",
