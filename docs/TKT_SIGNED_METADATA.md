@@ -59,8 +59,24 @@ A malformed or invalid signature is a hard verification failure. Do not restore
 an invalidly signed archive by default. Any future override must be explicit,
 logged, and visibly marked as an untrusted recovery operation.
 
-## Implementation boundary
+## Current implementation status
 
-This document and `tkt_signing.py` define the cryptographic contract. Platform
-key-store adapters and wiring into `TktBackupManager` are required before the
-feature can be advertised as enabled in Windows EXE, Python, or Android APK.
+- Python archive creation signs metadata and manifest on Windows.
+- The per-user Ed25519 private key is encrypted with Windows DPAPI; no plaintext
+  private-key file or application-wide embedded secret is used.
+- Python import verifies signatures and rejects malformed or invalid signatures.
+- Metadata supports bounded `author`, `description`, and unique `archive_id`
+  fields; preview exposes these fields.
+- Legacy archives without a signature remain importable as `unsigned`.
+- Valid signatures currently report `valid_untrusted` unless the fingerprint
+  is explicitly supplied to the trust verifier. Trust management UI/store is
+  not yet implemented.
+- Android Keystore Ed25519 signing and Android-side verification are not yet
+  wired into the APK. Until that work is complete, do not claim Windows ↔
+  Android signed-author authentication is supported.
+- Python/Linux environments without a platform key-store adapter do not sign;
+  they must not fall back to storing a plaintext private key.
+
+The feature is in staged implementation. The PR checks must pass, and Android
+key-store support plus explicit trusted-key management remain required before
+calling Signed Metadata fully cross-platform and production-complete.
