@@ -26,11 +26,6 @@ class ArtifactMetadataTests(unittest.TestCase):
         self.assertEqual(metadata["trust"]["status"], "not_applicable")
 
     def test_unsigned_or_invalid_signature_cannot_be_marked_trusted(self):
-        metadata = canonical_metadata(
-            title="Test Artifact",
-            signature={"status": "unsigned"},
-            trust={"status": "trusted"},
-        ) if False else None
         value = canonical_metadata(title="Test Artifact")
         value["trust"]["status"] = "trusted"
         with self.assertRaisesRegex(ValueError, "cannot be trusted"):
