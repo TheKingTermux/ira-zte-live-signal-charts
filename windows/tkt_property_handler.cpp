@@ -236,7 +236,8 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID cl
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
 
-static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& name,const std::wstring& value);\nstatic HRESULT set_reg_if_empty(HKEY root,const std::wstring& path,const std::wstring& value) {
+static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& name,const std::wstring& value);
+static HRESULT set_reg_if_empty(HKEY root,const std::wstring& path,const std::wstring& value) {
     HKEY key=nullptr;
     LONG open=RegOpenKeyExW(root,path.c_str(),0,KEY_QUERY_VALUE|KEY_SET_VALUE,&key);
     if(open==ERROR_SUCCESS) {
