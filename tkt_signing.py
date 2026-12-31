@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
+from pathlib import Path
 from typing import Any
 
 SIGNATURE_FORMAT = "tkt-ed25519-v1"
@@ -34,6 +36,53 @@ def public_key_fingerprint(public_key) -> str:
     """Return a stable SHA-256 fingerprint for out-of-band key trust."""
     return hashlib.sha256(_raw_public_bytes(public_key)).hexdigest()
 
+
+
+def trusted_publisher_store_path() -> Path:
+    """Per-user trust store; never populated from keys embedded in an archive."""
+    if os.name == "nt":
+        root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    else:
+        root = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return root / "IRA ZTE Live Signal Charts" / "trusted_publishers.json"
+
+
+def load_trusted_fingerprints() -> set[str]:
+    path = trusted_publisher_store_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        entries = data.get("publishers", [])
+        return {str(item.get("fingerprint", "")).lower().replace(":", "")
+                for item in entries if isinstance(item, dict) and item.get("fingerprint")}
+    except FileNotFoundError:
+        return set()
+    except Exception:
+        return set()  # Fail closed on malformed trust data.
+
+
+def add_trusted_publisher(fingerprint: str, label: str) -> Path:
+    """Explicit local trust action; caller must independently verify fingerprint."""
+    normalized = str(fingerprint).lower().replace(":", "").strip()
+    if len(normalized) != 64 or any(ch not in "0123456789abcdef" for ch in normalized):
+        raise ValueError("Fingerprint Ed25519 harus berupa 64 karakter hex SHA-256.")
+    if not str(label).strip():
+        raise ValueError("Label publisher wajib diisi.")
+    path = trusted_publisher_store_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {"schema": "org.thekingtermux.trusted-publishers", "version": 1, "publishers": []}
+    except Exception as exc:
+        raise ValueError("Trust store rusak; tidak akan ditimpa otomatis.") from exc
+    entries = data.setdefault("publishers", [])
+    entries = [item for item in entries if str(item.get("fingerprint", "")).lower().replace(":", "") != normalized]
+    entries.append({"fingerprint": normalized, "label": str(label).strip()[:120]})
+    data["publishers"] = entries
+    temp = path.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(temp, path)
+    return path
 
 def signature_payload(metadata: dict, manifest: dict) -> bytes:
     """Bind all metadata and file checksums while excluding mutable encryption envelope fields."""
