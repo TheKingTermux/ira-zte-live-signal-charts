@@ -85,7 +85,6 @@ def _public_metadata(metadata):
             "created", "modified", "keywords", "copyright", "archive_id")
     public = {key: metadata.get(key) for key in keys if key in metadata}
     signature = metadata.get("signature") if isinstance(metadata.get("signature"), dict) else {}
-    trust = metadata.get("trust") if isinstance(metadata.get("trust"), dict) else {}
     public["signature"] = {
         "status": signature.get("status", "unsigned"),
         "algorithm": signature.get("algorithm"),
