@@ -63,18 +63,29 @@ static bool expect_keywords(IPropertyStore* store) {
 
 static bool check_store(IPropertyStore* store, const wchar_t* archiveId,
                         const wchar_t* signature, const wchar_t* trust) {
-    return expect_string(store, PKEY_Title, L"CI Metadata Fixture") &&
-           expect_string(store, PKEY_Subject, L"Native property-handler integration test") &&
-           expect_string(store, PKEY_TktOwner, L"CI Owner") &&
-           expect_string(store, PKEY_TktArchiveId, archiveId) &&
-           expect_string(store, PKEY_TktSignatureStatus, signature) &&
-           expect_string(store, PKEY_TktTrustStatus, trust) &&
-           expect_string(store, PKEY_Company, L"CI Owner") &&
-           expect_string(store, PKEY_Copyright, L"Copyright (c) CI") &&
-           expect_filetime(store, PKEY_DateCreated) &&
-           expect_filetime(store, PKEY_DateModified) &&
-           expect_keywords(store) &&
-           expect_author(store);
+    const bool titleOk = expect_string(store, PKEY_Title, L"CI Metadata Fixture");
+    const bool subjectOk = expect_string(store, PKEY_Subject, L"Native property-handler integration test");
+    const bool ownerOk = expect_string(store, PKEY_TktOwner, L"CI Owner");
+    const bool archiveOk = expect_string(store, PKEY_TktArchiveId, archiveId);
+    const bool signatureOk = expect_string(store, PKEY_TktSignatureStatus, signature);
+    const bool trustOk = expect_string(store, PKEY_TktTrustStatus, trust);
+    const bool companyOk = expect_string(store, PKEY_Company, L"CI Owner");
+    const bool copyrightOk = expect_string(store, PKEY_Copyright, L"Copyright (c) CI");
+    const bool createdOk = expect_filetime(store, PKEY_DateCreated);
+    const bool modifiedOk = expect_filetime(store, PKEY_DateModified);
+    const bool keywordsOk = expect_keywords(store);
+    const bool authorOk = expect_author(store);
+    if (!(titleOk && subjectOk && ownerOk && archiveOk && signatureOk && trustOk &&
+          companyOk && copyrightOk && createdOk && modifiedOk && keywordsOk && authorOk)) {
+        std::wcerr << L"Property checks: title=" << titleOk << L", subject=" << subjectOk
+                   << L", owner=" << ownerOk << L", archive=" << archiveOk
+                   << L", signature=" << signatureOk << L", trust=" << trustOk
+                   << L", company=" << companyOk << L", copyright=" << copyrightOk
+                   << L", created=" << createdOk << L", modified=" << modifiedOk
+                   << L", keywords=" << keywordsOk << L", author=" << authorOk << L"\\n";
+    }
+    return titleOk && subjectOk && ownerOk && archiveOk && signatureOk && trustOk &&
+           companyOk && copyrightOk && createdOk && modifiedOk && keywordsOk && authorOk;
 }
 
 static bool check_script(const std::wstring& path, const wchar_t* signature = L"unsigned", const wchar_t* trust = L"not_applicable") {
