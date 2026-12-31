@@ -95,7 +95,8 @@ A native Windows Shell Property Handler exposes canonical properties for `.tkt`,
 - `scripts/make_version_info.py` generates EXE VERSIONINFO; `scripts/make_pe_resource.py` generates native PE VERSIONINFO for DLL/EXE resources.
 - `windows/tkt_property_handler.cpp` implements a per-user COM `IPropertyStore` handler. The app copies the signed DLL to a stable LocalAppData path and registers it for the current user. Custom Archive ID, Signature Status, and Trust Status property descriptions are registered from `windows/tkt_property_schema.xml`.
 - Unencrypted `.tkt` files store `metadata.json` as the first uncompressed ZIP entry for Explorer. Encrypted `.tkt` files expose only the non-secret `public_metadata` header; Explorer deliberately reports signature as `present-unverified` and trust as `unknown` because the header is not authenticated until decryption. The app verifies AES-GCM before trusting any protected metadata.
-- APK builds embed `assets/artifact-metadata.json`; the Android runtime independently compares the installed APK signer SHA-256 fingerprint with the embedded signer and reports `valid` or `invalid`. The post-build `.apk.metadata.json` sidecar reuses the embedded Archive ID and records the verified signature. Publisher trust remains `unknown` without an independent trust anchor.\n- Windows EXE/DLL sidecars reuse the Archive ID from their embedded VERSIONINFO resource; Explorer independently evaluates Authenticode validity and local Windows trust with WinVerifyTrust. A cryptographically valid self-signed signature can therefore correctly show `valid` + `untrusted`.
+- APK builds embed `assets/artifact-metadata.json`; the Android runtime independently compares the installed APK signer SHA-256 fingerprint with the embedded signer and reports `valid` or `invalid`. The post-build `.apk.metadata.json` sidecar reuses the embedded Archive ID and records the verified signature. Publisher trust remains `unknown` without an independent trust anchor.
+- Windows EXE/DLL sidecars reuse the Archive ID from their embedded VERSIONINFO resource; Explorer independently evaluates Authenticode validity and local Windows trust with WinVerifyTrust. A cryptographically valid self-signed signature can therefore correctly show `valid` + `untrusted`.
 
 ## Trust onboarding
 
@@ -105,4 +106,8 @@ A first-party signature can be cryptographically valid while its publisher is no
 - Windows Authenticode certificates can be installed for the current user only after independently verifying the thumbprint: `scripts/trust_windows_publisher.ps1 -File <signed-file> -ExpectedThumbprint <thumbprint> -AcceptTrust`.
 - Never trust a key/certificate solely because it is embedded in the file being checked. A valid self-signed certificate is not automatically a trusted publisher.
 - The Windows trust script does not create public CA reputation or SmartScreen reputation. Self-signed publisher trust is local to the current Windows profile.
-\n\n## Validation status\n\nThe native handler is compiled by the PR Windows CI job. A successful compile is necessary but is not proof that Windows Explorer renders every custom property on every Windows build; Explorer Details/runtime registration must still be checked on a real Windows desktop before declaring the feature production-verified.\n
+
+
+## Validation status
+
+The native handler is compiled by the PR Windows CI job. A successful compile is necessary but is not proof that Windows Explorer renders every custom property on every Windows build; Explorer Details/runtime registration must still be checked on a real Windows desktop before declaring the feature production-verified.
