@@ -101,7 +101,7 @@ jobs:
             --title "IRA ZTE Live Signal Charts" \
             --subject "Android application package" \
             --keywords "IRA,ZTE,network-monitoring,Android,APK" \
-            --signature-status present \
+            --signature-status present-unverified \
             --algorithm "APK v2/v3" \
             --signer "$signer_sha256" \
             --trust-status unknown \
@@ -146,6 +146,7 @@ jobs:
           signer_sha256="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
           python scripts/generate_artifact_metadata.py \
             --file "$apk" \
+            --template android/app/src/main/assets/artifact-metadata.json \
             --title "IRA ZTE Live Signal Charts" \
             --subject "Signed Android application package" \
             --keywords "TheKingTermux,IRA,ZTE,Android,APK" \
