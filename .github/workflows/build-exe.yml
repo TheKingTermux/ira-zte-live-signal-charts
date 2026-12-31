@@ -105,15 +105,13 @@ jobs:
         run: |
           $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
           if (!(Test-Path -LiteralPath $portable)) { throw "Portable EXE missing before crypto smoke test: $portable" }
-          $output = & $portable --self-test-crypto 2>&1
-          $exitCode = $LASTEXITCODE
-          $output | ForEach-Object { Write-Host $_ }
-          if ($exitCode -ne 0) { throw "Bundled cryptography self-test failed with exit code $exitCode." }
-          $joined = ($output | Out-String)
-          if ($joined -notmatch '"success"\s*:\s*true' -or $joined -notmatch '"signature_round_trip"\s*:\s*true') {
-            throw "Portable EXE did not report a successful Ed25519 signature round trip."
+          # --windowed EXE tidak memiliki console/stdout; gunakan process handle, bukan
+          # operator &, $LASTEXITCODE, atau output redirection.
+          $process = Start-Process -FilePath (Resolve-Path -LiteralPath $portable).Path -ArgumentList @("--self-test-crypto") -Wait -PassThru
+          if ($process.ExitCode -ne 0) {
+            throw "Bundled cryptography self-test failed with exit code $($process.ExitCode)."
           }
-          Write-Host "Portable EXE cryptography smoke test passed."
+          Write-Host "Portable EXE cryptography self-test exited successfully (Ed25519 sign/verify)."
 
       # Sertifikat penandatanganan tetap (setara keystore APK): semua rilis memakai sertifikat yang sama sehingga
       # updater bisa menolak update yang ditandatangani sertifikat lain. Buat sekali dengan scripts/create_windows_codesign_cert.ps1.
