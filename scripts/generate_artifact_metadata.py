@@ -49,7 +49,7 @@ def main():
         now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
         metadata["archive_id"] = args.archive_id or metadata["archive_id"]
         metadata["created"] = args.created or metadata["created"]
-        metadata["modified"] = args.modified or now
+        metadata["modified"] = args.modified or metadata["modified"]
         metadata["signature"] = {
             "status": args.signature_status,
             "algorithm": args.algorithm,
