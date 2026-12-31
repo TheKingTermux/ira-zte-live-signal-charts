@@ -4,6 +4,7 @@
 // intentionally expose no unauthenticated metadata to Explorer.
 #define UNICODE
 #define _UNICODE
+#define _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS
 #include <windows.h>
 #include <shobjidl.h>
 #include <shlobj.h>
