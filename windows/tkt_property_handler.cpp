@@ -15,7 +15,8 @@
 #include <winrt/Windows.Data.Json.h>
 #include <string>
 #include <vector>
-#include <algorithm>\n#include <cstdint>
+#include <algorithm>
+#include <cstdint>
 
 #pragma comment(lib, "propsys.lib")
 #pragma comment(lib, "windowsapp.lib")
