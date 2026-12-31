@@ -6345,6 +6345,8 @@ class Api:
         self._device_file = self._config_file.with_name("device.json")
         self._keylog_file = self._config_file.with_name("keylog.json")
         self._data_usage_file = self._config_file.with_name("data_usage.json")
+        self._wan_diagnostics_file = self._config_file.with_name("wan_diagnostics.json")
+        self._wan_diagnostics_lock = threading.Lock()
         self._history_lock = threading.Lock()
         self._aux_json_lock = threading.Lock()
         self._config = None
@@ -6374,7 +6376,7 @@ class Api:
             "device.json": str(self._device_file.resolve()),
             "keylog.json": str(self._keylog_file.resolve()),
             "data_usage.json": str(self._data_usage_file.resolve()),
-
+            "wan_diagnostics.json": str(self._wan_diagnostics_file.resolve()),
             "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
         }
 
@@ -6712,6 +6714,77 @@ class Api:
     def save_data_usage_json(self, payload):
         return self._save_aux_json(self._data_usage_file, payload)
 
+    def _sanitize_wan_diagnostic_event(self, event):
+        """Whitelist safe WAN telemetry fields; credentials and arbitrary payloads are never persisted."""
+        if not isinstance(event, dict):
+            raise ValueError("Event WAN harus berupa objek.")
+        allowed = {"event", "timestamp", "reason", "trigger", "result", "status", "snapshot", "duration_ms", "started_at", "ended_at", "platform", "app_version", "session_state", "failure", "sequence"}
+        clean = {key: event[key] for key in allowed if key in event}
+        clean["event"] = str(clean.get("event") or "unknown")[:80]
+        clean["timestamp"] = int(clean.get("timestamp") or time.time() * 1000)
+        for key in ("reason", "trigger", "result", "platform", "app_version", "session_state", "failure"):
+            if key in clean and clean[key] is not None:
+                clean[key] = str(clean[key])[:500]
+        if isinstance(clean.get("snapshot"), dict):
+            snapshot = clean["snapshot"]
+            safe_keys = {"tower_connected", "wan_connected", "internet_ok", "connection", "tower", "internet", "network_type", "signalbar", "rsrp", "rssi", "rsrq", "sinr", "pci", "band", "interface", "wan_ip", "ipv4", "dns_reachable", "probe_status", "router_ip"}
+            clean["snapshot"] = {str(k): v for k, v in snapshot.items() if k in safe_keys and isinstance(v, (str, int, float, bool, type(None)))}
+        for key in ("duration_ms", "started_at", "ended_at", "sequence"):
+            if key in clean:
+                try: clean[key] = max(0, int(clean[key]))
+                except (TypeError, ValueError): clean.pop(key, None)
+        return clean
+
+    def get_wan_diagnostics(self):
+        with self._wan_diagnostics_lock:
+            try:
+                if not self._wan_diagnostics_file.is_file():
+                    data = {"schema_version": 1, "events": []}
+                    self._record_json_io(self._wan_diagnostics_file, "read", "missing", data=data, default_initialized=True)
+                    return {"success": True, "data": data}
+                raw = self._wan_diagnostics_file.read_text(encoding="utf-8")
+                data = json.loads(raw)
+                if not isinstance(data, dict) or data.get("schema_version") != 1 or not isinstance(data.get("events"), list):
+                    raise ValueError("Skema wan_diagnostics.json tidak valid.")
+                data["events"] = data["events"][-2000:]
+                self._record_json_io(self._wan_diagnostics_file, "read", "loaded", data=data, size_bytes=len(raw.encode("utf-8")), event_count=len(data["events"]))
+                return {"success": True, "data": data}
+            except (OSError, ValueError) as e:
+                self._record_json_io(self._wan_diagnostics_file, "read", "error", error=e)
+                return {"success": False, "error": f"{type(e).__name__}: {e}", "data": {"schema_version": 1, "events": []}}
+
+    def append_wan_diagnostic_event(self, payload):
+        temp = None
+        with self._wan_diagnostics_lock:
+            try:
+                event = json.loads(payload) if isinstance(payload, str) else payload
+                clean = self._sanitize_wan_diagnostic_event(event)
+                current = self.get_wan_diagnostics()
+                if not current.get("success"):
+                    raise ValueError("Riwayat WAN tidak dapat dibaca; file lama dipertahankan.")
+                data = current["data"]
+                events = (data.get("events") or []) + [clean]
+                data = {"schema_version": 1, "updated_at": int(time.time() * 1000), "events": events[-2000:]}
+                encoded = json.dumps(data, ensure_ascii=False, indent=2)
+                if len(encoded.encode("utf-8")) > 5 * 1024 * 1024:
+                    raise ValueError("Ukuran wan_diagnostics.json melewati batas 5 MiB.")
+                self._wan_diagnostics_file.parent.mkdir(parents=True, exist_ok=True)
+                temp = self._wan_diagnostics_file.with_name(self._wan_diagnostics_file.name + ".tmp")
+                temp.write_text(encoded, encoding="utf-8")
+                with temp.open("rb") as stream: os.fsync(stream.fileno())
+                os.replace(temp, self._wan_diagnostics_file)
+                verified = json.loads(self._wan_diagnostics_file.read_text(encoding="utf-8"))
+                if verified != data: raise ValueError("Verifikasi baca-ulang wan_diagnostics.json gagal.")
+                self._record_json_io(self._wan_diagnostics_file, "write", "verified", data=data, event_count=len(events[-2000:]), size_bytes=len(encoded.encode("utf-8")))
+                return {"success": True, "verified": True, "event_count": len(data["events"]), "file_path": str(self._wan_diagnostics_file.resolve())}
+            except Exception as e:
+                self._record_json_io(self._wan_diagnostics_file, "write", "error", error=e)
+                return {"success": False, "error": f"{type(e).__name__}: {e}"}
+            finally:
+                if temp is not None:
+                    try: temp.unlink(missing_ok=True)
+                    except OSError: pass
+
     def _diagnostic_environment(self):
         return {
             "app_version": APP_VERSION, "python": sys.version.split()[0], "platform": platform.platform(),
@@ -6740,6 +6813,15 @@ class Api:
                 report["error_summary"] = self._errors.summary()
                 report["speed_test_last"] = self._speed_engine.diagnostic_snapshot()
                 report["backend_environment"] = self._diagnostic_environment()
+                wan_result = self.get_wan_diagnostics()
+                report["wan_diagnostics"] = wan_result.get("data", {"schema_version": 1, "events": []})
+                report["wan_diagnostics_status"] = {"success": bool(wan_result.get("success")), "error": wan_result.get("error")}
+                report["diagnostic_coverage"] = {
+                    "backend_errors_included": True, "json_file_io_included": True,
+                    "storage_paths_included": True, "speed_test_snapshot_included": True,
+                    "wan_event_history_included": True,
+                    "note": "Only allowlisted non-secret diagnostics are exported; credentials, tokens, cookies and passwords are excluded."
+                }
             text = json.dumps(report, ensure_ascii=False, indent=2)
         except Exception as e:
             return {"success": False, "error": f"Data log tidak valid: {type(e).__name__}: {e}"}
