@@ -709,6 +709,12 @@ class MainActivity : Activity() {
                     else JSONObject().put("schema_version", 1).put("events", JSONArray())
                 if (data.optInt("schema_version") != 1 || data.optJSONArray("events") == null)
                     throw IllegalArgumentException("Skema wan_diagnostics.json tidak valid.")
+                errorLog.add("wan_diagnostics", if (file.isFile) "read_loaded" else "read_missing",
+                    "WAN diagnostic archive read.", mapOf(
+                        "exists" to file.isFile,
+                        "event_count" to (data.optJSONArray("events")?.length() ?: 0),
+                        "size_bytes" to if (file.isFile) file.length() else 0L
+                    ), level = "info")
                 data.toString()
             } catch (e: Exception) {
                 logError("wan_diagnostics", "read", e)
