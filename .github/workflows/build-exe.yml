@@ -97,7 +97,9 @@ jobs:
           --collect-all webview
           --collect-all cryptography
           --add-data "build-assets/frontend;frontend"
-          --add-data "build-assets/metadata.json;metadata"\n          --add-data "windows/tkt_property_schema.xml;metadata"\n          --add-binary "build-assets/native/tkt_property_handler.dll;native"
+          --add-data "build-assets/metadata.json;metadata"
+          --add-data "windows/tkt_property_schema.xml;metadata"
+          --add-binary "build-assets/native/tkt_property_handler.dll;native"
           --icon "build-assets/icons/IRA ZTE Live Signal Charts.ico"
           --version-file build-assets/version_info.txt
           --name "IRA ZTE Live Signal Charts"
