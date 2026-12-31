@@ -95,5 +95,72 @@ class WanClassificationTests(unittest.TestCase):
         api._reset_internet_cache.assert_called_once()
 
 
+class WanDiagnosticsPersistenceTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.api = router_app.Api.__new__(router_app.Api)
+        self.api._wan_diagnostics_file = Path(self.temp_dir.name) / "wan_diagnostics.json"
+        self.api._wan_diagnostics_lock = threading.RLock()
+        self.api._errors = router_app.ErrorLog()
+
+    def tearDown(self):
+        self.temp_dir.cleanup()
+
+    def test_wan_event_round_trip_redacts_secrets_and_filters_snapshot(self):
+        event = {
+            "event": "outage_started",
+            "timestamp": 1767000000000,
+            "reason": "router token=very-secret-value",
+            "snapshot": {
+                "wan_connected": False,
+                "mwan_wanlan1_wan_ifname": "wan",
+                "mwan_wanlan1_wan_ipaddr": "10.0.0.2",
+                "password": "must-not-be-saved",
+                "session_token": "must-not-be-saved",
+            },
+            "password": "must-not-be-saved",
+            "session_token": "must-not-be-saved",
+        }
+        result = self.api.append_wan_diagnostic_event(json.dumps(event))
+        self.assertTrue(result["success"])
+        self.assertTrue(result["verified"])
+        stored = self.api.get_wan_diagnostics()["data"]
+        self.assertEqual(stored["schema_version"], 1)
+        self.assertEqual(len(stored["events"]), 1)
+        saved = stored["events"][0]
+        self.assertEqual(saved["snapshot"]["wan_connected"], False)
+        self.assertEqual(saved["snapshot"]["mwan_wanlan1_wan_ifname"], "wan")
+        self.assertNotIn("password", saved)
+        self.assertNotIn("session_token", saved)
+        self.assertNotIn("password", saved["snapshot"])
+        self.assertNotIn("session_token", saved["snapshot"])
+        self.assertIn("[REDACTED]", saved["reason"])
+        self.assertNotIn("very-secret-value", self.api._wan_diagnostics_file.read_text(encoding="utf-8"))
+
+    def test_wan_diagnostics_retains_only_latest_2000_events(self):
+        self.api._wan_diagnostics_file.write_text(json.dumps({
+            "schema_version": 1,
+            "events": [{"event": "old", "sequence": index} for index in range(2000)]
+        }), encoding="utf-8")
+        result = self.api.append_wan_diagnostic_event({"event": "new", "sequence": 2000})
+        self.assertTrue(result["success"])
+        events = self.api.get_wan_diagnostics()["data"]["events"]
+        self.assertEqual(len(events), 2000)
+        self.assertEqual(events[0]["sequence"], 1)
+        self.assertEqual(events[-1]["event"], "new")
+
+    def test_corrupt_wan_diagnostics_are_not_overwritten(self):
+        original = b'{"schema_version":'
+        self.api._wan_diagnostics_file.write_bytes(original)
+        result = self.api.append_wan_diagnostic_event({"event": "recovery_confirmed"})
+        self.assertFalse(result["success"])
+        self.assertEqual(self.api._wan_diagnostics_file.read_bytes(), original)
+
+    def test_wan_diagnostics_rejects_non_object_events(self):
+        result = self.api.append_wan_diagnostic_event(json.dumps(["not", "an", "object"]))
+        self.assertFalse(result["success"])
+        self.assertFalse(self.api._wan_diagnostics_file.exists())
+
+
 if __name__ == "__main__":
     unittest.main()
