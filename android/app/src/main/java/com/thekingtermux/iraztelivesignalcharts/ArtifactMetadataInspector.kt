@@ -17,6 +17,13 @@ object ArtifactMetadataInspector {
             return JSONObject().put("signature_status", "unsupported")
                 .put("trust_status", "unknown").put("error", it.javaClass.simpleName)
         }
+        if (metadata.optString("schema") != "org.thekingtermux.artifact-metadata" ||
+            metadata.optInt("schema_version", -1) != 1 ||
+            listOf("author", "owner", "title", "subject", "created", "modified",
+                "keywords", "copyright", "archive_id", "signature", "trust").any { !metadata.has(it) }) {
+            return JSONObject().put("signature_status", "unsupported")
+                .put("trust_status", "unknown").put("error", "metadata_schema_invalid")
+        }
         val signerDigest = runCatching {
             val info = if (Build.VERSION.SDK_INT >= 28) {
                 context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
@@ -34,8 +41,13 @@ object ArtifactMetadataInspector {
         }
         val expected = metadata.optJSONObject("signature")?.optString("signer").orEmpty()
             .lowercase().replace(":", "")
-        val valid = signerDigest.isSuccess && expected.isNotBlank() &&
-            signerDigest.getOrNull()?.equals(expected, ignoreCase = true) == true
+        val actualSigner = signerDigest.getOrNull()
+        val signatureStatus = when {
+            signerDigest.isFailure -> "unknown"
+            expected.isBlank() -> "present-unverified"
+            actualSigner.equals(expected, ignoreCase = true) -> "valid"
+            else -> "invalid"
+        }
         return JSONObject()
             .put("schema", metadata.optString("schema"))
             .put("schema_version", metadata.optInt("schema_version"))
@@ -48,7 +60,7 @@ object ArtifactMetadataInspector {
             .put("keywords", metadata.optJSONArray("keywords") ?: org.json.JSONArray())
             .put("copyright", metadata.optString("copyright"))
             .put("archive_id", metadata.optString("archive_id"))
-            .put("signature_status", if (valid) "valid" else "invalid")
+            .put("signature_status", signatureStatus)
             .put("signer_sha256", signerDigest.getOrNull() ?: JSONObject.NULL)
             .put("trust_status", "unknown")
             .put("trust_reason", "Signature is verified against the embedded signer identity; publisher trust requires an independent trust anchor.")
