@@ -46,5 +46,24 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("Unsigned / Legacy", self.source)
 
 
+    def test_signal_history_defaults_to_one_hour_but_keeps_all_option(self):
+        start = self.source.index('<select id="signal-history-period"')
+        end = self.source.index('</select>', start)
+        selector = self.source[start:end]
+        self.assertIn('<option value="3600000" selected>1 jam</option>', selector)
+        self.assertIn('<option value="all">Semua</option>', selector)
+        self.assertIn("const period = document.getElementById('signal-history-period')?.value || '86400000';", self.source)
+
+    def test_quality_score_history_defaults_to_one_hour_without_trimming_saved_data(self):
+        start = self.source.index('<select id="quality-score-history-period"')
+        end = self.source.index('</select>', start)
+        selector = self.source[start:end]
+        self.assertIn('<option value="3600000" selected>1 jam</option>', selector)
+        self.assertIn('<option value="all">Semua</option>', selector)
+        self.assertIn('const cutoff=period===\'all\'?0:Date.now()-Number(period);', self.source)
+        self.assertIn('persistedQualityScoreHistory=all.slice(-QUALITY_SCORE_HISTORY_LIMIT);', self.source)
+        self.assertIn('Grafik mengikuti periode pilihan; seluruh data tetap tersimpan di history.json.', self.source)
+
+
 if __name__ == "__main__":
     unittest.main()
