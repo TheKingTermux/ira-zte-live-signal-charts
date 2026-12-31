@@ -1,8 +1,9 @@
-"""Ed25519 signing primitives for portable TKT archive metadata.
+"""Ed25519 signing and verification primitives for portable TKT metadata.
 
-This module deliberately does not persist private keys. Platform key stores must
-supply private keys through an adapter; embedding a signing key in the application
-would let an extracted copy impersonate every installation.
+Signature verification is platform-independent and uses the bundled
+cryptography implementation. Private-key creation/storage is platform-specific:
+Windows uses per-user DPAPI; other platforms must provide a native secure-key
+adapter. Never embed a shared signing key or fall back to plaintext persistence.
 """
 from __future__ import annotations
 
