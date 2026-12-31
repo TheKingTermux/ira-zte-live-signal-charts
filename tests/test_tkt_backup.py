@@ -50,6 +50,12 @@ class TktBackupManagerTests(unittest.TestCase):
         with zipfile.ZipFile(target) as archive:
             manifest = json.loads(archive.read("manifest.json"))
         self.assertIn("router_ip", manifest["device_specific_fields"]["config.json"])
+        with zipfile.ZipFile(target) as archive:
+            metadata = json.loads(archive.read("metadata.json"))
+        self.assertTrue(metadata["owner"]["account"])
+        self.assertEqual(metadata["author"], metadata["owner"]["name"])
+        self.assertEqual(metadata["title"], "IRA ZTE Live Signal Charts Backup")
+        self.assertIn("TKT", metadata["keywords"])
         self.assertIn("preferences.json", manifest["portable_files"])
         self.assertEqual(preview["source_platform"], "windows" if __import__("os").name == "nt" else __import__("platform").system().lower())
         # Re-importing the same backup is idempotent for list records.
@@ -248,8 +254,10 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertTrue(result["success"], result)
         self.assertEqual(run.call_count, 2)
         calls = [call.args[0] for call in run.call_args_list]
-        self.assertIn("HOURLY", calls[0])
-        self.assertIn("12", calls[0])
+        self.assertIn("DAILY", calls[0])
+        self.assertIn("00:00", calls[0])
+        self.assertIn("/MO", calls[0])
+        self.assertIn("1", calls[0])
         self.assertIn("ONLOGON", calls[1])
         self.assertIn("--auto-backup", calls[0][calls[0].index("/TR") + 1])
 
@@ -276,6 +284,19 @@ class TktBackupManagerTests(unittest.TestCase):
         fake_winreg.CreateKeyEx.assert_called_once()
         fake_winreg.SetValueEx.assert_called_once()
         self.assertIn("--auto-backup", fake_winreg.SetValueEx.call_args.args[-1])
+
+    def test_auto_backup_interval_is_exactly_24_hours(self):
+        import time
+        first = self.manager.run_auto_backup(force=True)
+        self.assertTrue(first["success"], first)
+        second = self.manager.run_auto_backup()
+        self.assertTrue(second["success"], second)
+        self.assertTrue(second["skipped"])
+        self.assertIn("24 jam", second["reason"])
+        self.manager._write_state(last_success_epoch=time.time() - (24 * 3600) - 1)
+        due = self.manager.run_auto_backup()
+        self.assertTrue(due["success"], due)
+        self.assertFalse(due.get("skipped", False))
 
     def test_auto_backup_does_not_create_duplicate_catchup(self):
         first = self.manager.run_auto_backup(force=True)
