@@ -567,6 +567,18 @@ Channel: — · Max. Association: —</div></div>
                         </div>
                     </div>
 
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
+                        <div class="text-[11px] font-semibold text-slate-200">Diagnostik Penyimpanan</div>
+                        <p class="text-[10px] text-slate-500">Periksa lokasi dan status file konfigurasi serta data aplikasi. Hanya metadata file yang dibaca.</p>
+                        <button onclick="checkStorageDiagnostics()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">Periksa Penyimpanan</button>
+                        <pre id="storage-diagnostics-status" class="text-[9px] text-slate-400 whitespace-pre-wrap break-all max-h-36 overflow-y-auto">Belum diperiksa.</pre>
+                    </div>
+                    <div class="rounded-xl border border-rose-900/60 bg-rose-950/10 p-3 space-y-2">
+                        <div class="text-[11px] font-semibold text-rose-300">Reset Semua Pengaturan</div>
+                        <p class="text-[10px] text-slate-400">Kembalikan preferensi aplikasi, konfigurasi router, opsi login, dan preferensi grafik ke nilai bawaan. Riwayat sinyal, quality score, penggunaan data, perangkat, log, serta backup .tkt tidak akan dihapus.</p>
+                        <button onclick="resetAllApplicationSettings()" class="w-full bg-rose-700 hover:bg-rose-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Reset Semua Pengaturan</button>
+                        <p id="reset-settings-status" class="text-[10px] text-slate-400 min-h-[14px]"></p>
+                    </div>
             <div class="grid grid-cols-3 gap-2">
                 <button onclick="togglePingModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-2 py-2 rounded-xl transition-all">🛠️ Ping Tools</button>
                 <button onclick="toggleSpeedModal()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-cyan-300 text-xs font-semibold px-2 py-2 rounded-xl transition-all">⚡ Speed Test</button>
@@ -616,6 +628,17 @@ Channel: — · Max. Association: —</div></div>
 
             <div class="pt-2 flex justify-end">
                 <button onclick="closeSettingsModal()" class="bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold px-4 py-2 rounded-xl transition-all">Simpan & Tutup</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settingsResetConfirmModal" class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/85 backdrop-blur-sm opacity-0 pointer-events-none transition-all duration-200" aria-hidden="true">
+        <div id="settingsResetConfirmBox" class="w-full max-w-sm mx-4 rounded-2xl border border-rose-800/70 bg-slate-900 p-4 shadow-2xl scale-95 transition-transform duration-200">
+            <div class="text-sm font-bold text-rose-300 mb-2">⚙️ RESET SEMUA PENGATURAN?</div>
+            <p class="text-[11px] leading-relaxed text-slate-300 mb-4">Preferensi aplikasi, alamat router, opsi Remember Password / Auto Login, dan preferensi grafik akan dikembalikan ke nilai bawaan. Riwayat, data penggunaan, perangkat, log, dan backup .tkt tetap dipertahankan.</p>
+            <div class="flex gap-2">
+                <button onclick="resolveSettingsResetConfirm(false)" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold px-3 py-2 rounded-lg">Batalkan</button>
+                <button onclick="resolveSettingsResetConfirm(true)" class="flex-1 bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold px-3 py-2 rounded-lg">Reset Pengaturan</button>
             </div>
         </div>
     </div>
@@ -925,6 +948,10 @@ Channel: — · Max. Association: —</div></div>
                 restore: function(k, v) {
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+                },
+                clear: function() {
+                    Object.keys(mem).forEach(k => delete mem[k]);
+                    if (ok) { try { window.localStorage.clear(); } catch (e) {} }
                 }
             };
         })();
@@ -3573,6 +3600,74 @@ Channel: — · Max. Association: —</div></div>
         function resetRouterIpDefault() {
             document.getElementById('router-ip-input').value = ROUTER_DEFAULT_IP;
             return saveRouterIpSetting();
+        }
+
+        async function checkStorageDiagnostics() {
+            const output = document.getElementById('storage-diagnostics-status');
+            if (output) output.textContent = 'Memeriksa file…';
+            try {
+                let result;
+                if (window.pywebview?.api?.get_storage_diagnostics) result = await window.pywebview.api.get_storage_diagnostics();
+                else if (window.AndroidBridge?.getStorageDiagnostics) result = JSON.parse(window.AndroidBridge.getStorageDiagnostics());
+                else throw new Error('Diagnostik penyimpanan tidak tersedia pada versi aplikasi ini.');
+                if (!result?.success || !Array.isArray(result.files)) throw new Error(result?.error || 'Hasil pemeriksaan tidak valid.');
+                if (output) output.textContent = result.files.map(file =>
+                    (file.exists ? '✓ ' : '– ') + file.name + ' · ' +
+                    (file.exists ? Number(file.size_bytes || 0).toLocaleString('id-ID') + ' byte' : 'belum dibuat') +
+                    '\\n' + file.path
+                ).join('\\n\\n') || 'Tidak ada file yang diperiksa.';
+            } catch (error) {
+                if (output) output.textContent = 'Pemeriksaan gagal: ' + (error?.message || String(error));
+            }
+        }
+        let settingsResetConfirmResolver = null;
+        function resolveSettingsResetConfirm(accepted) {
+            const modal = document.getElementById('settingsResetConfirmModal');
+            const box = document.getElementById('settingsResetConfirmBox');
+            if (modal) { modal.classList.add('opacity-0', 'pointer-events-none'); modal.setAttribute('aria-hidden', 'true'); }
+            if (box) box.classList.add('scale-95');
+            if (settingsResetConfirmResolver) {
+                const resolve = settingsResetConfirmResolver;
+                settingsResetConfirmResolver = null;
+                resolve(!!accepted);
+            }
+        }
+        function showSettingsResetConfirm() {
+            if (typeof showTktConfirmModal === 'function') return showTktConfirmModal({
+                title: 'RESET SEMUA PENGATURAN?',
+                message: 'Preferensi aplikasi, alamat router, opsi login, dan preferensi grafik dikembalikan ke nilai bawaan. Riwayat serta backup .tkt tetap aman.',
+                icon: '⚙️', tone: 'danger', acceptLabel: 'Reset Pengaturan', cancelLabel: 'Batalkan'
+            });
+            const modal = document.getElementById('settingsResetConfirmModal');
+            const box = document.getElementById('settingsResetConfirmBox');
+            if (!modal || !box) return Promise.resolve(false);
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.setAttribute('aria-hidden', 'false');
+            box.classList.remove('scale-95');
+            return new Promise(resolve => { settingsResetConfirmResolver = resolve; });
+        }
+        async function resetAllApplicationSettings() {
+            if (!await showSettingsResetConfirm()) return;
+            const status = document.getElementById('reset-settings-status');
+            if (status) status.textContent = 'Mereset pengaturan…';
+            try {
+                let result;
+                if (window.pywebview?.api?.reset_all_settings) result = await window.pywebview.api.reset_all_settings();
+                else if (window.AndroidBridge?.resetAllSettings) result = JSON.parse(window.AndroidBridge.resetAllSettings());
+                else throw new Error('Reset pengaturan tidak tersedia pada versi aplikasi ini.');
+                if (!result?.success) throw new Error(result?.error || 'Reset gagal.');
+                safeStorage.clear();
+                try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
+                const password = document.getElementById('router-login-password');
+                if (password) password.value = '';
+                if (status) status.textContent = result.warning
+                    ? 'Pengaturan direset, tetapi ada peringatan: ' + result.warning
+                    : 'Pengaturan berhasil direset. Aplikasi akan dimuat ulang…';
+                if (window.pywebview?.api?.reload_application) setTimeout(() => window.pywebview.api.reload_application(), 450);
+                else setTimeout(() => window.location.reload(), 450);
+            } catch (error) {
+                if (status) status.textContent = 'Reset gagal: ' + (error?.message || String(error));
+            }
         }
 
         function setRouterSetupVisible(visible) {

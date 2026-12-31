@@ -19,6 +19,32 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("const safeStorage = (function()", self.source)
         self.assertIn("window.localStorage.getItem(k)", self.source)
 
+    def test_advanced_settings_exposes_cross_platform_reset_and_storage_diagnostics(self):
+        self.assertIn('Reset Semua Pengaturan', self.source)
+        self.assertIn('checkStorageDiagnostics()', self.source)
+        self.assertIn('resetAllApplicationSettings()', self.source)
+        self.assertIn('api.reset_all_settings()', self.source)
+        self.assertIn('api.get_storage_diagnostics()', self.source)
+        self.assertIn('safeStorage.clear()', self.source)
+
+    def test_reset_all_settings_preserves_user_data_and_clears_router_credentials(self):
+        self.assertIn('def reset_all_settings(self):', self.source)
+        self.assertIn('router_password_protected=None', self.source)
+        self.assertIn('router_remember_password=False', self.source)
+        self.assertIn('router_auto_login=False', self.source)
+        self.assertIn('"history.json"', self.source)
+        self.assertIn('"data_usage.json"', self.source)
+        self.assertIn('"backups"', self.source)
+
+    def test_android_reset_bridge_clears_preferences_without_deleting_history_files(self):
+        asset = (ROOT / "android/app/src/main/assets/index.html").read_text(encoding="utf-8")
+        native = (ROOT / "android/app/src/main/java/com/thekingtermux/iraztelivesignalcharts/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn('resetAllSettings()', asset)
+        self.assertIn('getStorageDiagnostics()', asset)
+        self.assertIn('settings.edit().clear().commit()', native)
+        self.assertIn('routerKeyAlias', native)
+        self.assertIn('history.json', native)
+
     def test_optional_daily_uptime_renderer_cannot_abort_history_loading(self):
         self.assertIn("if(typeof renderDailyUptimeHistory==='function')renderHistoryStep('daily_uptime',renderDailyUptimeHistory);", self.source)
         self.assertIn("history_file_render_failed", self.source)

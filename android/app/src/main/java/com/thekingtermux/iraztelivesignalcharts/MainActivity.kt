@@ -1339,6 +1339,49 @@ class MainActivity : Activity() {
             normalizeRouterIp(settings.getString("router_ip", null) ?: defaultRouterIp) ?: defaultRouterIp
 
         @JavascriptInterface
+        fun getStorageDiagnostics(): String {
+            val names = listOf("history.json", "data_usage.json", "device.json", "keylog.json",
+                "wan_diagnostics.json")
+            val files = JSONArray()
+            names.forEach { name ->
+                val file = File(filesDir, name)
+                files.put(JSONObject().put("name", name).put("path", file.absolutePath)
+                    .put("exists", file.isFile).put("size_bytes", if (file.isFile) file.length() else 0L))
+            }
+            val preferencesFile = File(applicationInfo.dataDir, "shared_prefs/ira_settings.xml")
+            files.put(JSONObject().put("name", "ira_settings.xml").put("path", preferencesFile.absolutePath)
+                .put("exists", preferencesFile.isFile)
+                .put("size_bytes", if (preferencesFile.isFile) preferencesFile.length() else 0L))
+            errorLog.add("storage", "diagnostics_completed",
+                "Metadata penyimpanan diperiksa tanpa membaca isi file.",
+                mapOf("file_count" to files.length()), level = "info")
+            return JSONObject().put("success", true).put("files", files).toString()
+        }
+
+        @JavascriptInterface
+        fun resetAllSettings(): String {
+            return try {
+                routerRefreshPassword = null
+                routerSessionToken = null
+                routerSessionExpiry = 0L
+                routerWebToken = null
+                unsupportedRouterMethods.clear()
+                if (!settings.edit().clear().commit()) throw IllegalStateException("Penyimpanan preferensi gagal diperbarui.")
+                val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                if (store.containsAlias(routerKeyAlias)) store.deleteEntry(routerKeyAlias)
+                errorLog.add("settings", "reset_all_succeeded",
+                    "Preferensi, konfigurasi router, dan kredensial tersimpan direset; data historis dan backup dipertahankan.",
+                    mapOf("preserved_files" to listOf("history.json", "data_usage.json", "device.json",
+                        "keylog.json", "wan_diagnostics.json", "backups")), level = "success")
+                JSONObject().put("success", true).put("router_ip", defaultRouterIp).put("preserved", true).toString()
+            } catch (e: Exception) {
+                logError("settings", "reset_all_failed", e)
+                JSONObject().put("success", false)
+                    .put("error", "Reset pengaturan gagal: ${e.javaClass.simpleName}").toString()
+            }
+        }
+
+        @JavascriptInterface
         fun getRouterConfig(): String = JSONObject()
             .put("ip", routerIp())
             .put("configured", settings.getBoolean("router_ip_confirmed", false))

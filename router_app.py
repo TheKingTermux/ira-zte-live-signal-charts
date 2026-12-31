@@ -660,6 +660,18 @@ Channel: — · Max. Association: —</div></div>
                         </div>
                     </div>
 
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
+                        <div class="text-[11px] font-semibold text-slate-200">Diagnostik Penyimpanan</div>
+                        <p class="text-[10px] text-slate-500">Periksa lokasi dan status file konfigurasi serta data aplikasi. Hanya metadata file yang dibaca.</p>
+                        <button onclick="checkStorageDiagnostics()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">Periksa Penyimpanan</button>
+                        <pre id="storage-diagnostics-status" class="text-[9px] text-slate-400 whitespace-pre-wrap break-all max-h-36 overflow-y-auto">Belum diperiksa.</pre>
+                    </div>
+                    <div class="rounded-xl border border-rose-900/60 bg-rose-950/10 p-3 space-y-2">
+                        <div class="text-[11px] font-semibold text-rose-300">Reset Semua Pengaturan</div>
+                        <p class="text-[10px] text-slate-400">Kembalikan preferensi aplikasi, konfigurasi router, opsi login, dan preferensi grafik ke nilai bawaan. Riwayat sinyal, quality score, penggunaan data, perangkat, log, serta backup .tkt tidak akan dihapus.</p>
+                        <button onclick="resetAllApplicationSettings()" class="w-full bg-rose-700 hover:bg-rose-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Reset Semua Pengaturan</button>
+                        <p id="reset-settings-status" class="text-[10px] text-slate-400 min-h-[14px]"></p>
+                    </div>
                     
                 </div>
                 <!-- Tab: Monitoring -->
@@ -1197,6 +1209,10 @@ Channel: — · Max. Association: —</div></div>
                 restore: function(k, v) {
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+                },
+                clear: function() {
+                    Object.keys(mem).forEach(k => delete mem[k]);
+                    if (ok) { try { window.localStorage.clear(); } catch (e) {} }
                 }
             };
         })();
@@ -1972,6 +1988,74 @@ Channel: — · Max. Association: —</div></div>
         function resetRouterIpDefault() {
             document.getElementById('router-ip-input').value = ROUTER_DEFAULT_IP;
             return saveRouterIpSetting();
+        }
+
+        async function checkStorageDiagnostics() {
+            const output = document.getElementById('storage-diagnostics-status');
+            if (output) output.textContent = 'Memeriksa file…';
+            try {
+                let result;
+                if (window.pywebview?.api?.get_storage_diagnostics) result = await window.pywebview.api.get_storage_diagnostics();
+                else if (window.AndroidBridge?.getStorageDiagnostics) result = JSON.parse(window.AndroidBridge.getStorageDiagnostics());
+                else throw new Error('Diagnostik penyimpanan tidak tersedia pada versi aplikasi ini.');
+                if (!result?.success || !Array.isArray(result.files)) throw new Error(result?.error || 'Hasil pemeriksaan tidak valid.');
+                if (output) output.textContent = result.files.map(file =>
+                    (file.exists ? '✓ ' : '– ') + file.name + ' · ' +
+                    (file.exists ? Number(file.size_bytes || 0).toLocaleString('id-ID') + ' byte' : 'belum dibuat') +
+                    '\\n' + file.path
+                ).join('\\n\\n') || 'Tidak ada file yang diperiksa.';
+            } catch (error) {
+                if (output) output.textContent = 'Pemeriksaan gagal: ' + (error?.message || String(error));
+            }
+        }
+        let settingsResetConfirmResolver = null;
+        function resolveSettingsResetConfirm(accepted) {
+            const modal = document.getElementById('settingsResetConfirmModal');
+            const box = document.getElementById('settingsResetConfirmBox');
+            if (modal) { modal.classList.add('opacity-0', 'pointer-events-none'); modal.setAttribute('aria-hidden', 'true'); }
+            if (box) box.classList.add('scale-95');
+            if (settingsResetConfirmResolver) {
+                const resolve = settingsResetConfirmResolver;
+                settingsResetConfirmResolver = null;
+                resolve(!!accepted);
+            }
+        }
+        function showSettingsResetConfirm() {
+            if (typeof showTktConfirmModal === 'function') return showTktConfirmModal({
+                title: 'RESET SEMUA PENGATURAN?',
+                message: 'Preferensi aplikasi, alamat router, opsi login, dan preferensi grafik dikembalikan ke nilai bawaan. Riwayat serta backup .tkt tetap aman.',
+                icon: '⚙️', tone: 'danger', acceptLabel: 'Reset Pengaturan', cancelLabel: 'Batalkan'
+            });
+            const modal = document.getElementById('settingsResetConfirmModal');
+            const box = document.getElementById('settingsResetConfirmBox');
+            if (!modal || !box) return Promise.resolve(false);
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.setAttribute('aria-hidden', 'false');
+            box.classList.remove('scale-95');
+            return new Promise(resolve => { settingsResetConfirmResolver = resolve; });
+        }
+        async function resetAllApplicationSettings() {
+            if (!await showSettingsResetConfirm()) return;
+            const status = document.getElementById('reset-settings-status');
+            if (status) status.textContent = 'Mereset pengaturan…';
+            try {
+                let result;
+                if (window.pywebview?.api?.reset_all_settings) result = await window.pywebview.api.reset_all_settings();
+                else if (window.AndroidBridge?.resetAllSettings) result = JSON.parse(window.AndroidBridge.resetAllSettings());
+                else throw new Error('Reset pengaturan tidak tersedia pada versi aplikasi ini.');
+                if (!result?.success) throw new Error(result?.error || 'Reset gagal.');
+                safeStorage.clear();
+                try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
+                const password = document.getElementById('router-login-password');
+                if (password) password.value = '';
+                if (status) status.textContent = result.warning
+                    ? 'Pengaturan direset, tetapi ada peringatan: ' + result.warning
+                    : 'Pengaturan berhasil direset. Aplikasi akan dimuat ulang…';
+                if (window.pywebview?.api?.reload_application) setTimeout(() => window.pywebview.api.reload_application(), 450);
+                else setTimeout(() => window.location.reload(), 450);
+            } catch (error) {
+                if (status) status.textContent = 'Reset gagal: ' + (error?.message || String(error));
+            }
         }
 
         function setRouterSetupVisible(visible) {
@@ -7636,6 +7720,70 @@ class Api:
         if not isinstance(key, str) or not self._UI_SETTING_KEY.match(key):
             return {"success": False, "error": "Nama pengaturan tidak valid."}
         return self._update_ui_settings(lambda settings: settings.pop(key, None))
+
+    @_record_failures("storage")
+    def get_storage_diagnostics(self):
+        """Return safe metadata for persistent app files; never read file contents."""
+        files = []
+        for name, path in (
+            ("config.json", self._config_file),
+            ("history.json", self._history_file),
+            ("data_usage.json", self._data_usage_file),
+            ("device.json", self._device_file),
+            ("keylog.json", self._keylog_file),
+            ("wan_diagnostics.json", self._wan_diagnostics_file),
+        ):
+            try:
+                file_path = Path(path)
+                exists = file_path.is_file()
+                size = file_path.stat().st_size if exists else 0
+                files.append({"name": name, "path": str(file_path.resolve()), "exists": exists, "size_bytes": size})
+                self._record_json_io(path, "stat", "available" if exists else "missing",
+                                     size_bytes=size, metadata_only=True)
+            except OSError as exc:
+                files.append({"name": name, "path": str(path), "exists": False, "size_bytes": 0,
+                              "error": type(exc).__name__})
+                self._record_json_io(path, "stat", "error", error=exc, metadata_only=True)
+        return {"success": True, "files": files}
+
+    @_record_failures("settings")
+    def reset_all_settings(self):
+        """Restore preferences and router credentials without touching user history or backups."""
+        with self._config_write_lock:
+            error = self._save_config(
+                router_ip=DEFAULT_ROUTER_IP,
+                router_ip_confirmed=False,
+                ui_settings={},
+                router_password_protected=None,
+                router_remember_password=False,
+                router_auto_login=False,
+            )
+        if error:
+            self._errors.add("settings", "reset_all_failed", "Reset pengaturan gagal disimpan.",
+                             level="error", error=error)
+            return {"success": False, "error": error}
+        startup_warning = None
+        if os.name == "nt" and self._installed_exe_path() is not None:
+            startup_result = self.set_startup(False)
+            if not startup_result.get("success"):
+                startup_warning = startup_result.get("error") or "Status startup Windows tidak dapat direset."
+        with self._router_session_lock:
+            self._router_session_token = None
+            self._router_session_expiry = 0.0
+            self._router_refresh_password = None
+        with self._router_method_lock:
+            self._unsupported_router_methods.clear()
+        with self._router_webtoken_lock:
+            self._router_webtoken = None
+        self._errors.add("settings", "reset_all_succeeded",
+                         "Preferensi dan konfigurasi router dikembalikan ke nilai bawaan; data historis dan backup dipertahankan.",
+                         level="success", startup_reset=not bool(startup_warning),
+                         preserved_files=["history.json", "data_usage.json", "device.json",
+                         "keylog.json", "wan_diagnostics.json", "backups"])
+        result = {"success": True, "router_ip": DEFAULT_ROUTER_IP, "preserved": True}
+        if startup_warning:
+            result["warning"] = startup_warning
+        return result
 
     def get_router_config(self):
         config = self._load_config()
