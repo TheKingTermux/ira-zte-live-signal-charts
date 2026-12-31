@@ -97,6 +97,8 @@ jobs:
           Write-Host "Created $target"
       - name: Smoke-test cryptography inside the packaged portable EXE
         shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: |
           $exe = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
           if (!(Test-Path -LiteralPath $exe)) { throw "Portable EXE not found for cryptography smoke test: $exe" }
