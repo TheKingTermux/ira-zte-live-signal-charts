@@ -228,14 +228,22 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
     HRESULT hr=set_reg(HKEY_CURRENT_USER,base,L"",L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
     if(FAILED(hr=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"",module)))return hr;
     if(FAILED(hr=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"ThreadingModel",L"Apartment")))return hr;
-    if(FAILED(hr=set_reg(HKEY_CURRENT_USER,L"Software\\Classes\\.tkt\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}",L"",clsid)))return hr;
+    const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".bat", L".cmd", L".sh", L".kt", L".cpp", L".h", L".xml"};
+    for (const auto* extension : extensions) {
+        std::wstring key = L"Software\\Classes\\" + std::wstring(extension) + L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
+        if (FAILED(hr=set_reg(HKEY_CURRENT_USER,key,L"",clsid))) return hr;
+    }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
     const std::wstring clsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+clsid).c_str());
-    RegDeleteTreeW(HKEY_CURRENT_USER,L"Software\\Classes\\.tkt\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}");
+    const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".bat", L".cmd", L".sh", L".kt", L".cpp", L".h", L".xml"};
+    for (const auto* extension : extensions) {
+        std::wstring key = L"Software\\Classes\\" + std::wstring(extension) + L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
+        RegDeleteTreeW(HKEY_CURRENT_USER,key.c_str());
+    }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
 }
