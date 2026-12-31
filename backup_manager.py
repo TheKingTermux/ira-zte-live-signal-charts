@@ -23,6 +23,8 @@ from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
+from tkt_signing import create_signature, get_or_create_windows_private_key, verify_signature
+
 FORMAT_ID = "ira-zte-live-signal-charts-backup"
 SCHEMA_VERSION = 1
 APP_VERSION = "1.1-dev.3"
@@ -350,11 +352,21 @@ class TktBackupManager:
             "app_name": "IRA ZTE Live Signal Charts",
             "created_at": manifest["exported_at"],
             "record_counts": self._record_counts(payloads),
+            "author": "TheKingTermux",
+            "description": "",
+            "archive_id": "TKT-" + secrets.token_hex(12).upper(),
         }
+        signature = None
+        if os.name == "nt":
+            # Windows signing key is generated per user and protected by DPAPI.
+            signing_key = get_or_create_windows_private_key()
+            signature = create_signature(metadata, manifest, signing_key)
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as spool:
             with zipfile.ZipFile(spool, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
                 archive.writestr("manifest.json", _json_bytes(manifest))
                 archive.writestr("metadata.json", _json_bytes(metadata))
+                if signature is not None:
+                    archive.writestr("signature.json", _json_bytes(signature))
                 for name, data in payloads.items():
                     archive.writestr(name, data)
             spool.seek(0)
@@ -500,7 +512,7 @@ class TktBackupManager:
             names = [info.filename for info in infos]
             if len(names) != len(set(names)):
                 raise ValueError("Backup memiliki nama file duplikat.")
-            allowed = {"manifest.json", "metadata.json"} | set(KNOWN_FILES)
+            allowed = {"manifest.json", "metadata.json", "signature.json"} | set(KNOWN_FILES)
             payloads = {}
             total = 0
             for info in infos:
@@ -538,6 +550,17 @@ class TktBackupManager:
             raise ValueError("metadata.json rusak.") from exc
         if not isinstance(metadata, dict) or metadata.get("app_name") != "IRA ZTE Live Signal Charts":
             raise ValueError("metadata.json tidak valid.")
+        signature_status = {"status": "unsigned", "valid": False, "trusted": False,
+                            "reason": "Archive legacy tidak memiliki signature."}
+        signature_raw = payloads.get("signature.json")
+        if signature_raw is not None:
+            try:
+                signature_data = json.loads(signature_raw.decode("utf-8"))
+            except Exception as exc:
+                raise ValueError("signature.json rusak.") from exc
+            signature_status = verify_signature(metadata, manifest, signature_data)
+            if not signature_status.get("valid"):
+                raise ValueError("Signature metadata .tkt tidak valid; arsip ditolak.")
         if manifest.get("format") != FORMAT_ID:
             raise ValueError("Format backup bukan IRA ZTE Live Signal Charts.")
         schema = int(manifest.get("schema_version", 0))
@@ -572,7 +595,7 @@ class TktBackupManager:
             if _redact_sensitive(value) != value:
                 raise ValueError(f"{name} berisi kredensial atau material sesi yang tidak boleh dipulihkan.")
             _validate_json_file(name, value)
-        if set(payloads) - {"manifest.json", "metadata.json"} != set(files):
+        if set(payloads) - {"manifest.json", "metadata.json", "signature.json"} != set(files):
             raise ValueError("Isi arsip dan daftar file manifest tidak cocok.")
         # Verify original bytes/checksums first; only then migrate validated schema payloads.
         payloads = _migrate_archive_payloads(schema, payloads)
@@ -584,11 +607,11 @@ class TktBackupManager:
             if _redact_sensitive(migrated_value) != migrated_value:
                 raise ValueError(f"{name} berisi kredensial atau material sesi yang tidak boleh dipulihkan.")
             _validate_json_file(name, migrated_value)
-        return manifest, payloads, encrypted
+        return manifest, payloads, encrypted, signature_status
 
     def inspect(self, path, password=None):
         try:
-            manifest, payloads, encrypted = self._read_archive(path, password)
+            manifest, payloads, encrypted, signature_status = self._read_archive(path, password)
             result = {
             "valid": True,
             "encrypted": encrypted,
@@ -602,6 +625,7 @@ class TktBackupManager:
             "missing_optional_files": manifest.get("missing_optional_files", []),
             "size_bytes": Path(path).stat().st_size,
             "warnings": self._version_warnings(manifest.get("app_version", "unknown")),
+            "signature": signature_status,
             }
             self._log_event("archive_validated", "Arsip .tkt berhasil divalidasi.",
                             level="success", encrypted=encrypted,
@@ -625,7 +649,7 @@ class TktBackupManager:
         with self._exclusive_data_operation(), self._lock:
             self._log_event("restore_started", "Restore dimulai.", mode=mode, categories=sorted(selected),
                             encrypted=bool(password), source_extension=Path(path).suffix.lower())
-            manifest, payloads, encrypted = self._read_archive(path, password)
+            manifest, payloads, encrypted, signature_status = self._read_archive(path, password)
             available_categories = {KNOWN_FILES[name] for name in manifest.get("files", {}) if name in KNOWN_FILES}
             skipped_categories = sorted(selected - available_categories)
             merge_stats = {"records_added": 0, "duplicates_skipped": 0, "conflicts_preserved": 0}
