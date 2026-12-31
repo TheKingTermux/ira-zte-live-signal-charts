@@ -2658,18 +2658,18 @@ Channel: — · Max. Association: —</div></div>
             const signatureStatus = window.__tktBackupPreviewSignatureStatus || 'unknown';
             if (signatureStatus === 'unsigned') {
                 const accepted = confirm(
-                    'PERINGATAN: BACKUP TANPA SIGNATURE\\n\\n' +
+                    'PERINGATAN: BACKUP TANPA SIGNATURE\n\n' +
                     'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, ' +
                     'tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital. ' +
-                    'Lanjutkan hanya jika Anda mempercayai sumber file ini.\\n\\n' +
+                    'Lanjutkan hanya jika Anda mempercayai sumber file ini.\n\n' +
                     'Pilih OK untuk tetap melanjutkan restore, atau Cancel untuk membatalkan.'
                 );
                 if (!accepted) return;
             } else if (signatureStatus === 'valid_untrusted') {
                 const accepted = confirm(
-                    'PERINGATAN: SIGNATURE BELUM DIPERCAYA\\n\\n' +
+                    'PERINGATAN: SIGNATURE BELUM DIPERCAYA\n\n' +
                     'Tanda tangan Ed25519 valid, tetapi fingerprint public key belum masuk daftar tepercaya. ' +
-                    'Ini membuktikan konsistensi arsip, bukan identitas pembuatnya. Lanjutkan hanya jika Anda mengenali sumbernya.\\n\\n' +
+                    'Ini membuktikan konsistensi arsip, bukan identitas pembuatnya. Lanjutkan hanya jika Anda mengenali sumbernya.\n\n' +
                     'Lanjutkan restore?'
                 );
                 if (!accepted) return;
