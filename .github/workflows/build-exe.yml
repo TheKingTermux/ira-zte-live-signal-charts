@@ -211,6 +211,11 @@ jobs:
           name: IRA ZTE Live Signal Charts Windows ${{ steps.version.outputs.value }}
           path: |
             dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe
-            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe\n            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll\n            dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe.metadata.json\n            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe.metadata.json\n            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll.metadata.json\n            dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip
+            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe
+            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll
+            dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe.metadata.json
+            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe.metadata.json
+            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll.metadata.json
+            dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip
           if-no-files-found: error
           retention-days: 14
