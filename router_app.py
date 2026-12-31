@@ -8889,6 +8889,24 @@ class Api:
 
 
 if __name__ == '__main__':
+    if "--self-test-crypto" in sys.argv:
+        try:
+            import cryptography
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            probe = Ed25519PrivateKey.generate()
+            payload = b"IRA-ZTE-TKT-PORTABLE-CRYPTO-SMOKE-TEST"
+            signature = probe.sign(payload)
+            probe.public_key().verify(signature, payload)
+            result = {"success": True, "cryptography_version": cryptography.__version__,
+                      "algorithm": "Ed25519", "signature_round_trip": True}
+            print(json.dumps(result, ensure_ascii=False))
+            _write_startup_log("crypto_runtime_self_test_succeeded", json.dumps(result, ensure_ascii=False))
+            raise SystemExit(0)
+        except SystemExit:
+            raise
+        except BaseException:
+            _write_startup_log("crypto_runtime_self_test_failed", traceback.format_exc())
+            raise SystemExit(1)
     if "--auto-backup" in sys.argv:
         try:
             _write_startup_log("auto_backup_entry", f"frozen={bool(getattr(sys, 'frozen', False))}; executable={sys.executable}")
