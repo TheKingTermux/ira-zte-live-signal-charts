@@ -40,7 +40,7 @@ jobs:
       - name: Run E6 interoperability and recovery suite
         run: python tests/test_e6_interoperability.py
       - name: Run existing .tkt regression suite
-        run: python -m unittest tests.test_tkt_backup -v
+        run: python -m unittest discover -s tests -p "test_tkt_backup.py" -v
       - name: Record Android runtime boundary
         shell: pwsh
         run: |
