@@ -210,7 +210,9 @@ public:
 
 class Factory final : public IClassFactory {
     ULONG refs=1;
+    bool scriptHandler=false;
 public:
+    explicit Factory(bool script) : scriptHandler(script) {}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID riid, void** ppv) override {
         if(!ppv)return E_POINTER; *ppv=nullptr;
         if(riid==IID_IUnknown || riid==IID_IClassFactory)*ppv=this; else return E_NOINTERFACE;
