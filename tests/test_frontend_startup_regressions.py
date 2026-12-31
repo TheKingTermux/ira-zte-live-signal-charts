@@ -25,6 +25,7 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn('resetAllApplicationSettings()', self.source)
         self.assertIn('api.reset_all_settings()', self.source)
         self.assertIn('api.get_storage_diagnostics()', self.source)
+        self.assertIn('configuration_validation', self.source)
         self.assertIn('safeStorage.clearPreferences()', self.source)
         self.assertIn('window.localStorage.removeItem(key)', self.source)
         self.assertNotIn('window.localStorage.clear()', self.source)

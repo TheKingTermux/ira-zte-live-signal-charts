@@ -569,7 +569,7 @@ Channel: — · Max. Association: —</div></div>
 
                     <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
                         <div class="text-[11px] font-semibold text-slate-200">Diagnostik Penyimpanan</div>
-                        <p class="text-[10px] text-slate-500">Periksa lokasi dan status file konfigurasi serta data aplikasi. Hanya metadata file yang dibaca.</p>
+                        <p class="text-[10px] text-slate-500">Periksa lokasi, ukuran file, dan validitas struktur konfigurasi. Isi file sensitif tidak ditampilkan.</p>
                         <button onclick="checkStorageDiagnostics()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">Periksa Penyimpanan</button>
                         <pre id="storage-diagnostics-status" class="text-[9px] text-slate-400 whitespace-pre-wrap break-all max-h-36 overflow-y-auto">Belum diperiksa.</pre>
                     </div>
@@ -3026,7 +3026,7 @@ Channel: — · Max. Association: —</div></div>
             const noLive=!online.length&&!offline.length;
             if(el('insight-device-count'))el('insight-device-count').textContent=entries.length+' tersimpan · '+online.length+' online · '+offline.length+' offline'+(noLive?' · tidak ada data live':'');
             const lanDisplay=lan.length?lan:persistedLanDevices;
-            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\\n\\nHostname LAN terdaftar (bukan daftar client aktif):\\n'+lanDisplay.map(v=>(v.hostname||'Unknown')+'\\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\\n\\n'):'');
+            if(el('insight-device-list'))el('insight-device-list').textContent=(lines.join('\n')||'Belum ada histori perangkat Wi-Fi.')+(lanDisplay.length?'\n\nHostname LAN terdaftar (bukan daftar client aktif):\n'+lanDisplay.map(v=>(v.hostname||'Unknown')+'\nMAC: '+(v.mac||'MAC tidak tersedia')).join('\n\n'):'');
             const scores=[];const add=(v,a,b)=>{const x=Number(v);if(Number.isFinite(x))scores.push(Math.max(0,Math.min(1,(x-a)/(b-a)))*100);};
             add(data?.signalbar,0,5);add(data?.nr5g_rsrp,-120,-80);add(data?.nr5g_rsrq,-20,-8);add(data?.nr5g_snr,0,30);
             const q=scores.length?Math.round(scores.reduce((a,b)=>a+b,0)/scores.length):null;
@@ -3621,11 +3621,17 @@ Channel: — · Max. Association: —</div></div>
                 else if (window.AndroidBridge?.getStorageDiagnostics) result = JSON.parse(window.AndroidBridge.getStorageDiagnostics());
                 else throw new Error('Diagnostik penyimpanan tidak tersedia pada versi aplikasi ini.');
                 if (!result?.success || !Array.isArray(result.files)) throw new Error(result?.error || 'Hasil pemeriksaan tidak valid.');
-                if (output) output.textContent = result.files.map(file =>
+                const validation = result.configuration;
+                const validationText = validation
+                    ? 'Validasi konfigurasi: ' + (validation.valid ? 'VALID' : 'PERLU PERBAIKAN') +
+                        ((validation.issues || []).length ? '\n' + validation.issues.join('\n') : '')
+                    : 'Validasi konfigurasi tidak tersedia.';
+                const fileText = result.files.map(file =>
                     (file.exists ? '✓ ' : '– ') + file.name + ' · ' +
                     (file.exists ? Number(file.size_bytes || 0).toLocaleString('id-ID') + ' byte' : 'belum dibuat') +
-                    '\\n' + file.path
-                ).join('\\n\\n') || 'Tidak ada file yang diperiksa.';
+                    '\n' + file.path
+                ).join('\n\n') || 'Tidak ada file yang diperiksa.';
+                if (output) output.textContent = validationText + '\n\n' + fileText;
             } catch (error) {
                 if (output) output.textContent = 'Pemeriksaan gagal: ' + (error?.message || String(error));
             }

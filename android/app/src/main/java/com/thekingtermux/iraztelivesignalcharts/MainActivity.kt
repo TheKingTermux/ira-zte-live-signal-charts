@@ -1352,10 +1352,22 @@ class MainActivity : Activity() {
             files.put(JSONObject().put("name", "ira_settings.xml").put("path", preferencesFile.absolutePath)
                 .put("exists", preferencesFile.isFile)
                 .put("size_bytes", if (preferencesFile.isFile) preferencesFile.length() else 0L))
+            val issues = JSONArray()
+            val rawIp = settings.getString("router_ip", null)
+            val remember = settings.getBoolean("router_remember_password", false)
+            val autoLogin = settings.getBoolean("router_auto_login", false)
+            val hasEncryptedPassword = !settings.getString("router_password_ciphertext", null).isNullOrEmpty()
+            if (rawIp != null && normalizeRouterIp(rawIp) == null) issues.put("Alamat IP router tidak valid.")
+            if (remember && !hasEncryptedPassword) issues.put("Remember Password tidak memiliki kredensial terenkripsi.")
+            if (autoLogin && !remember) issues.put("Auto Login aktif tanpa Remember Password.")
+            val configuration = JSONObject().put("valid", issues.length() == 0).put("issues", issues)
             errorLog.add("storage", "diagnostics_completed",
-                "Metadata penyimpanan diperiksa tanpa membaca isi file.",
-                mapOf("file_count" to files.length()), level = "info")
-            return JSONObject().put("success", true).put("files", files).toString()
+                "Metadata penyimpanan dan struktur preferensi diperiksa.",
+                mapOf("file_count" to files.length(), "configuration_valid" to (issues.length() == 0),
+                    "configuration_issue_count" to issues.length()),
+                level = if (issues.length() == 0) "info" else "warning")
+            return JSONObject().put("success", true).put("files", files)
+                .put("configuration", configuration).toString()
         }
 
         @JavascriptInterface
