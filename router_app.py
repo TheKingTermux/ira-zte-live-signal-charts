@@ -828,6 +828,7 @@ Channel: — · Max. Association: —</div></div>
                             <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="devices" checked class="accent-cyan-500"> Connected Devices</label>
                             <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="events" checked class="accent-cyan-500"> Restart &amp; Service Events</label>
                             <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="data_usage" checked class="accent-cyan-500"> Data Usage</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="wan_diagnostics" checked class="accent-cyan-500"> WAN Diagnostics &amp; Recovery History</label>
                         </div>
                         <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-2">
                             <label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="backup-encrypted" type="checkbox" class="accent-cyan-500"> Encrypted Backup (AES-256-GCM)</label>
@@ -6696,7 +6697,7 @@ class Api:
             values = json.loads(payload) if isinstance(payload, str) else payload
             if not isinstance(values, list):
                 raise ValueError
-            allowed = {"configuration", "preferences", "monitoring", "devices", "events", "data_usage"}
+            allowed = {"configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics"}
             selected = {str(value) for value in values if str(value) in allowed}
             if not selected:
                 raise ValueError
