@@ -72,7 +72,7 @@ def main():
         author="TheKingTermux",
         owner="TheKingTermux",
         keywords=["IRA", "ZTE", "TKT", "metadata", "Windows", args.type.upper()],
-        signature={"status": "present", "algorithm": "Authenticode"},
+        signature={"status": "present-unverified", "algorithm": "Authenticode"},
         trust={"status": "unknown", "reason": "Windows evaluates Authenticode trust independently."},
     )
     out = Path(args.out)
