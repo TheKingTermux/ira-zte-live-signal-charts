@@ -25,6 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 from tkt_signing import create_signature, get_or_create_windows_private_key, verify_signature
+from artifact_metadata import canonical_metadata
 
 FORMAT_ID = "ira-zte-live-signal-charts-backup"
 SCHEMA_VERSION = 1
@@ -363,28 +364,37 @@ class TktBackupManager:
         }
         owner_account = (getpass.getuser() or "").strip()[:120] or "unknown"
         owner_name = str(author or owner_account).strip()[:120] or owner_account
+        signature = None
+        will_sign = os.name == "nt"
+        archive_id = "TKT-" + secrets.token_hex(12).upper()
+        canonical = canonical_metadata(
+            title="IRA ZTE Live Signal Charts Backup",
+            subject=str(description or "Configuration and monitoring data backup").strip()[:1000],
+            author=owner_name,
+            owner=owner_name,
+            created=manifest["exported_at"],
+            modified=manifest["exported_at"],
+            keywords=["TKT", "Backup", "IRA ZTE Live Signal Charts"],
+            copyright="Copyright (c) TheKingTermux",
+            archive_id=archive_id,
+            signature={"status": "present" if will_sign else "unsigned",
+                       "algorithm": "Ed25519" if will_sign else None},
+            trust={"status": "unknown" if will_sign else "not_applicable",
+                   "reason": "Publisher trust is evaluated separately from signature validity."},
+        )
         metadata = {
+            **canonical,
+            # Backward-compatible v1 aliases retained for existing importers.
             "app_name": "IRA ZTE Live Signal Charts",
             "product": "IRA ZTE Live Signal Charts",
-            "title": "IRA ZTE Live Signal Charts Backup",
-            "subject": "Configuration and monitoring data backup",
-            "created_at": manifest["exported_at"],
-            "modified_at": manifest["exported_at"],
+            "created_at": canonical["created"],
+            "modified_at": canonical["modified"],
             "record_counts": self._record_counts(payloads),
-            "owner": {
-                "name": owner_name,
-                "account": owner_account,
-                "scope": "local-user",
-            },
-            "author": owner_name,
-            "description": str(description or "Application backup archive").strip()[:1000],
-            "archive_id": "TKT-" + secrets.token_hex(12).upper(),
-            "copyright": "IRA ZTE Live Signal Charts backup archive",
-            "keywords": ["TKT", "Backup", "IRA ZTE Live Signal Charts"],
-            "property_schema": "tkt-windows-properties-v1",
+            "owner_legacy": {"name": owner_name, "account": owner_account, "scope": "local-user"},
+            "description": canonical["subject"],
+            "property_schema": "org.thekingtermux.artifact-metadata/v1",
         }
-        signature = None
-        if os.name == "nt":
+        if will_sign:
             # Windows signing key is generated per user and protected by DPAPI.
             signing_key = get_or_create_windows_private_key()
             signature = create_signature(metadata, manifest, signing_key)
