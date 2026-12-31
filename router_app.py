@@ -8899,7 +8899,9 @@ if __name__ == '__main__':
             probe.public_key().verify(signature, payload)
             result = {"success": True, "cryptography_version": cryptography.__version__,
                       "algorithm": "Ed25519", "signature_round_trip": True}
-            print(json.dumps(result, ensure_ascii=False))
+            # PyInstaller --windowed sets sys.stdout to None; never let reporting fail the crypto test.
+            if sys.stdout is not None:
+                print(json.dumps(result, ensure_ascii=False))
             _write_startup_log("crypto_runtime_self_test_succeeded", json.dumps(result, ensure_ascii=False))
             raise SystemExit(0)
         except SystemExit:
