@@ -738,8 +738,8 @@ class MainActivity : Activity() {
                         val value = source.opt(key)
                         if (value is String || value is Number || value is Boolean) {
                             val safeValue = if (value is String) value.take(500)
-                                .replace(Regex("(password|token|cookie|authorization|secret|api[_-]?key)(\\\s*[=:]\\\s*)[^,\\\s&}]+", RegexOption.IGNORE_CASE), "$1$2[REDACTED]")
-                                .replace(Regex("Bearer\\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE), "Bearer [REDACTED]")
+                                .replace(Regex("(password|token|cookie|authorization|secret|api[_-]?key)(\\s*[=:]\\\\s*)[^,\\\\s&}]+", RegexOption.IGNORE_CASE), "$1$2[REDACTED]")
+                                .replace(Regex("Bearer\\\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE), "Bearer [REDACTED]")
                                 else value
                             event.put(key, safeValue)
                         }
@@ -920,7 +920,7 @@ class MainActivity : Activity() {
                         mapOf("host" to target, "exit_code" to exitCode, "output" to output.take(300)),
                         dedupeKey = "ping:icmp:$target:$exitCode", level = "warning")
                     null
-                } else Regex("time[=<]\s*([0-9.]+)").find(output)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.5
+                } else Regex("time[=<]\\s*([0-9.]+)").find(output)?.groupValues?.get(1)?.toDoubleOrNull() ?: 0.5
             } catch (e: Exception) {
                 logError("ping", "ping_icmp", e, mapOf("host" to target), level = "warning")
                 null
@@ -1108,7 +1108,7 @@ class MainActivity : Activity() {
             try {
                 connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
                 connection.getHeaderFields()["Set-Cookie"].orEmpty().forEach { header ->
-                    val match = Regex("(?:^|[,;]\s*)webtoken=\"?([^\",;]+)\"?", RegexOption.IGNORE_CASE).find(header)
+                    val match = Regex("(?:^|[,;]\\s*)webtoken=\"?([^\",;]+)\"?", RegexOption.IGNORE_CASE).find(header)
                     if (match != null) routerWebToken = match.groupValues[1]
                 }
                 val stream = if (connection.responseCode in 200..299) connection.inputStream else connection.errorStream
@@ -1529,7 +1529,7 @@ class MainActivity : Activity() {
                 "boot completed", "starting kernel", "system startup complete")
             val serviceTerms = listOf("notifydaemonready", "load_wireless_config_to_current",
                 "handle_wlan_config_init", "reload_wireless_and_diff_config")
-            val lineRegex = Regex("^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\s*:\s*(.*)$")
+            val lineRegex = Regex("^(\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2})\\s*:\\s*(.*)$")
             val explicit = JSONArray()
             val service = JSONArray()
             val lines = raw.lineSequence().toList().takeLast(20000)
