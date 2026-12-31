@@ -135,28 +135,33 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
     }
     HRESULT load_pe_version_info(LPCWSTR path) {
         DWORD ignored=0; DWORD size=GetFileVersionInfoSizeW(path,&ignored);
-        if (!size || size>1024*1024) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
-        std::vector<BYTE> data(size);
-        if (!GetFileVersionInfoW(path,0,size,data.data())) return HRESULT_FROM_WIN32(GetLastError());
-        add_string_vector(PKEY_Author,version_string(data.data(),L"Author"));
-        add_string_vector(PKEY_Company,version_string(data.data(),L"Owner"));\n        add_string(PKEY_TktOwner,version_string(data.data(),L"Owner"));
-        add_string(PKEY_Title,version_string(data.data(),L"Title"));
-        add_string(PKEY_Subject,version_string(data.data(),L"Subject"));
-        add_string(PKEY_Copyright,version_string(data.data(),L"LegalCopyright"));
-        add_string(PKEY_Comment,version_string(data.data(),L"Comments"));
-        add_string(PKEY_TktArchiveId,version_string(data.data(),L"ArchiveID"));
-        add_string(PKEY_TktSignatureStatus,version_string(data.data(),L"SignatureStatus"));
-        add_string(PKEY_TktTrustStatus,version_string(data.data(),L"TrustStatus"));
-        add_date(PKEY_DateCreated,version_string(data.data(),L"Created"));
-        add_date(PKEY_DateModified,version_string(data.data(),L"Modified"));
-        auto keywords=version_string(data.data(),L"Keywords");
-        if (!keywords.empty()) {
-            std::vector<std::wstring> strings; size_t start=0;
-            while(start<keywords.size()) { size_t end=keywords.find(L';',start); if(end==std::wstring::npos)end=keywords.size(); auto item=keywords.substr(start,end-start); while(!item.empty()&&item.front()==L' ')item.erase(item.begin()); if(!item.empty())strings.push_back(item); start=end+1; }
-            std::vector<PCWSTR> items; for(const auto& item:strings)items.push_back(item.c_str());
-            PROPVARIANT pv; PropVariantInit(&pv);
-            if(!items.empty()&&SUCCEEDED(InitPropVariantFromStringVector(items.data(),(ULONG)items.size(),&pv)))values.emplace_back(PKEY_Keywords,pv);
+        if (size && size<=1024*1024) {
+            std::vector<BYTE> data(size);
+            if (GetFileVersionInfoW(path,0,size,data.data())) {
+                add_string_vector(PKEY_Author,version_string(data.data(),L"Author"));
+                auto owner = version_string(data.data(),L"Owner");
+                if (owner.empty()) owner = version_string(data.data(),L"CompanyName");
+                add_string_vector(PKEY_Company,owner);
+                add_string(PKEY_TktOwner,owner);
+                add_string(PKEY_Title,version_string(data.data(),L"Title"));
+                add_string(PKEY_Subject,version_string(data.data(),L"Subject"));
+                add_string(PKEY_Copyright,version_string(data.data(),L"LegalCopyright"));
+                add_string(PKEY_Comment,version_string(data.data(),L"Comments"));
+                add_string(PKEY_TktArchiveId,version_string(data.data(),L"ArchiveID"));
+                add_date(PKEY_DateCreated,version_string(data.data(),L"Created"));
+                add_date(PKEY_DateModified,version_string(data.data(),L"Modified"));
+                auto keywords=version_string(data.data(),L"Keywords");
+                if (!keywords.empty()) {
+                    std::vector<std::wstring> strings; size_t start=0;
+                    while(start<keywords.size()) { size_t end=keywords.find(L';',start); if(end==std::wstring::npos)end=keywords.size(); auto item=keywords.substr(start,end-start); while(!item.empty()&&item.front()==L' ')item.erase(item.begin()); if(!item.empty())strings.push_back(item); start=end+1; }
+                    std::vector<PCWSTR> items; for(const auto& item:strings)items.push_back(item.c_str());
+                    PROPVARIANT pv; PropVariantInit(&pv);
+                    if(!items.empty()&&SUCCEEDED(InitPropVariantFromStringVector(items.data(),(ULONG)items.size(),&pv)))store_value(PKEY_Keywords,pv);
+                }
+            }
         }
+        // Signature and trust are always calculated from the actual PE file,
+        // even when VERSIONINFO is absent (for example, a generic installer).
         LONG signatureResult = verify_authenticode(path);
         if (signatureResult == ERROR_SUCCESS) {
             add_string(PKEY_TktSignatureStatus,L"valid");
@@ -177,6 +182,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         }
         return values.empty()?HRESULT_FROM_WIN32(ERROR_NOT_FOUND):S_OK;
     }
+
     HRESULT parse_metadata(const std::string& json, bool applySignatureTrust = true) {
         try {
             static thread_local bool winrtInitialized = false;
