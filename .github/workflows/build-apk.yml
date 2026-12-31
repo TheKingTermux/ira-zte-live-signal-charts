@@ -96,10 +96,13 @@ jobs:
           set -euo pipefail
           mkdir -p android/app/src/main/assets
           signer_sha256="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
+          created="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           python scripts/generate_artifact_metadata.py \
             --file android/app/build.gradle \
             --title "IRA ZTE Live Signal Charts" \
             --subject "Android application package" \
+            --created "$created" \
+            --modified "$created" \
             --keywords "IRA,ZTE,network-monitoring,Android,APK" \
             --signature-status present-unverified \
             --algorithm "APK v2/v3" \
