@@ -169,18 +169,19 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             add_string(PKEY_TktArchiveId, json_string(obj,L"archive_id"));
             add_date(PKEY_DateCreated, json_string(obj,L"created"));
             add_date(PKEY_DateModified, json_string(obj,L"modified"));
+            std::wstring declaredSignatureStatus = L"unsigned";
             if (obj.HasKey(L"signature")) {
                 auto sig = obj.GetNamedObject(L"signature");
-                auto signatureStatus = json_string(sig,L"status");
-                // This Shell handler does not perform Ed25519 archive verification.
-                // Never trust a status string supplied by the archive itself.
-                add_string(PKEY_TktSignatureStatus,
-                    (signatureStatus.empty() || signatureStatus == L"unsigned") ? L"unsigned" : L"present-unverified");
-            } else {
-                add_string(PKEY_TktSignatureStatus,L"unsigned");
+                declaredSignatureStatus = json_string(sig,L"status");
             }
-            // Archive author trust is not inferred from self-declared metadata.
-            add_string(PKEY_TktTrustStatus,L"unknown");
+            // This Shell handler does not perform Ed25519 archive verification.
+            // Never trust a status string supplied by the archive itself.
+            add_string(PKEY_TktSignatureStatus,
+                (declaredSignatureStatus.empty() || declaredSignatureStatus == L"unsigned") ? L"unsigned" : L"present-unverified");
+            // Unsigned source files have no publisher identity to trust. TKT archives
+            // and signed artifacts stay unknown until a real verifier/trust anchor runs.
+            add_string(PKEY_TktTrustStatus,
+                (!encryptedHeader && declaredSignatureStatus == L"unsigned") ? L"not_applicable" : L"unknown");
             if (obj.HasKey(L"keywords")) {
                 auto arr = obj.GetNamedArray(L"keywords");
                 std::vector<PCWSTR> items;
