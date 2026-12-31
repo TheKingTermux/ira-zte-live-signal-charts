@@ -77,7 +77,7 @@ One canonical object is produced at build time and adapted without changing its 
 
 ## Windows Explorer Details
 
-A native Windows Shell Property Handler exposes canonical properties for `.tkt`, `.apk`, and supported first-party scripts. PE `.exe`/`.dll` files use VERSIONINFO resources and a live WinVerifyTrust check. The handler must not report a TKT signature as valid or trusted from self-declared JSON fields; without native Ed25519 verification it reports `present-unverified` / `unknown`. Custom Archive ID, Signature Status, and Trust Status descriptions are registered from the property schema.
+A native Windows Shell Property Handler exposes canonical properties for `.tkt`, `.apk`, and supported first-party scripts. PE `.exe`/`.dll` files use VERSIONINFO resources and a live WinVerifyTrust check. The handler must not report a TKT signature as valid or trusted from self-declared JSON fields; without native Ed25519 verification it reports `present-unverified` / `unknown`. Custom Owner, Archive ID, Signature Status, and Trust Status descriptions are registered from the property schema.
 
 ## Compatibility and rollout
 
