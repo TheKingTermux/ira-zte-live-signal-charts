@@ -42,6 +42,8 @@ class TktSignedArchiveIntegrationTests(unittest.TestCase):
         self.assertEqual(metadata["author"], "Test Author")
         self.assertEqual(metadata["description"], "Signed archive description")
         self.assertTrue(metadata["archive_id"].startswith("TKT-"))
+        self.assertEqual(preview["metadata"]["author"], "Test Author")
+        self.assertEqual(preview["metadata"]["description"], "Signed archive description")
 
     def test_metadata_tampering_blocks_inspection_and_restore(self):
         target = self.root / "signed.tkt"
