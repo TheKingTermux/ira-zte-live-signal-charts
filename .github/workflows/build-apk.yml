@@ -142,7 +142,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          apk="dist/IRA ZTE Live Signal Charts \${{ steps.version.outputs.value }}.apk"
+          apk="dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk"
           signer_sha256="$(keytool -exportcert -alias "$ANDROID_KEY_ALIAS" -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" | sha256sum | awk '{print $1}')"
           python scripts/generate_artifact_metadata.py \
             --file "$apk" \
@@ -158,6 +158,8 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: IRA ZTE Live Signal Charts Android ${{ steps.version.outputs.value }}
-          path: |\n            dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk\n            dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk.metadata.json
+          path: |
+            dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk
+            dist/IRA ZTE Live Signal Charts ${{ steps.version.outputs.value }}.apk.metadata.json
           if-no-files-found: error
           retention-days: 14
