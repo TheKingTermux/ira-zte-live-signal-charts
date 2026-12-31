@@ -35,7 +35,7 @@ def main():
     if not artifact.is_file():
         parser.error(f"artifact does not exist: {artifact}")
     stat = artifact.stat()
-    created = __import__("datetime").datetime.fromtimestamp(stat.st_ctime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    created = __import__("datetime").datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     modified = __import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     if args.signature_status != "valid" and args.trust_status == "trusted":
         parser.error("A signature that is not verified cannot be marked trusted.")
