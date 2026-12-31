@@ -40,7 +40,8 @@ All JSON is UTF-8. The manifest has this shape:
     "history.json",
     "device.json",
     "keylog.json",
-    "data_usage.json"
+    "data_usage.json",
+    "wan_diagnostics.json"
   ],
   "device_specific_fields": {
     "config.json": ["router_ip", "router_ip_confirmed"]
@@ -70,8 +71,9 @@ The example is illustrative: each actual data file must have its real byte size 
 | `device.json` | `devices` | Connected-device records. |
 | `keylog.json` | `events` | Restart and service event history. |
 | `data_usage.json` | `data_usage` | Data usage history and counters. |
+| `wan_diagnostics.json` | `wan_diagnostics` | Persistent WAN/tower/internet transitions, outage and recovery events, telemetry snapshots, and recovery auto-login outcomes. Schema version 1; maximum 2,000 events and 5 MiB. Secret-like fields are excluded. |
 
-The `category` value in each manifest file entry must match this table. Missing source files are optional and must not cause a destination file to be cleared during restore.
+The `category` value in each manifest file entry must match this table. Missing source files are optional and must not cause a destination file to be cleared during restore. Older schema-v1 archives without `wan_diagnostics.json` remain valid and leave local WAN diagnostics untouched during restore.
 
 ## 4. metadata.json
 
@@ -108,7 +110,7 @@ Schema v1 reader limits:
 
 - Maximum decrypted ZIP payload: 64 MiB.
 - Maximum individual entry: 16 MiB.
-- Maximum number of ZIP entries: 16.
+- Maximum number of ZIP entries: 17.
 - Maximum total uncompressed size: 64 MiB.
 - Reject duplicate names, unknown entries, directories, symbolic links, absolute paths, parent traversal, backslash paths, and compression ratios above 200:1.
 - Validate manifest format/schema, metadata, every file's byte size, SHA-256, JSON root type, category, and secret-field denylist before restore.
