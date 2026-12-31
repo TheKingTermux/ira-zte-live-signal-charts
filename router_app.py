@@ -6346,7 +6346,7 @@ class Api:
         self._keylog_file = self._config_file.with_name("keylog.json")
         self._data_usage_file = self._config_file.with_name("data_usage.json")
         self._wan_diagnostics_file = self._config_file.with_name("wan_diagnostics.json")
-        self._wan_diagnostics_lock = threading.Lock()
+        self._wan_diagnostics_lock = threading.RLock()
         self._history_lock = threading.Lock()
         self._aux_json_lock = threading.Lock()
         self._config = None
