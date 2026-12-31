@@ -294,7 +294,8 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
     const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     for (const auto* extension : extensions) {
         std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-        const std::wstring owner = (extension == std::wstring(L".tkt")) ? tktClsid : scriptClsid;\n        delete_reg_if_matches(HKEY_CURRENT_USER,key,owner);
+        const std::wstring owner = (extension == std::wstring(L".tkt")) ? tktClsid : scriptClsid;
+        delete_reg_if_matches(HKEY_CURRENT_USER,key,owner);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
