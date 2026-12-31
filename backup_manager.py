@@ -554,17 +554,6 @@ class TktBackupManager:
             value = metadata.get(field, "")
             if not isinstance(value, str) or len(value) > limit:
                 raise ValueError(f"Metadata {field} tidak valid.")
-        signature_status = {"status": "unsigned", "valid": False, "trusted": False,
-                            "reason": "Archive legacy tidak memiliki signature."}
-        signature_raw = payloads.get("signature.json")
-        if signature_raw is not None:
-            try:
-                signature_data = json.loads(signature_raw.decode("utf-8"))
-            except Exception as exc:
-                raise ValueError("signature.json rusak.") from exc
-            signature_status = verify_signature(metadata, manifest, signature_data)
-            if not signature_status.get("valid"):
-                raise ValueError("Signature metadata .tkt tidak valid; arsip ditolak.")
         if manifest.get("format") != FORMAT_ID:
             raise ValueError("Format backup bukan IRA ZTE Live Signal Charts.")
         schema = int(manifest.get("schema_version", 0))
@@ -601,6 +590,17 @@ class TktBackupManager:
             _validate_json_file(name, value)
         if set(payloads) - {"manifest.json", "metadata.json", "signature.json"} != set(files):
             raise ValueError("Isi arsip dan daftar file manifest tidak cocok.")
+        signature_status = {"status": "unsigned", "valid": False, "trusted": False,
+                            "reason": "Archive legacy tidak memiliki signature."}
+        signature_raw = payloads.get("signature.json")
+        if signature_raw is not None:
+            try:
+                signature_data = json.loads(signature_raw.decode("utf-8"))
+            except Exception as exc:
+                raise ValueError("signature.json rusak.") from exc
+            signature_status = verify_signature(metadata, manifest, signature_data)
+            if not signature_status.get("valid"):
+                raise ValueError("Signature metadata .tkt tidak valid; arsip ditolak.")
         # Verify original bytes/checksums first; only then migrate validated schema payloads.
         payloads = _migrate_archive_payloads(schema, payloads)
         for name in files:
