@@ -1,4 +1,4 @@
-"""Install/register the bundled .tkt Windows Explorer property handler per user."""
+"""Install/register the bundled first-party artifact Windows Explorer property handler per user."""
 from __future__ import annotations
 import ctypes
 import hashlib
@@ -57,7 +57,7 @@ def register_tkt_property_handler() -> dict:
         if hr < 0:
             raise OSError(f"DllRegisterServer failed: HRESULT 0x{hr & 0xffffffff:08X}")
         result.update(registered=True, reason="registered", dll=str(target), sha256=digest, schema_registered=bool(schema_source))
-        log.info("TKT Explorer property handler registered (per-user, sha256=%s).", digest)
+        log.info("First-party artifact Explorer property handler registered (per-user, sha256=%s).", digest)
     except Exception as exc:
         result["reason"] = f"registration_failed:{type(exc).__name__}"
         log.warning("TKT Explorer property handler registration failed: %s", type(exc).__name__)
