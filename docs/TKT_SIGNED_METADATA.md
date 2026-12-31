@@ -64,10 +64,19 @@ logged, and visibly marked as an untrusted recovery operation.
 - Python archive creation signs metadata and manifest on Windows.
 - The per-user Ed25519 private key is encrypted with Windows DPAPI; no plaintext
   private-key file or application-wide embedded secret is used.
+- The Windows Python/EXE path verifies Ed25519 signatures using the
+  platform-independent `cryptography` verifier; the EXE build installs and
+  bundles that dependency. Android's native Kotlin import/export path is not
+  wired yet, so this does not imply APK support.
 - Python import verifies signatures and rejects malformed or invalid signatures.
 - Metadata supports bounded `author`, `description`, and unique `archive_id`
-  fields; preview exposes these fields.
-- Legacy archives without a signature remain importable as `unsigned`.
+  fields; preview exposes these fields together with signature state and
+  signer fingerprint.
+- Legacy archives without a signature remain importable as `unsigned`. The
+  Windows EXE shows an explicit confirmation warning before restoring one,
+  explaining that SHA-256 file integrity checks do not authenticate its author.
+- Valid but untrusted signatures also require a separate confirmation warning;
+  they are never presented as trusted author identities.
 - Valid signatures currently report `valid_untrusted` unless the fingerprint
   is explicitly supplied to the trust verifier. Trust management UI/store is
   not yet implemented.
