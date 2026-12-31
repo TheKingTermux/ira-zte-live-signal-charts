@@ -12,7 +12,7 @@ import uuid
 
 SCHEMA = "org.thekingtermux.artifact-metadata"
 SCHEMA_VERSION = 1
-SIGNATURE_STATES = {"unsigned", "present", "valid", "invalid", "unsupported"}
+SIGNATURE_STATES = {"unsigned", "present", "present-unverified", "valid", "invalid", "unsupported"}
 TRUST_STATES = {"trusted", "untrusted", "unknown", "not_applicable"}
 
 
