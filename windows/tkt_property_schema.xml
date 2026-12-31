@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<schema xmlns="http://schemas.microsoft.com/windows/2006/propertydescription" schemaVersion="1.0">
+  <propertyDescriptionList publisher="TheKingTermux" product="IRA ZTE Live Signal Charts">
+    <propertyDescription name="TheKingTermux.TKT.ArchiveId" formatID="{6D8D55C2-28A7-4D89-9123-2A706B4F1802}" propID="2">
+      <displayInfo><labelInfo label="Archive ID"/></displayInfo>
+      <typeInfo type="String" multipleValues="false" isViewable="true"/>
+    </propertyDescription>
+    <propertyDescription name="TheKingTermux.TKT.SignatureStatus" formatID="{6D8D55C2-28A7-4D89-9123-2A706B4F1802}" propID="3">
+      <displayInfo><labelInfo label="Signature Status"/></displayInfo>
+      <typeInfo type="String" multipleValues="false" isViewable="true"/>
+    </propertyDescription>
+    <propertyDescription name="TheKingTermux.TKT.TrustStatus" formatID="{6D8D55C2-28A7-4D89-9123-2A706B4F1802}" propID="4">
+      <displayInfo><labelInfo label="Trust Status"/></displayInfo>
+      <typeInfo type="String" multipleValues="false" isViewable="true"/>
+    </propertyDescription>
+  </propertyDescriptionList>
+</schema>
