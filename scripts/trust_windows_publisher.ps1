@@ -14,7 +14,7 @@ if (-not $sig.SignerCertificate) { throw 'The file has no Authenticode signer ce
 $actual = ($sig.SignerCertificate.Thumbprint -replace '\s','').ToUpperInvariant()
 $expected = ($ExpectedThumbprint -replace '\s','').ToUpperInvariant()
 if ($actual -ne $expected) { throw "Signer thumbprint mismatch. Actual: $actual" }
-if ($sig.Status -notin @('Valid','UnknownError','NotTrusted')) {
+if ($sig.Status -notin @('Valid','NotTrusted')) {
     throw "Signature verification failed: $($sig.Status) $($sig.StatusMessage)"
 }
 if ($PSCmdlet.ShouldProcess($actual, 'Trust this code-signing certificate for current Windows user')) {
@@ -30,6 +30,6 @@ if ($PSCmdlet.ShouldProcess($actual, 'Trust this code-signing certificate for cu
         Import-Certificate -FilePath $temp -CertStoreLocation Cert:\CurrentUser\TrustedPublisher | Out-Null
         Remove-Item -LiteralPath $temp -Force -ErrorAction SilentlyContinue
     }
-    Write-Host "Trusted publisher installed for current user: $actual"
+    $after = Get-AuthenticodeSignature -LiteralPath $File\n    if ($after.Status -ne "Valid") { throw "Certificate was installed, but Windows still does not trust the file: $($after.Status)" }\n    Write-Host "Trusted publisher installed for current user: $actual"
     Write-Host 'This does not establish public CA reputation or SmartScreen reputation.'
 }
