@@ -17,7 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--file", required=True, help="Artifact file being described")
     parser.add_argument("--title")
-    parser.add_argument("--subject", default="")
+    parser.add_argument("--subject", default="")\n    parser.add_argument("--created", help="Explicit UTC RFC3339 creation timestamp.")\n    parser.add_argument("--modified", help="Explicit UTC RFC3339 modification timestamp.")
     parser.add_argument("--author", default="TheKingTermux")
     parser.add_argument("--owner", default="TheKingTermux")
     parser.add_argument("--keywords", default="")
@@ -35,8 +35,8 @@ def main():
     if not artifact.is_file():
         parser.error(f"artifact does not exist: {artifact}")
     stat = artifact.stat()
-    created = __import__("datetime").datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    modified = __import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    created = args.created or __import__("datetime").datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    modified = args.modified or __import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     if args.signature_status != "valid" and args.trust_status == "trusted":
         parser.error("A signature that is not verified cannot be marked trusted.")
     if args.template:
@@ -44,7 +44,7 @@ def main():
         validate_metadata(metadata)
         metadata = dict(metadata)
         now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-        metadata["modified"] = now
+        metadata["created"] = args.created or metadata["created"]\n        metadata["modified"] = args.modified or now
         metadata["signature"] = {
             "status": args.signature_status,
             "algorithm": args.algorithm,
