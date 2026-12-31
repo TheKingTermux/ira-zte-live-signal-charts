@@ -50,8 +50,19 @@ jobs:
           New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP/tkt-handler" | Out-Null
           cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp windows/tkt_property_handler.def /link "/OUT:$env:RUNNER_TEMP/tkt-handler/tkt_property_handler.dll" propsys.lib windowsapp.lib ole32.lib shell32.lib advapi32.lib version.lib wintrust.lib
           if ($LASTEXITCODE -ne 0) { throw "Native TKT property handler compilation failed." }
+      - name: Run native Shell property handler COM smoke test
+        shell: pwsh
+        run: |
+          $fixture = Join-Path $env:RUNNER_TEMP "tkt-handler-fixtures"
+          python scripts/create_shell_property_fixtures.py --output $fixture
+          if ($LASTEXITCODE -ne 0) { throw "Could not create native property handler fixtures." }
+          $smoke = Join-Path $env:RUNNER_TEMP "tkt-handler/shell-smoke.exe"
+          cl /nologo /std:c++17 /EHsc tests/test_tkt_property_handler.cpp /link "/OUT:$smoke" ole32.lib shell32.lib shlwapi.lib propsys.lib
+          if ($LASTEXITCODE -ne 0) { throw "Native Shell property handler smoke-test client failed to compile." }
+          & $smoke "$env:RUNNER_TEMP/tkt-handler/tkt_property_handler.dll" $fixture
+          if ($LASTEXITCODE -ne 0) { throw "Native Shell property handler COM property smoke test failed." }
       - name: Compile Python sources
-        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/generate_source_metadata.py scripts/package_source_with_metadata.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py
+        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/generate_source_metadata.py scripts/package_source_with_metadata.py scripts/create_shell_property_fixtures.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py
       - name: Run Python unit tests
         run: python -m unittest discover -s tests -v
 
