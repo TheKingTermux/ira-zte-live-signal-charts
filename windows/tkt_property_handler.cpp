@@ -130,13 +130,13 @@ public:
         LARGE_INTEGER zero{}; if (FAILED(stream->Seek(zero,STREAM_SEEK_SET,nullptr))) return E_FAIL;
         BYTE magic[13]{};
         if (!read_exact(stream, magic, sizeof(magic))) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
-        const char encryptedMagic[] = "IRA-TKT-ENC1\\n";
+        const char encryptedMagic[] = "IRA-TKT-ENC1\n";
         if (memcmp(magic, encryptedMagic, 13) == 0) {
             BYTE lengthBytes[4]{};
             if (!read_exact(stream, lengthBytes, 4)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             uint32_t length = ((uint32_t)lengthBytes[0]<<24) | ((uint32_t)lengthBytes[1]<<16) | ((uint32_t)lengthBytes[2]<<8) | lengthBytes[3];
             if (length == 0 || length > 4096) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
-            std::string headerJson(length, '\\0');
+            std::string headerJson(length, '\0');
             if (!read_exact(stream, headerJson.data(), length)) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
             try {
                 auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(headerJson)));
