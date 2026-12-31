@@ -212,9 +212,17 @@ jobs:
             # every digest, malformed-signature, missing-signature, or other failure is fatal.
             $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $Path 2>&1 | Out-String)
             $verifyExitCode = $LASTEXITCODE
-            $verified = $verifyExitCode -eq 0 -and $verifyOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
-            $untrustedRootOnly = $verifyExitCode -ne 0 -and
-              $verifyOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+            # SignTool wraps long diagnostics across lines. Normalize whitespace before
+            # matching, and require the exact single-error untrusted-root outcome plus
+            # the expected signer and PE digest report. Any additional error remains fatal.
+            $normalizedOutput = [regex]::Replace($verifyOutput, '\s+', ' ')
+            $verified = $verifyExitCode -eq 0 -and $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+            $hasExpectedSigner = $normalizedOutput -match [regex]::Escape($env:WINDOWS_CERT_THUMBPRINT)
+            $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
+            $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
+              $normalizedOutput -match "(?i)Number of errors:\s*1"
+            $hasUntrustedRoot = $normalizedOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+            $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
             if (-not $verified -and -not $untrustedRootOnly) {
               throw "Authenticode integrity verification failed for $Path (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)"
             }
@@ -264,8 +272,14 @@ jobs:
           }
           $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $installer 2>&1 | Out-String)
           $verifyExitCode = $LASTEXITCODE
-          $verified = $verifyExitCode -eq 0 -and $verifyOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
-          $untrustedRootOnly = $verifyExitCode -ne 0 -and $verifyOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+          $normalizedOutput = [regex]::Replace($verifyOutput, '\s+', ' ')
+          $verified = $verifyExitCode -eq 0 -and $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+          $hasExpectedSigner = $normalizedOutput -match [regex]::Escape($env:WINDOWS_CERT_THUMBPRINT)
+          $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
+          $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
+            $normalizedOutput -match "(?i)Number of errors:\s*1"
+          $hasUntrustedRoot = $normalizedOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+          $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
           if (-not $verified -and -not $untrustedRootOnly) {
             throw "Installer Authenticode integrity verification failed (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)."
           }
