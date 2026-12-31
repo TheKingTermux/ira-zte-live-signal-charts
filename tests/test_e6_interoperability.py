@@ -10,6 +10,12 @@ import zipfile
 from io import BytesIO
 from pathlib import Path
 from unittest.mock import patch
+import sys
+
+# Running this file directly sets sys.path[0] to tests/, not the repository root.
+REPO_ROOT = Path(__file__).resolve().parents[1]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 import backup_manager
 from backup_manager import TktBackupManager
