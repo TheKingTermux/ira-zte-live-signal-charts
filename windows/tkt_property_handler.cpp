@@ -249,6 +249,10 @@ protected:
         if (FAILED(hr) || !stat.pwcsName) return FAILED(hr) ? hr : HRESULT_FROM_WIN32(ERROR_INVALID_NAME);
         std::wstring path(stat.pwcsName);
         CoTaskMemFree(stat.pwcsName);
+        auto dot = path.find_last_of(L'.');
+        std::wstring suffix = dot == std::wstring::npos ? L"" : path.substr(dot);
+        if (_wcsicmp(suffix.c_str(),L".exe")==0 || _wcsicmp(suffix.c_str(),L".dll")==0)
+            return TktHandler::Initialize(path.c_str(), 0);
         return load_sidecar_metadata(path.c_str(), true);
     }
 
