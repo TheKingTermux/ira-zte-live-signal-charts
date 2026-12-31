@@ -27,8 +27,10 @@ import ssl
 from collections import deque
 from urllib.parse import urlsplit
 from backup_manager import TktBackupManager
+from artifact_shell_handler import register_tkt_property_handler
 
 APP_VERSION = "1.1-dev.3"
+SHELL_HANDLER_STATUS = register_tkt_property_handler()
 SPEED_TEST_ENDPOINT = "https://speed.cloudflare.com"
 DEFAULT_ROUTER_IP = "192.168.0.1"
 GITHUB_REPOSITORY = "TheKingTermux/ira-zte-live-signal-charts"
