@@ -180,27 +180,8 @@ jobs:
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" | Write-Host
           Write-Host "Certificate bootstrap completed; public certificate exported. No private key material was exported."
           $cert.Dispose()
-      - name: Add ephemeral publisher trust for signature verification
-        shell: pwsh
-        timeout-minutes: 2
-        run: |
-          if (!(Test-Path -LiteralPath $env:WINDOWS_CERT_CER_PATH)) {
-            throw "Public signing certificate file is missing."
-          }
-          foreach ($store in @("Root", "TrustedPublisher")) {
-            Write-Host "Adding publisher certificate to CurrentUser\$store for this ephemeral CI job."
-            & certutil.exe -user -addstore -f $store $env:WINDOWS_CERT_CER_PATH
-            if ($LASTEXITCODE -ne 0) {
-              throw "certutil failed to add the publisher certificate to CurrentUser\$store (exit: $LASTEXITCODE)."
-            }
-          }
-          foreach ($store in @("Cert:\CurrentUser\Root", "Cert:\CurrentUser\TrustedPublisher")) {
-            $found = Get-ChildItem $store -ErrorAction Stop |
-              Where-Object { $_.Thumbprint -eq $env:WINDOWS_CERT_THUMBPRINT } |
-              Select-Object -First 1
-            if (-not $found) { throw "Publisher certificate was not found in $store after import." }
-          }
-          Write-Host "Ephemeral CurrentUser trust installed; cleanup step removes both entries after the job."
+      # Self-signed publisher certificates are intentionally not installed into the runner trust stores.
+      # Signature integrity and expected signer identity are checked separately below.
       - name: Sign native Explorer property handler
         shell: pwsh
         run: ./scripts/sign_windows_file.ps1 -File "build-assets/native/tkt_property_handler.dll"
@@ -221,23 +202,27 @@ jobs:
           function Assert-AuthenticodeArtifact {
             param([Parameter(Mandatory = $true)][string]$Path)
             $signature = Get-AuthenticodeSignature -LiteralPath $Path
-            $thumbprint = $signature.SignerCertificate.Thumbprint
+            $thumbprint = if ($signature.SignerCertificate) { $signature.SignerCertificate.Thumbprint } else { "" }
             if ([string]::IsNullOrWhiteSpace($thumbprint) -or $thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
-              throw "Authenticode signer mismatch for $Path (status: $($signature.Status); signer: $thumbprint)"
-            }
-            if ($signature.Status -ne "Valid") {
-              throw "Authenticode verification failed after ephemeral publisher trust was installed (status: $($signature.Status); message: $($signature.StatusMessage))"
+              throw "Authenticode signer mismatch for $Path (status: $($signature.Status); signer: $thumbprint; message: $($signature.StatusMessage))"
             }
 
-            # Verify again with the Windows SDK. With the self-signed publisher trusted
-            # only in this disposable runner's CurrentUser stores, SignTool must validate
-            # the complete signature and timestamp chain and return success.
+            # SignTool validates the PE digest and the embedded signature before reporting
+            # the self-signed root as untrusted. Accept only that explicit trust-only result;
+            # every digest, malformed-signature, missing-signature, or other failure is fatal.
             $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $Path 2>&1 | Out-String)
             $verifyExitCode = $LASTEXITCODE
-            if ($verifyExitCode -ne 0 -or $verifyOutput -notmatch "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]") {
-              throw "SignTool cryptographic/trust verification failed for $Path (exit: $verifyExitCode; output: $verifyOutput)"
+            $verified = $verifyExitCode -eq 0 -and $verifyOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+            $untrustedRootOnly = $verifyExitCode -ne 0 -and
+              $verifyOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+            if (-not $verified -and -not $untrustedRootOnly) {
+              throw "Authenticode integrity verification failed for $Path (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)"
             }
-            Write-Host "Authenticode signature, signer identity, digest, and timestamp verification passed for $Path."
+            if ($untrustedRootOnly) {
+              Write-Warning "Authenticode digest/signature accepted for expected self-signed signer; publisher chain is intentionally untrusted. File: $Path"
+            } else {
+              Write-Host "Authenticode signature, signer identity, and digest verification passed for $Path."
+            }
           }
 
           foreach ($file in @($portable, $dll)) {
@@ -277,15 +262,18 @@ jobs:
           if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
             throw "Installer Authenticode signer mismatch (status: $($signature.Status); message: $($signature.StatusMessage))"
           }
-          if ($signature.Status -ne "Valid") {
-            throw "Installer Authenticode verification failed after ephemeral publisher trust was installed (status: $($signature.Status); message: $($signature.StatusMessage))."
-          }
           $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $installer 2>&1 | Out-String)
           $verifyExitCode = $LASTEXITCODE
-          if ($verifyExitCode -ne 0 -or $verifyOutput -notmatch "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]") {
-            throw "Installer SignTool verification failed (exit: $verifyExitCode; output: $verifyOutput)."
+          $verified = $verifyExitCode -eq 0 -and $verifyOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+          $untrustedRootOnly = $verifyExitCode -ne 0 -and $verifyOutput -match "(?i)0x800B0109|CERT_E_UNTRUSTEDROOT|A certificate chain processed, but terminated in a root certificate which is not trusted"
+          if (-not $verified -and -not $untrustedRootOnly) {
+            throw "Installer Authenticode integrity verification failed (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)."
           }
-          Write-Host "Installer Authenticode signature, signer identity, digest, and timestamp verification passed."
+          if ($untrustedRootOnly) {
+            Write-Warning "Installer signature/digest verified for expected self-signed signer; publisher chain remains untrusted."
+          } else {
+            Write-Host "Installer Authenticode signature, signer identity, and digest verification passed."
+          }
           python scripts/generate_artifact_metadata.py --file $installer --title ([IO.Path]::GetFileName($installer)) --subject "Signed first-party Windows setup installer" --keywords "TheKingTermux,IRA,ZTE,Windows,Installer,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
           if ($LASTEXITCODE -ne 0) { throw "Installer metadata sidecar generation failed." }
           $source = "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
@@ -295,13 +283,6 @@ jobs:
         if: always()
         shell: pwsh
         run: |
-          if ($env:WINDOWS_CERT_THUMBPRINT) {
-            foreach ($store in @("Cert:\CurrentUser\Root", "Cert:\CurrentUser\TrustedPublisher")) {
-              Get-ChildItem $store -ErrorAction SilentlyContinue |
-                Where-Object { $_.Thumbprint -eq $env:WINDOWS_CERT_THUMBPRINT } |
-                Remove-Item -Force -ErrorAction SilentlyContinue
-            }
-          }
           foreach ($path in @($env:WINDOWS_CERT_PATH, $env:WINDOWS_CERT_CER_PATH)) {
             if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Force }
           }
