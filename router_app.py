@@ -6683,7 +6683,7 @@ class Api:
         self._config = None
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
-        self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
+        self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON\n        if os.name == "nt":\n            handler_ok = bool(SHELL_HANDLER_STATUS.get("registered"))\n            self._errors.add("artifact_metadata", "windows_shell_handler_registration",\n                "Windows Explorer property handler registered." if handler_ok else "Windows Explorer property handler registration unavailable.",\n                level="info" if handler_ok else "warning", **SHELL_HANDLER_STATUS)
         self._backup_manager.event_logger = self._log_backup_event
         # Catat lokasi absolut file persisten sejak startup agar folder aktif EXE jelas.
         self._log_storage_file_locations()
