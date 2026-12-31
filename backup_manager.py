@@ -534,7 +534,8 @@ class TktBackupManager:
                 if info.filename not in allowed:
                     raise ValueError(f"File tidak dikenal di dalam backup: {info.filename}")
                 import stat
-                if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16) or info.file_size > MAX_FILE_BYTES:
+                entry_limit = 5 * 1024 * 1024 if info.filename == "wan_diagnostics.json" else MAX_FILE_BYTES
+                if info.is_dir() or stat.S_ISLNK(info.external_attr >> 16) or info.file_size > entry_limit:
                     raise ValueError("Ukuran atau struktur file backup tidak diizinkan.")
                 total += info.file_size
                 if total > MAX_ARCHIVE_BYTES:
