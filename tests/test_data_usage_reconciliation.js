@@ -160,7 +160,7 @@ const dailyContext = {
   clearTimeout: () => {},
 };
 vm.runInNewContext(source.slice(dailyStart, dailyEnd) +
-  '\\n globalThis.__dailyHistory = dailyUptimeHistory;', dailyContext);
+  '\n globalThis.__dailyHistory = dailyUptimeHistory;', dailyContext);
 const beforeJakartaMidnight = Date.parse('2026-12-30T16:59:59.000Z');
 dailyContext.recordDailyUptimeSample(true, true, beforeJakartaMidnight);
 dailyContext.recordDailyUptimeSample(true, true, beforeJakartaMidnight + 2000);
