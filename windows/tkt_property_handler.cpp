@@ -334,7 +334,7 @@ STDAPI DllUnregisterServer() {
     const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+tktClsid).c_str());
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+scriptClsid).c_str());
-    const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
+    const wchar_t* extensions[] = {L".tkt", L".exe", L".dll", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     for (const auto* extension : extensions) {
         std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
         const std::wstring owner = (std::wstring(extension) == L".tkt") ? tktClsid : scriptClsid;
