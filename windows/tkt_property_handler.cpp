@@ -163,7 +163,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         }
         return values.empty()?HRESULT_FROM_WIN32(ERROR_NOT_FOUND):S_OK;
     }
-    HRESULT parse_metadata(const std::string& json, bool encryptedHeader = false) {
+    HRESULT parse_metadata(const std::string& json) {
         try {
             static thread_local bool winrtInitialized = false;
             if (!winrtInitialized) { winrt::init_apartment(winrt::apartment_type::single_threaded); winrtInitialized = true; }
@@ -237,7 +237,7 @@ public:
                 auto headerObject = winrt::Windows::Data::Json::JsonObject::Parse(winrt::hstring(widen(headerJson).c_str()));
                 if (!headerObject.HasKey(L"public_metadata")) return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
                 auto publicMetadata = headerObject.GetNamedObject(L"public_metadata");
-                return parse_metadata(winrt::to_string(publicMetadata.Stringify()), true);
+                return parse_metadata(winrt::to_string(publicMetadata.Stringify()));
             } catch (...) { return HRESULT_FROM_WIN32(ERROR_INVALID_DATA); }
         }
         LARGE_INTEGER rewind{}; rewind.QuadPart = 0;
