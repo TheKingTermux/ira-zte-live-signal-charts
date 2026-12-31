@@ -19,6 +19,9 @@ if ($sig.Status -notin @('Valid','NotTrusted')) {
 }
 if ($PSCmdlet.ShouldProcess($actual, 'Trust this code-signing certificate for current Windows user')) {
     $cert = $sig.SignerCertificate
+    if ($cert.Subject -ne $cert.Issuer) {
+        throw 'The signer certificate is not self-signed. Do not promote a leaf certificate to a root; install and verify its issuing CA through your organization trust process instead.'
+    }
     $root = Get-ChildItem Cert:\CurrentUser\Root
     $publishers = Get-ChildItem Cert:\CurrentUser\TrustedPublisher
     if (-not ($root | Where-Object Thumbprint -eq $actual)) {
