@@ -76,9 +76,11 @@ def verify_signature(metadata: dict, manifest: dict, signature: dict | None,
     if signature is None:
         return {"status": "unsigned", "valid": False, "trusted": False,
                 "reason": "Archive tidak memiliki signature."}
-    if not isinstance(signature, dict) or signature.get("format") != SIGNATURE_FORMAT:
+    if (not isinstance(signature, dict)
+            or signature.get("format") != SIGNATURE_FORMAT
+            or signature.get("algorithm") != "Ed25519"):
         return {"status": "invalid", "valid": False, "trusted": False,
-                "reason": "Format signature tidak dikenal."}
+                "reason": "Format atau algoritma signature tidak dikenal."}
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
