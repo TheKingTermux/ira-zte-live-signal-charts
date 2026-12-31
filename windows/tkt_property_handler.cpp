@@ -173,7 +173,8 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             add_string(PKEY_TktSignatureStatus,L"invalid");
             add_string(PKEY_TktTrustStatus,L"untrusted");
         } else if (signatureResult == CERT_E_UNTRUSTEDROOT || signatureResult == CERT_E_CHAINING ||
-                   signatureResult == TRUST_E_SUBJECT_NOT_TRUSTED) {
+                   signatureResult == TRUST_E_SUBJECT_NOT_TRUSTED || signatureResult == CERT_E_EXPIRED ||
+                   signatureResult == CERT_E_REVOKED || signatureResult == TRUST_E_EXPLICIT_DISTRUST) {
             add_string(PKEY_TktSignatureStatus,L"valid");
             add_string(PKEY_TktTrustStatus,L"untrusted");
         } else {
