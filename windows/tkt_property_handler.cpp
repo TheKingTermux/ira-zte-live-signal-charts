@@ -13,7 +13,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
-#include <cstdint>
+#include <cstdint>\n#include <cstring>
 
 #pragma comment(lib, "propsys.lib")
 #pragma comment(lib, "windowsapp.lib")
@@ -76,7 +76,7 @@ class TktHandler final : public IInitializeWithStream, public IPropertyStore {
         PROPVARIANT pv; PropVariantInit(&pv);
         if (SUCCEEDED(InitPropVariantFromFileTime(&ft, &pv))) values.emplace_back(key, pv);
     }
-    HRESULT parse_metadata(const std::string& json) {
+    HRESULT parse_metadata(const std::string& json, bool encryptedHeader = false) {
         try {
             auto obj = winrt::Windows::Data::Json::JsonObject::Parse(winrt::to_hstring(widen(json)));
             add_string(PKEY_Author, json_string(obj,L"author"));
@@ -88,10 +88,14 @@ class TktHandler final : public IInitializeWithStream, public IPropertyStore {
             add_string(PKEY_TktArchiveId, json_string(obj,L"archive_id"));
             add_date(PKEY_DateCreated, json_string(obj,L"created"));
             add_date(PKEY_DateModified, json_string(obj,L"modified"));
-            auto sig = obj.GetNamedObject(L"signature", nullptr);
-            auto trust = obj.GetNamedObject(L"trust", nullptr);
-            if (sig) add_string(PKEY_TktSignatureStatus, encryptedHeader ? L"present-unverified" : json_string(sig,L"status"));
-            if (trust) add_string(PKEY_TktTrustStatus, encryptedHeader ? L"unknown" : json_string(trust,L"status"));
+            if (obj.HasKey(L"signature")) {
+                auto sig = obj.GetNamedObject(L"signature");
+                add_string(PKEY_TktSignatureStatus, encryptedHeader ? L"present-unverified" : json_string(sig,L"status"));
+            }
+            if (obj.HasKey(L"trust")) {
+                auto trust = obj.GetNamedObject(L"trust");
+                add_string(PKEY_TktTrustStatus, encryptedHeader ? L"unknown" : json_string(trust,L"status"));
+            }
             if (obj.HasKey(L"keywords")) {
                 auto arr = obj.GetNamedArray(L"keywords");
                 std::vector<PCWSTR> items;
