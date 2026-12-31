@@ -172,7 +172,7 @@ public:
         if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 65536) {
             CloseHandle(file); return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
         }
-        std::string json((size_t)size.QuadPart, '\\0');
+        std::string json((size_t)size.QuadPart, '\0');
         DWORD read = 0;
         BOOL ok = ReadFile(file, json.data(), (DWORD)json.size(), &read, nullptr);
         CloseHandle(file);
