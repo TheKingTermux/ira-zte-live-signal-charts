@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from artifact_metadata import canonical_metadata, to_json_bytes
+from artifact_metadata import canonical_metadata, to_json_bytes, validate_metadata
 
 
 def main():
@@ -27,7 +27,7 @@ def main():
     parser.add_argument("--signer")
     parser.add_argument("--trust-status", choices=("trusted", "untrusted", "unknown", "not_applicable"), default="unknown")
     parser.add_argument("--trust-authority")
-    parser.add_argument("--output")
+    parser.add_argument("--output")\n    parser.add_argument("--template", help="Reuse an existing canonical metadata JSON, preserving its Archive ID and identity fields.")
     args = parser.parse_args()
 
     artifact = Path(args.file)
@@ -38,18 +38,36 @@ def main():
     modified = __import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     if args.signature_status != "valid" and args.trust_status == "trusted":
         parser.error("A signature that is not verified cannot be marked trusted.")
-    metadata = canonical_metadata(
-        title=args.title or artifact.name,
-        subject=args.subject or f"First-party artifact: {artifact.name}",
-        author=args.author,
-        owner=args.owner,
-        created=created,
-        modified=modified,
-        keywords=[part.strip() for part in args.keywords.split(",") if part.strip()],
-        copyright=args.copyright,
-        signature={"status": args.signature_status, "algorithm": args.algorithm, "signer": args.signer},
-        trust={"status": args.trust_status, "authority": args.trust_authority},
-    )
+    if args.template:
+        metadata = json.loads(Path(args.template).read_text(encoding="utf-8"))
+        validate_metadata(metadata)
+        metadata = dict(metadata)
+        metadata["modified"] = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        metadata["signature"] = {
+            "status": args.signature_status,
+            "algorithm": args.algorithm,
+            "signer": args.signer,
+            "verified_at": metadata.get("signature", {}).get("verified_at"),
+        }
+        metadata["trust"] = {
+            "status": args.trust_status,
+            "authority": args.trust_authority,
+            "reason": args.trust_authority,
+        }
+        validate_metadata(metadata)
+    else:
+        metadata = canonical_metadata(
+            title=args.title or artifact.name,
+            subject=args.subject or f"First-party artifact: {artifact.name}",
+            author=args.author,
+            owner=args.owner,
+            created=created,
+            modified=modified,
+            keywords=[part.strip() for part in args.keywords.split(",") if part.strip()],
+            copyright=args.copyright,
+            signature={"status": args.signature_status, "algorithm": args.algorithm, "signer": args.signer},
+            trust={"status": args.trust_status, "authority": args.trust_authority},
+        )
     output = Path(args.output) if args.output else artifact.with_name(artifact.name + ".metadata.json")
     output.write_bytes(to_json_bytes(metadata))
     print(f"Metadata written: {output}")
