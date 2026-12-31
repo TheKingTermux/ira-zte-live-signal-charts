@@ -90,7 +90,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         wchar_t query[256]{};
         swprintf_s(query,_countof(query),L"\\StringFileInfo\\%04x%04x\\%s",translation[0].language,translation[0].codepage,name);
         wchar_t* value=nullptr; UINT length=0;
-        if (!VerQueryValueW((void*)data,L"\\VarFileInfo\\Translation",(LPVOID*)&translation,&count) || !count) return L"";
+        if (!VerQueryValueW((void*)data,query,(LPVOID*)&value,&length) || !value || !length) return L"";
         return std::wstring(value);
     }
     LONG verify_authenticode(LPCWSTR path) {
