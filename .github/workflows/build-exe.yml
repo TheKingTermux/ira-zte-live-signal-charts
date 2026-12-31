@@ -72,7 +72,7 @@ jobs:
           python scripts/make_pe_resource.py --version "$env:BUILD_VERSION" --type dll --out build-assets/native/tkt_property_handler.rc --metadata-out build-assets/native/tkt_property_handler.metadata.json
           rc /nologo /fo build-assets/native/tkt_property_handler.res build-assets/native/tkt_property_handler.rc
           if ($LASTEXITCODE -ne 0) { throw "Native property handler VERSIONINFO resource compilation failed." }
-          cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp build-assets/native/tkt_property_handler.res /link /OUT:build-assets/native/tkt_property_handler.dll propsys.lib windowsapp.lib ole32.lib shell32.lib advapi32.lib
+          cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp build-assets/native/tkt_property_handler.res /link /OUT:build-assets/native/tkt_property_handler.dll propsys.lib windowsapp.lib ole32.lib shell32.lib advapi32.lib version.lib
           if ($LASTEXITCODE -ne 0) { throw "Native TKT property handler compilation failed." }
           if (!(Test-Path build-assets/native/tkt_property_handler.dll)) { throw "Native property handler DLL was not produced." }
       # Metadata EXE: Task Manager menampilkan FileDescription ("IRA ZTE Live Signal Charts"), bukan nama berkas ber-garis-bawah.
