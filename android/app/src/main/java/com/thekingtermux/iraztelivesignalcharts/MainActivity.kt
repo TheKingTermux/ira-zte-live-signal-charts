@@ -684,6 +684,90 @@ class MainActivity : Activity() {
         @JavascriptInterface fun getDataUsageJson(): String = readPrivateJson("data_usage.json")
         @JavascriptInterface fun saveDataUsageJson(json: String?): Boolean = savePrivateJson("data_usage.json", json)
 
+        private val wanDiagnosticFields = setOf(
+            "event", "timestamp", "reason", "trigger", "result", "status", "snapshot",
+            "duration_ms", "started_at", "ended_at", "platform", "app_version",
+            "session_state", "failure", "sequence"
+        )
+        private val wanSnapshotFields = setOf(
+            "tower_connected", "wan_connected", "internet_ok", "connection", "tower",
+            "internet", "network_type", "signalbar", "rsrp", "rssi", "rsrq", "sinr",
+            "pci", "band", "interface", "wan_ip", "ipv4", "dns_reachable",
+            "probe_status", "router_ip"
+        )
+
+        @JavascriptInterface
+        fun getWanDiagnosticsJson(): String = synchronized(historyFileLock) {
+            val file = File(filesDir, "wan_diagnostics.json")
+            try {
+                val data = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8))
+                    else JSONObject().put("schema_version", 1).put("events", JSONArray())
+                if (data.optInt("schema_version") != 1 || data.optJSONArray("events") == null)
+                    throw IllegalArgumentException("Skema wan_diagnostics.json tidak valid.")
+                data.toString()
+            } catch (e: Exception) {
+                logError("wan_diagnostics", "read", e)
+                JSONObject().put("schema_version", 1).put("events", JSONArray())
+                    .put("read_error", e.javaClass.simpleName).toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun appendWanDiagnosticEvent(raw: String?): Boolean = synchronized(historyFileLock) {
+            try {
+                val input = raw?.takeIf { it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= 64 * 1024 }
+                    ?: return@synchronized false
+                val source = JSONObject(input)
+                val event = JSONObject()
+                for (key in wanDiagnosticFields) {
+                    if (!source.has(key) || source.isNull(key)) continue
+                    if (key == "snapshot" && source.optJSONObject(key) != null) {
+                        val original = source.getJSONObject(key)
+                        val snapshot = JSONObject()
+                        for (safeKey in wanSnapshotFields) if (original.has(safeKey) && !original.isNull(safeKey)) {
+                            val value = original.opt(safeKey)
+                            if (value is String || value is Number || value is Boolean) snapshot.put(safeKey, value)
+                        }
+                        event.put("snapshot", snapshot)
+                    } else {
+                        val value = source.opt(key)
+                        if (value is String || value is Number || value is Boolean) {
+                            event.put(key, if (value is String) value.take(500) else value)
+                        }
+                    }
+                }
+                if (!event.has("event")) event.put("event", "unknown")
+                if (!event.has("timestamp")) event.put("timestamp", System.currentTimeMillis())
+                val file = File(filesDir, "wan_diagnostics.json")
+                val data = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8))
+                    else JSONObject().put("schema_version", 1).put("events", JSONArray())
+                if (data.optInt("schema_version") != 1 || data.optJSONArray("events") == null)
+                    throw IllegalArgumentException("Skema wan_diagnostics.json tidak valid.")
+                val previous = data.getJSONArray("events")
+                val events = JSONArray()
+                for (i in (previous.length() - 1999).coerceAtLeast(0) until previous.length()) events.put(previous.get(i))
+                events.put(event)
+                val output = JSONObject().put("schema_version", 1)
+                    .put("updated_at", System.currentTimeMillis()).put("events", events)
+                val encoded = output.toString(2)
+                if (encoded.toByteArray(Charsets.UTF_8).size > 5 * 1024 * 1024)
+                    throw IllegalArgumentException("Ukuran wan_diagnostics.json melewati batas 5 MiB.")
+                if (!savePrivateJson("wan_diagnostics.json", encoded, 5 * 1024 * 1024))
+                    throw IllegalStateException("Penulisan wan_diagnostics.json gagal.")
+                val verify = JSONObject(File(filesDir, "wan_diagnostics.json").readText(Charsets.UTF_8))
+                if (verify.optJSONArray("events")?.length() != events.length())
+                    throw IllegalStateException("Verifikasi baca-ulang wan_diagnostics.json gagal.")
+                errorLog.add("wan_diagnostics", "append_verified", "WAN event tersimpan.", mapOf(
+                    "event" to event.optString("event"), "event_count" to events.length(),
+                    "size_bytes" to encoded.toByteArray(Charsets.UTF_8).size
+                ))
+                true
+            } catch (e: Exception) {
+                logError("wan_diagnostics", "append", e)
+                false
+            }
+        }
+
         @JavascriptInterface fun getChartPreference(key: String?): String = settings.getString("chart_pref_${key.orEmpty()}", "") ?: ""
         @JavascriptInterface fun setChartPreference(key: String?, value: String?): Boolean {
             if (key.isNullOrBlank() || key.length > 64) return false
