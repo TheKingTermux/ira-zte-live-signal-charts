@@ -550,6 +550,10 @@ class TktBackupManager:
             raise ValueError("metadata.json rusak.") from exc
         if not isinstance(metadata, dict) or metadata.get("app_name") != "IRA ZTE Live Signal Charts":
             raise ValueError("metadata.json tidak valid.")
+        for field, limit in (("author", 120), ("description", 1000), ("archive_id", 80)):
+            value = metadata.get(field, "")
+            if not isinstance(value, str) or len(value) > limit:
+                raise ValueError(f"Metadata {field} tidak valid.")
         signature_status = {"status": "unsigned", "valid": False, "trusted": False,
                             "reason": "Archive legacy tidak memiliki signature."}
         signature_raw = payloads.get("signature.json")
@@ -607,11 +611,11 @@ class TktBackupManager:
             if _redact_sensitive(migrated_value) != migrated_value:
                 raise ValueError(f"{name} berisi kredensial atau material sesi yang tidak boleh dipulihkan.")
             _validate_json_file(name, migrated_value)
-        return manifest, payloads, encrypted, signature_status
+        return manifest, payloads, encrypted, signature_status, metadata
 
     def inspect(self, path, password=None):
         try:
-            manifest, payloads, encrypted, signature_status = self._read_archive(path, password)
+            manifest, payloads, encrypted, signature_status, metadata = self._read_archive(path, password)
             result = {
             "valid": True,
             "encrypted": encrypted,
@@ -626,6 +630,12 @@ class TktBackupManager:
             "size_bytes": Path(path).stat().st_size,
             "warnings": self._version_warnings(manifest.get("app_version", "unknown")),
             "signature": signature_status,
+            "metadata": {
+                "author": metadata.get("author", ""),
+                "description": metadata.get("description", ""),
+                "archive_id": metadata.get("archive_id", ""),
+                "created_at": metadata.get("created_at", manifest.get("exported_at")),
+            },
             }
             self._log_event("archive_validated", "Arsip .tkt berhasil divalidasi.",
                             level="success", encrypted=encrypted,
@@ -649,7 +659,7 @@ class TktBackupManager:
         with self._exclusive_data_operation(), self._lock:
             self._log_event("restore_started", "Restore dimulai.", mode=mode, categories=sorted(selected),
                             encrypted=bool(password), source_extension=Path(path).suffix.lower())
-            manifest, payloads, encrypted, signature_status = self._read_archive(path, password)
+            manifest, payloads, encrypted, signature_status, _metadata = self._read_archive(path, password)
             available_categories = {KNOWN_FILES[name] for name in manifest.get("files", {}) if name in KNOWN_FILES}
             skipped_categories = sorted(selected - available_categories)
             merge_stats = {"records_added": 0, "duplicates_skipped": 0, "conflicts_preserved": 0}
