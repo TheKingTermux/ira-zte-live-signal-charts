@@ -813,7 +813,22 @@ class MainActivity : Activity() {
         fun exportDiagnosticLogs(json: String?) {
             Thread {
                 try {
-                    val report = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
+                    val rawReport = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
+                    val reportObject = JSONObject(rawReport)
+                    reportObject.put("android_backend_errors", JSONArray(errorLog.snapshot()))
+                    val diagnosticFiles = JSONArray()
+                    for (name in listOf("config.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json")) {
+                        val diagnosticFile = File(filesDir, name)
+                        diagnosticFiles.put(JSONObject().put("file", name).put("exists", diagnosticFile.isFile)
+                            .put("size_bytes", if (diagnosticFile.isFile) diagnosticFile.length() else JSONObject.NULL)
+                            .put("modified_at", if (diagnosticFile.isFile) diagnosticFile.lastModified() else JSONObject.NULL))
+                    }
+                    reportObject.put("android_storage_files", diagnosticFiles)
+                    reportObject.put("android_diagnostic_coverage", JSONObject()
+                        .put("backend_errors_included", true).put("storage_file_status_included", true)
+                        .put("wan_event_history_included", reportObject.has("wan_diagnostics"))
+                        .put("note", "Sensitive credentials, cookies, passwords and session tokens are excluded."))
+                    val report = reportObject.toString(2)
                     val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale("id", "ID")).apply {
                         timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
                     }.format(Date())
@@ -1215,6 +1230,24 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun autoLoginRouterForRecoveryAsync(id: Int) {
+            Thread {
+                val result = if (!settings.getBoolean("router_auto_login", false) ||
+                    !settings.getBoolean("router_remember_password", false)) {
+                    JSONObject().put("success", false).put("skipped", true)
+                        .put("error", "Auto Login atau Remember Password nonaktif.")
+                } else {
+                    val password = loadRouterPassword()
+                    if (password.isNullOrEmpty()) JSONObject().put("success", false)
+                        .put("error", "Password tersimpan tidak dapat dibaca.")
+                    else authenticateRouter(password)
+                }
+                val script = "window.onWanRecoveryAutoLoginResult && window.onWanRecoveryAutoLoginResult($id, $result);"
+                runOnUiThread { webView.evaluateJavascript(script, null) }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun refreshRouterSessionAsync(id: Int) {
             Thread {
                 val result = synchronized(routerRefreshLock) {
@@ -1240,8 +1273,8 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun logRouterSessionEvent(event: String?, timeoutSeconds: Int, trigger: String?) {
             val name = event.orEmpty()
-            val allowed = setOf("login_success", "auto_login_success", "refresh_started",
-                "refresh_success", "refresh_failed", "session_expired")
+            val allowed = setOf("login_success", "auto_login_success", "auto_login_failed",
+                "auto_login_skipped", "refresh_started", "refresh_success", "refresh_failed", "session_expired")
             if (name !in allowed) return
             val details = linkedMapOf<String, Any?>()
             if (name == "login_success" || name == "auto_login_success" || name == "refresh_success") {
