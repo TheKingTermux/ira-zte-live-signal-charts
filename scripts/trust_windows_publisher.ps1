@@ -22,7 +22,9 @@ if ($PSCmdlet.ShouldProcess($actual, 'Trust this code-signing certificate for cu
     $root = Get-ChildItem Cert:\CurrentUser\Root
     $publishers = Get-ChildItem Cert:\CurrentUser\TrustedPublisher
     if (-not ($root | Where-Object Thumbprint -eq $actual)) {
-        Import-Certificate -FilePath (Export-Certificate -Cert $cert -FilePath (Join-Path $env:TEMP "ira-publisher-$actual.cer") -Force).FullName -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
+        $temp = Join-Path $env:TEMP "ira-publisher-$actual.cer"
+        Export-Certificate -Cert $cert -FilePath $temp -Force | Out-Null
+        Import-Certificate -FilePath $temp -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
     }
     if (-not ($publishers | Where-Object Thumbprint -eq $actual)) {
         $temp = Join-Path $env:TEMP "ira-publisher-$actual.cer"
