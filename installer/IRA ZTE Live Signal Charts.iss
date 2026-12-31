@@ -13,7 +13,7 @@ AppVersion={#MyAppVersion}
 ; sebagai nama di Aplikasi Terpasang/Uninstall. Nomor versi tetap tampil di kolom Versi (AppVersion).
 AppVerName={#MyAppName}
 UninstallDisplayName={#MyAppName}
-AppPublisher=TheKingTermux
+AppPublisher=TheKingTermux\nAppCopyright=Copyright (c) TheKingTermux\nAppPublisherURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts\nAppSupportURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts/issues\nAppUpdatesURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts/releases\nVersionInfoCompany=TheKingTermux\nVersionInfoDescription=IRA ZTE Live Signal Charts Setup Installer\nVersionInfoProductName=IRA ZTE Live Signal Charts\nVersionInfoCopyright=Copyright (c) TheKingTermux\nVersionInfoTextVersion={#MyAppVersion}
 ; Pasang per-pengguna (tanpa admin) agar updater di dalam aplikasi bisa
 ; menimpa EXE sendiri. Folder Program Files butuh hak admin sehingga
 ; pembaruan otomatis gagal di sana.
