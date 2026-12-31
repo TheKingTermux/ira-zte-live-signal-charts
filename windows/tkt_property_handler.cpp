@@ -236,6 +236,25 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllGetClassObject(REFCLSID cl
 }
 extern "C" __declspec(dllexport) HRESULT __stdcall DllCanUnloadNow() { return (g_objects==0 && g_locks==0)?S_OK:S_FALSE; }
 
+static HRESULT set_reg_if_empty(HKEY root,const std::wstring& path,const std::wstring& value) {
+    HKEY key=nullptr;
+    LONG open=RegOpenKeyExW(root,path.c_str(),0,KEY_QUERY_VALUE|KEY_SET_VALUE,&key);
+    if(open==ERROR_SUCCESS) {
+        wchar_t existing[512]{}; DWORD bytes=sizeof(existing), type=0;
+        LONG query=RegQueryValueExW(key,nullptr,nullptr,&type,(BYTE*)existing,&bytes);
+        RegCloseKey(key);
+        if(query==ERROR_SUCCESS && type==REG_SZ) return _wcsicmp(existing,value.c_str())==0 ? S_OK : S_FALSE;
+    }
+    return set_reg(root,path,L"",value);
+}
+static void delete_reg_if_matches(HKEY root,const std::wstring& path,const std::wstring& expected) {
+    HKEY key=nullptr;
+    if(RegOpenKeyExW(root,path.c_str(),0,KEY_QUERY_VALUE|KEY_SET_VALUE,&key)!=ERROR_SUCCESS)return;
+    wchar_t existing[512]{}; DWORD bytes=sizeof(existing), type=0;
+    LONG query=RegQueryValueExW(key,nullptr,nullptr,&type,(BYTE*)existing,&bytes);
+    if(query==ERROR_SUCCESS && type==REG_SZ && _wcsicmp(existing,expected.c_str())==0) RegDeleteValueW(key,nullptr);
+    RegCloseKey(key);
+}
 static HRESULT set_reg(HKEY root,const std::wstring& path,const std::wstring& name,const std::wstring& value) {
     HKEY key=nullptr; if(RegCreateKeyExW(root,path.c_str(),0,nullptr,0,KEY_WRITE,nullptr,&key,nullptr)!=ERROR_SUCCESS)return E_FAIL;
     LONG rc=RegSetValueExW(key,name.empty()?nullptr:name.c_str(),0,REG_SZ,(const BYTE*)value.c_str(),(DWORD)((value.size()+1)*sizeof(wchar_t)));
@@ -258,7 +277,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllRegisterServer() {
     auto registerExtensions = [&](const wchar_t** extensions, size_t count, const std::wstring& clsid) -> HRESULT {
         for (size_t i=0;i<count;i++) {
             std::wstring key=L"Software\\Classes\\"+std::wstring(extensions[i])+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-            HRESULT result=set_reg(HKEY_CURRENT_USER,key,L"",clsid); if(FAILED(result))return result;
+            HRESULT result=set_reg_if_empty(HKEY_CURRENT_USER,key,clsid); if(FAILED(result))return result;
         }
         return S_OK;
     };
@@ -275,7 +294,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall DllUnregisterServer() {
     const wchar_t* extensions[] = {L".tkt", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml"};
     for (const auto* extension : extensions) {
         std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-        RegDeleteTreeW(HKEY_CURRENT_USER,key.c_str());
+        const std::wstring owner = (extension == std::wstring(L".tkt")) ? tktClsid : scriptClsid;\n        delete_reg_if_matches(HKEY_CURRENT_USER,key,owner);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
