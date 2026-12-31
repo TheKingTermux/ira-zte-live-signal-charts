@@ -189,7 +189,7 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
             // Unsigned source files have no publisher identity to trust. TKT archives
             // and signed artifacts stay unknown until a real verifier/trust anchor runs.
             add_string(PKEY_TktTrustStatus,
-                (!encryptedHeader && declaredSignatureStatus == L"unsigned") ? L"not_applicable" : L"unknown");
+                (declaredSignatureStatus == L"unsigned") ? L"not_applicable" : L"unknown");
             if (obj.HasKey(L"keywords")) {
                 auto arr = obj.GetNamedArray(L"keywords");
                 std::vector<PCWSTR> items;
