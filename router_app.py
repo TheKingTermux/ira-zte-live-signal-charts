@@ -6799,7 +6799,9 @@ class Api:
                 self._wan_diagnostics_file.parent.mkdir(parents=True, exist_ok=True)
                 temp = self._wan_diagnostics_file.with_name(self._wan_diagnostics_file.name + ".tmp")
                 temp.write_text(encoded, encoding="utf-8")
-                with temp.open("rb") as stream: os.fsync(stream.fileno())
+                with temp.open("r+b") as stream:
+                    stream.flush()
+                    os.fsync(stream.fileno())
                 os.replace(temp, self._wan_diagnostics_file)
                 verified = json.loads(self._wan_diagnostics_file.read_text(encoding="utf-8"))
                 if verified != data: raise ValueError("Verifikasi baca-ulang wan_diagnostics.json gagal.")
@@ -6835,15 +6837,23 @@ class Api:
             report = json.loads(payload)
             if isinstance(report, dict):
                 # Semua error yang terjadi selama aplikasi dipakai (mis. HTTP 403 pada speed test) ikut diekspor.
+                wan_result = self.get_wan_diagnostics()
                 all_backend_logs = self._errors.snapshot()
                 report["backend_errors"] = all_backend_logs
                 report["json_file_diagnostics"] = [entry for entry in all_backend_logs if entry.get("source") == "json"]
                 report["error_summary"] = self._errors.summary()
                 report["speed_test_last"] = self._speed_engine.diagnostic_snapshot()
                 report["backend_environment"] = self._diagnostic_environment()
-                wan_result = self.get_wan_diagnostics()
                 report["wan_diagnostics"] = wan_result.get("data", {"schema_version": 1, "events": []})
                 report["wan_diagnostics_status"] = {"success": bool(wan_result.get("success")), "error": wan_result.get("error")}
+                startup_log = self._storage_file_paths().get("startup.log")
+                try:
+                    startup_path = Path(startup_log) if startup_log else None
+                    report["startup_log_tail"] = startup_path.read_text(encoding="utf-8", errors="replace").splitlines()[-500:] if startup_path and startup_path.is_file() else []
+                    report["startup_log_status"] = {"success": bool(startup_path and startup_path.is_file()), "path": str(startup_path) if startup_path else None}
+                except OSError as startup_error:
+                    report["startup_log_tail"] = []
+                    report["startup_log_status"] = {"success": False, "error": f"{type(startup_error).__name__}: {startup_error}"}
                 report["diagnostic_coverage"] = {
                     "backend_errors_included": True, "json_file_io_included": True,
                     "storage_paths_included": True, "speed_test_snapshot_included": True,
