@@ -640,7 +640,11 @@ class TktBackupManager:
             self._log_event("archive_validated", "Arsip .tkt berhasil divalidasi.",
                             level="success", encrypted=encrypted,
                             schema_version=result["schema_version"], source_platform=result["source_platform"],
-                            file_count=len(result["files"]), size_bytes=result["size_bytes"])
+                            file_count=len(result["files"]), size_bytes=result["size_bytes"],
+                            signature_status=signature_status.get("status", "unknown"),
+                            signature_valid=bool(signature_status.get("valid")),
+                            signature_trusted=bool(signature_status.get("trusted")),
+                            signer_fingerprint=signature_status.get("signer_fingerprint"))
             return result
         except Exception as exc:
             self._log_event("archive_validation_failed", f"{type(exc).__name__}: {exc}",
@@ -660,6 +664,12 @@ class TktBackupManager:
             self._log_event("restore_started", "Restore dimulai.", mode=mode, categories=sorted(selected),
                             encrypted=bool(password), source_extension=Path(path).suffix.lower())
             manifest, payloads, encrypted, signature_status, _metadata = self._read_archive(path, password)
+            self._log_event("restore_signature_checked", "Status signature arsip diperiksa sebelum restore.",
+                            level="success" if signature_status.get("valid") else "warning",
+                            signature_status=signature_status.get("status", "unknown"),
+                            signature_valid=bool(signature_status.get("valid")),
+                            signature_trusted=bool(signature_status.get("trusted")),
+                            signer_fingerprint=signature_status.get("signer_fingerprint"))
             available_categories = {KNOWN_FILES[name] for name in manifest.get("files", {}) if name in KNOWN_FILES}
             skipped_categories = sorted(selected - available_categories)
             merge_stats = {"records_added": 0, "duplicates_skipped": 0, "conflicts_preserved": 0}
@@ -756,6 +766,10 @@ class TktBackupManager:
             self._log_event("restore_succeeded", "Restore berhasil diterapkan.",
                             level="success", mode=mode, categories=sorted(selected),
                             restored_files=sorted(applied), summary=summary, encrypted=encrypted,
+                            signature_status=signature_status.get("status", "unknown"),
+                            signature_valid=bool(signature_status.get("valid")),
+                            signature_trusted=bool(signature_status.get("trusted")),
+                            signer_fingerprint=signature_status.get("signer_fingerprint"),
                             recovery_backup_created=bool(mode == "replace"))
             return {"success": True, "mode": mode, "restored_files": sorted(applied),
                     "summary": summary, "preserved_device_settings": True, "encrypted": encrypted,
