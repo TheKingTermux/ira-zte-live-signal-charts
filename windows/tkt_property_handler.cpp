@@ -81,6 +81,42 @@ class TktHandler : public IInitializeWithStream, public IInitializeWithFile, pub
         PROPVARIANT pv; PropVariantInit(&pv);
         if (SUCCEEDED(InitPropVariantFromFileTime(&ft, &pv))) values.emplace_back(key, pv);
     }
+    std::wstring version_string(const BYTE* data, const wchar_t* name) {
+        struct LANGANDCODEPAGE { WORD language; WORD codepage; };
+        LANGANDCODEPAGE* translation=nullptr; UINT count=0;
+        if (!VerQueryValueW((void*)data,L"\\\\VarFileInfo\\\\Translation",(LPVOID*)&translation,&count) || !count) return L"";
+        wchar_t query[256]{};
+        swprintf_s(query,L"\\\\StringFileInfo\\\\%04x%04x\\\\%s",translation[0].language,translation[0].codepage,name);
+        wchar_t* value=nullptr; UINT length=0;
+        if (!VerQueryValueW((void*)data,query,(LPVOID*)&value,&length) || !value || !length) return L"";
+        return std::wstring(value);
+    }
+    HRESULT load_pe_version_info(LPCWSTR path) {
+        DWORD ignored=0; DWORD size=GetFileVersionInfoSizeW(path,&ignored);
+        if (!size || size>1024*1024) return HRESULT_FROM_WIN32(ERROR_NOT_FOUND);
+        std::vector<BYTE> data(size);
+        if (!GetFileVersionInfoW(path,0,size,data.data())) return HRESULT_FROM_WIN32(GetLastError());
+        add_string(PKEY_Author,version_string(data.data(),L"Author"));
+        add_string(PKEY_Company,version_string(data.data(),L"Owner"));
+        add_string(PKEY_Title,version_string(data.data(),L"Title"));
+        add_string(PKEY_Subject,version_string(data.data(),L"Subject"));
+        add_string(PKEY_Copyright,version_string(data.data(),L"LegalCopyright"));
+        add_string(PKEY_Comment,version_string(data.data(),L"Comments"));
+        add_string(PKEY_TktArchiveId,version_string(data.data(),L"ArchiveID"));
+        add_string(PKEY_TktSignatureStatus,version_string(data.data(),L"SignatureStatus"));
+        add_string(PKEY_TktTrustStatus,version_string(data.data(),L"TrustStatus"));
+        add_date(PKEY_DateCreated,version_string(data.data(),L"Created"));
+        add_date(PKEY_DateModified,version_string(data.data(),L"Modified"));
+        auto keywords=version_string(data.data(),L"Keywords");
+        if (!keywords.empty()) {
+            std::vector<std::wstring> strings; size_t start=0;
+            while(start<keywords.size()) { size_t end=keywords.find(L';',start); if(end==std::wstring::npos)end=keywords.size(); auto item=keywords.substr(start,end-start); while(!item.empty()&&item.front()==L' ')item.erase(item.begin()); if(!item.empty())strings.push_back(item); start=end+1; }
+            std::vector<PCWSTR> items; for(const auto& item:strings)items.push_back(item.c_str());
+            PROPVARIANT pv; PropVariantInit(&pv);
+            if(!items.empty()&&SUCCEEDED(InitPropVariantFromStringVector(items.data(),(ULONG)items.size(),&pv)))values.emplace_back(PKEY_Keywords,pv);
+        }
+        return values.empty()?HRESULT_FROM_WIN32(ERROR_NOT_FOUND):S_OK;
+    }
     HRESULT parse_metadata(const std::string& json, bool encryptedHeader = false) {
         try {
             static thread_local bool winrtInitialized = false;
@@ -176,7 +212,7 @@ public:
         sidecar += L".metadata.json";
         HANDLE file = CreateFileW(sidecar.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
                                   nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-        if (file == INVALID_HANDLE_VALUE) return HRESULT_FROM_WIN32(GetLastError());
+        if (file == INVALID_HANDLE_VALUE) return load_pe_version_info(path);
         LARGE_INTEGER size{};
         if (!GetFileSizeEx(file, &size) || size.QuadPart <= 0 || size.QuadPart > 65536) {
             CloseHandle(file); return HRESULT_FROM_WIN32(ERROR_FILE_TOO_LARGE);
