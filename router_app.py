@@ -2882,12 +2882,35 @@ Channel: — · Max. Association: —</div></div>
                 if (result?.cancelled) return backupStatusText('Import public identity dibatalkan.');
                 if (!result?.success) throw new Error(result?.error || 'Import identity gagal.');
                 const identity = result.identity || {};
-                const entered = await showTktFingerprintTrustModal(identity);
-                if (!entered) return backupStatusText('Trust identity dibatalkan.');
-                const trusted = await api.backup_identity_trust_pending(entered);
-                if (!trusted?.success) throw new Error(trusted?.error || 'Trust identity gagal.');
-                backupStatusText('Identity berhasil dipercaya: ' + (identity.display_name || 'Personal'));
-                await loadTktIdentityStatus();
+
+                // Keep the imported identity pending in the backend. A typo only
+                // returns the user to this same fingerprint dialog; no file re-pick.
+                while (true) {
+                    const entered = await showTktFingerprintTrustModal(identity);
+                    if (!entered) return backupStatusText('Trust identity dibatalkan.');
+                    const trusted = await api.backup_identity_trust_pending(entered);
+                    if (trusted?.success) {
+                        const identityName = String(identity.display_name || identity.name || 'Personal').trim();
+                        await loadTktIdentityStatus();
+                        await showTktConfirmModal({
+                            title: 'IDENTITY BERHASIL DIPERCAYA',
+                            message: 'Identity "' + identityName + '" sekarang masuk daftar trusted identities pada perangkat ini.',
+                            icon: '✓', tone: 'amber', acceptLabel: 'Selesai', cancelLabel: 'Tutup'
+                        });
+                        backupStatusText('Identity berhasil dipercaya: ' + identityName);
+                        return;
+                    }
+                    const trustError = String(trusted?.error || 'Trust identity gagal.');
+                    if (/fingerprint.*(tidak cocok|tidak sesuai)|konfirmasi.*tidak cocok/i.test(trustError)) {
+                        await showTktConfirmModal({
+                            title: 'FINGERPRINT TIDAK COCOK',
+                            message: 'Fingerprint yang dimasukkan tidak sama dengan fingerprint identity yang diimpor. Identity belum dipercaya. Periksa kembali fingerprint, lalu coba lagi.',
+                            icon: '⚠️', tone: 'red', acceptLabel: 'Verifikasi Ulang'
+                        });
+                        continue;
+                    }
+                    throw new Error(trustError);
+                }
             } catch (error) { backupStatusText(error.message || error, true); }
         }
         async function revokeTktPublicIdentity() {
@@ -2931,8 +2954,12 @@ Channel: — · Max. Association: —</div></div>
                 const result = await api.backup_export_dialog(JSON.stringify(categories), encrypted, password);
                 if (result?.cancelled) return backupStatusText('Ekspor dibatalkan.');
                 if (!result?.success) throw new Error(result?.error || 'Ekspor backup gagal.');
-                backupStatusText('Backup berhasil dibuat dan diverifikasi: ' + result.path + ' (' + (result.size_bytes || 0).toLocaleString() + ' byte).');
                 await loadBackupStatus();
+                await showTktRestartCountdownModal(api, {
+                    title: 'BACKUP BERHASIL DIBUAT',
+                    message: 'Cadangan .tkt berhasil dibuat dan diverifikasi. Aplikasi akan dimuat ulang agar status cadangan tersimpan diperbarui.',
+                    seconds: 10
+                });
             } catch (error) { backupStatusText(error.message || error, true); }
             finally { polling = false; await progressTask; }
         }
@@ -3026,6 +3053,84 @@ Channel: — · Max. Association: —</div></div>
                 openModal('tktConfirmModal', 'tktConfirmBox');
                 cancel.focus();
                 if (window.__iraReportStartup) window.__iraReportStartup('tkt_confirm_modal_opened', 'tone=' + tone + '; title=' + title);
+            });
+        }
+
+        function showTktRestartCountdownModal(api, { title, message, seconds = 10 }) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('tktConfirmModal');
+                const box = document.getElementById('tktConfirmBox');
+                const heading = document.getElementById('tkt-confirm-title');
+                const body = document.getElementById('tkt-confirm-message');
+                const iconNode = document.getElementById('tkt-confirm-icon');
+                const accept = document.getElementById('tkt-confirm-accept');
+                const cancel = document.getElementById('tkt-confirm-cancel');
+                if (!overlay || !box || !heading || !body || !iconNode || !accept || !cancel) {
+                    resolve(false);
+                    return;
+                }
+                heading.className = 'text-lg font-bold text-amber-400 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                cancel.className = 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95';
+                heading.textContent = title;
+                iconNode.textContent = '↻';
+                accept.textContent = 'Restart Sekarang';
+                cancel.textContent = 'Tutup';
+                let remaining = Math.max(1, Number(seconds) || 10);
+                let settled = false;
+                let intervalId = null;
+                let restarting = false;
+                const render = () => {
+                    body.textContent = message + '\\n\\nAplikasi akan restart dalam ' + remaining + ' detik.';
+                };
+                const detach = () => {
+                    accept.removeEventListener('click', restartNow);
+                    cancel.removeEventListener('click', closeOnly);
+                    overlay.removeEventListener('click', onBackdrop);
+                    document.removeEventListener('keydown', onKey);
+                };
+                const closeOnly = () => {
+                    if (settled) return;
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                };
+                const restartNow = async () => {
+                    if (restarting || settled) return;
+                    restarting = true;
+                    settled = true;
+                    if (intervalId) clearInterval(intervalId);
+                    detach();
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                    try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
+                    try {
+                        const reloadResult = await api.reload_application();
+                        if (!reloadResult?.success) throw new Error(reloadResult?.error || 'Restart aplikasi gagal.');
+                        resolve(true);
+                    } catch (error) {
+                        backupStatusText('Backup berhasil, tetapi restart aplikasi gagal: ' + (error.message || error), true);
+                        if (window.__iraReportStartup) window.__iraReportStartup('backup_ui_reload_failed', error?.stack || error?.message || error);
+                        resolve(false);
+                    }
+                };
+                const onBackdrop = event => { if (event.target === overlay) closeOnly(); };
+                const onKey = event => { if (event.key === 'Escape') closeOnly(); };
+                accept.addEventListener('click', restartNow);
+                cancel.addEventListener('click', closeOnly);
+                overlay.addEventListener('click', onBackdrop);
+                document.addEventListener('keydown', onKey);
+                overlay.setAttribute('aria-hidden', 'false');
+                openModal('tktConfirmModal', 'tktConfirmBox');
+                render();
+                intervalId = setInterval(() => {
+                    if (settled || restarting) return;
+                    remaining -= 1;
+                    render();
+                    if (remaining <= 0) restartNow();
+                }, 1000);
+                if (window.__iraReportStartup) window.__iraReportStartup('backup_restart_countdown_started', 'seconds=' + remaining);
             });
         }
 
