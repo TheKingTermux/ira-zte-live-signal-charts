@@ -104,9 +104,10 @@ internal object TktArchive {
                 .replace("-", "").uppercase(Locale.ROOT).take(24))
         }
         if (!archiveMetadata.has("signature")) archiveMetadata.put("signature",
-            JSONObject().put("status", "present").put("algorithm", "Ed25519").put("signer", JSONObject.NULL).put("verified_at", JSONObject.NULL))
+            JSONObject().put("status", "unsigned").put("algorithm", JSONObject.NULL)
+                .put("signer", JSONObject.NULL).put("verified_at", JSONObject.NULL))
         if (!archiveMetadata.has("trust")) archiveMetadata.put("trust",
-            JSONObject().put("status", "unknown").put("authority", JSONObject.NULL).put("reason", "Signer trust is evaluated separately from signature validity."))
+            JSONObject().put("status", "not_applicable").put("authority", JSONObject.NULL).put("reason", JSONObject.NULL))
         val signature = signingIdentity?.let { identity ->
             archiveMetadata.put("signer", JSONObject()
                 .put("display_name", identity.displayName)
