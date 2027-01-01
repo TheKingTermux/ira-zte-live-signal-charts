@@ -98,6 +98,7 @@ internal class TktAutoBackupWorker(
     } catch (error: Exception) {
         Log.e(TAG, "Automatic backup failed.", error)
         if (runAttemptCount < 3) Result.retry() else Result.failure()
+        }
     }
 
     companion object {
