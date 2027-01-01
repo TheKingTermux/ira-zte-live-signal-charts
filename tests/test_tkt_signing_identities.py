@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 import tkt_signing
@@ -20,10 +21,16 @@ class TktPersonalIdentityTests(unittest.TestCase):
                 second_key, second_identity = tkt_signing.get_or_create_personal_identity("Ignored")
             self.assertEqual(first_identity["fingerprint"], second_identity["fingerprint"])
             self.assertEqual(first_identity["display_name"], "Alice")
-            self.assertEqual(first_key.private_bytes_raw(), second_key.private_bytes_raw())
+            raw_first = first_key.private_bytes(
+                serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                serialization.NoEncryption())
+            raw_second = second_key.private_bytes(
+                serialization.Encoding.Raw, serialization.PrivateFormat.Raw,
+                serialization.NoEncryption())
+            self.assertEqual(raw_first, raw_second)
             stored = paths[1].read_text(encoding="utf-8")
             self.assertNotIn("private", stored.lower())
-            self.assertNotIn(first_key.private_bytes_raw().hex(), stored)
+            self.assertNotIn(raw_first.hex(), stored)
 
     def test_incomplete_personal_identity_fails_closed(self):
         with tempfile.TemporaryDirectory() as temp:
