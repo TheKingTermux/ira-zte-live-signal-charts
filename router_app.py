@@ -2725,6 +2725,7 @@ Channel: — · Max. Association: —</div></div>
                     'Identitas aktif: ' + (identity.display_name || 'Personal'),
                     'Tipe: ' + (identity.identity_type || 'personal'),
                     'Fingerprint: ' + (identity.fingerprint || '—'),
+                    result.selection_warning_message || '',
                     '',
                     'Trusted identities (' + trusted.length + '):',
                     ...trusted.map(item => (item.display_name || 'Personal') + ' · ' + item.identity_type + '\\n' + item.fingerprint + (item.pinned ? ' · PINNED' : ''))
@@ -7134,12 +7135,23 @@ class Api:
         try:
             _, identity = get_default_signing_identity()
             trusted = list_trusted_identities()
+            warning = identity.get("_selection_warning")
+            if warning:
+                self._errors.add("backup_identity", "official_identity_unavailable_personal_selected",
+                                 "Kunci official tidak tersedia atau fingerprint tidak cocok; identitas personal sedang aktif.",
+                                 level="warning", identity_type=identity.get("identity_type"),
+                                 fingerprint=identity.get("fingerprint"), reason=warning)
             self._errors.add("backup_identity", "identity_status_loaded",
                              "Status signing identity berhasil dibaca.",
                              level="info", identity_type=identity.get("identity_type"),
                              fingerprint=identity.get("fingerprint"),
-                             trusted_count=len(trusted))
-            return {"success": True, "identity": export_public_identity(identity), "trusted": trusted}
+                             trusted_count=len(trusted), selection_warning=bool(warning))
+            return {"success": True, "identity": export_public_identity(identity), "trusted": trusted,
+                    "selection_warning": warning,
+                    "selection_warning_message": (
+                        "Kunci official TheKingTermux tidak tersedia atau tidak cocok. Backup akan ditandatangani dengan identitas personal; periksa fingerprint sebelum melanjutkan."
+                        if warning else None
+                    )}
         except Exception as exc:
             self._errors.add("backup_identity", "identity_status_failed",
                              f"{type(exc).__name__}: {exc}", level="warning")
