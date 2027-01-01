@@ -53,10 +53,14 @@ internal object TktArchive {
     ): ByteArray {
         require(payloads.isNotEmpty()) { "Tidak ada data aplikasi yang tersedia untuk dibackup." }
         require(payloads.size <= knownFiles.size) { "Jumlah file backup melebihi batas." }
+        // Sanitize secrets before creating the manifest so no portable archive can leak
+        // router credentials, session material, cookies, or private keys.
+        val safePayloads = payloads.mapValues { (name, bytes) -> sanitizePayload(name, bytes) }
         val entries = JSONObject()
-        payloads.toSortedMap().forEach { (name, bytes) ->
+        safePayloads.toSortedMap().forEach { (name, bytes) ->
             require(name in knownFiles) { "File backup tidak dikenal: $name" }
-            require(bytes.size <= MAX_FILE_BYTES) { "$name melebihi batas ukuran." }
+            val limit = if (name == "wan_diagnostics.json") 5 * 1024 * 1024 else MAX_FILE_BYTES
+            require(bytes.size <= limit) { "$name melebihi batas ukuran." }
             entries.put(name, JSONObject()
                 .put("size", bytes.size)
                 .put("sha256", sha256(bytes))
@@ -131,7 +135,7 @@ internal object TktArchive {
             putEntry(zip, "metadata.json", archiveMetadata.toString(2).toByteArray(Charsets.UTF_8), true)
             putEntry(zip, "manifest.json", manifest.toString(2).toByteArray(Charsets.UTF_8))
             signature?.let { putEntry(zip, "signature.json", it.toString(2).toByteArray(Charsets.UTF_8)) }
-            payloads.toSortedMap().forEach { (name, bytes) -> putEntry(zip, name, bytes) }
+            safePayloads.toSortedMap().forEach { (name, bytes) -> putEntry(zip, name, bytes) }
         }
         val result = output.toByteArray()
         require(result.size <= MAX_ARCHIVE_BYTES) { "Ukuran backup melebihi batas 64 MB." }
@@ -158,7 +162,11 @@ internal object TktArchive {
                 require(entry.name !in contents) { "Arsip memiliki nama file duplikat." }
                 require(entry.name in setOf("metadata.json", "manifest.json", "signature.json") ||
                     entry.name in knownFiles) { "Arsip berisi file yang tidak dikenal." }
-                val limit = if (entry.name in knownFiles) MAX_FILE_BYTES else 1024 * 1024
+                val limit = when (entry.name) {
+                    "wan_diagnostics.json" -> 5 * 1024 * 1024
+                    in knownFiles -> MAX_FILE_BYTES
+                    else -> 1024 * 1024
+                }
                 val bytes = readBounded(zip, limit)
                 total += bytes.size
                 require(total <= MAX_ARCHIVE_BYTES) { "Isi arsip melebihi batas ukuran." }
@@ -213,11 +221,13 @@ internal object TktArchive {
         payloads.forEach { (name, bytes) ->
             val spec = declared.optJSONObject(name)
                 ?: throw IllegalArgumentException("Manifest tidak mendeklarasikan $name.")
-            require(spec.optInt("size", -1) == bytes.size &&
+            val limit = if (name == "wan_diagnostics.json") 5 * 1024 * 1024 else MAX_FILE_BYTES
+            require(bytes.size <= limit && spec.optInt("size", -1) == bytes.size &&
                 spec.optString("sha256").equals(sha256(bytes), ignoreCase = true) &&
                 spec.optString("category") == knownFiles[name]) {
                 "Validasi ukuran/checksum gagal untuk $name."
             }
+            validatePayload(name, bytes)
         }
         val signature = contents["signature.json"]?.let { JSONObject(it.toString(Charsets.UTF_8)) }
         val declaredSignatureStatus = metadata.optJSONObject("signature")?.optString("status", "unsigned") ?: "unsigned"
@@ -233,6 +243,114 @@ internal object TktArchive {
             "Signature backup tidak valid: ${signatureStatus.reason ?: "verifikasi gagal"}"
         }
         return Inspection(metadata, manifest, payloads, signature, signatureStatus)
+    }
+
+
+    private val portablePreferenceKeys = setOf(
+        "auto_update_check", "router_freq", "router_ping_freq", "router_theme",
+        "suppress_internet_popup", "suppress_tower_popup", "update_channel",
+        "update_hidden_series", "update_skipped_tag", "signal_history_paused",
+        "quality_history_paused", "history_pointer_details_hidden", "usage_history_paused",
+        "signal_history_paused_phase", "quality_history_paused_phase", "usage_history_paused_phase"
+    )
+    private val sensitiveKeyParts = listOf(
+        "password", "passwd", "cookie", "token", "secret", "credential",
+        "authorization", "apikey", "privatekey", "session"
+    )
+    private val sensitiveKeys = setOf(
+        "routerpasswordprotected", "routerpassword", "routerloginpassword",
+        "routerrememberpassword", "routerautologin", "password", "passwordprotected",
+        "cookie", "sessiontoken", "routersessiontoken", "sessiontoken", "webtoken"
+    )
+
+    /** Export-side recursive redaction matching backup_manager.py _redact_sensitive. */
+    private fun sanitizePayload(name: String, raw: ByteArray): ByteArray {
+        val parsed = JSONObject(raw.toString(Charsets.UTF_8))
+        val clean = sanitizeObject(parsed)
+        validateObject(name, clean, rejectSensitive = false)
+        return clean.toString(2).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun sanitizeObject(source: JSONObject): JSONObject {
+        val result = JSONObject()
+        val keys = source.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val normalized = key.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+            if (normalized in sensitiveKeys || sensitiveKeyParts.any { normalized.contains(it) }) continue
+            val value = source.get(key)
+            result.put(key, when (value) {
+                is JSONObject -> sanitizeObject(value)
+                is org.json.JSONArray -> sanitizeArray(value)
+                else -> value
+            })
+        }
+        return result
+    }
+
+    private fun sanitizeArray(source: org.json.JSONArray): org.json.JSONArray {
+        val result = org.json.JSONArray()
+        for (index in 0 until source.length()) {
+            val value = source.get(index)
+            result.put(when (value) {
+                is JSONObject -> sanitizeObject(value)
+                is org.json.JSONArray -> sanitizeArray(value)
+                else -> value
+            })
+        }
+        return result
+    }
+
+    private fun validatePayload(name: String, raw: ByteArray) {
+        val parsed = JSONObject(raw.toString(Charsets.UTF_8))
+        val sanitized = sanitizeObject(parsed)
+        require(canonicalJson(parsed) == canonicalJson(sanitized)) {
+            "$name berisi kredensial atau material sesi yang tidak boleh dipulihkan."
+        }
+        validateObject(name, parsed, rejectSensitive = true)
+    }
+
+    private fun validateObject(name: String, value: JSONObject, rejectSensitive: Boolean) {
+        require(name in knownFiles) { "File backup tidak dikenal: $name" }
+        if (rejectSensitive) {
+            val sanitized = sanitizeObject(value)
+            require(canonicalJson(value) == canonicalJson(sanitized)) {
+                "$name berisi kredensial atau material sesi yang tidak boleh dipulihkan."
+            }
+        }
+        if (name == "preferences.json") {
+            val keys = mutableListOf<String>()
+            val iterator = value.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            require(keys.all { it in portablePreferenceKeys }) {
+                "preferences.json berisi preferensi yang tidak diizinkan."
+            }
+        }
+        if (name == "wan_diagnostics.json") {
+            val events = value.optJSONArray("events")
+            require(value.optInt("schema_version", -1) == 1 && events != null) {
+                "Skema wan_diagnostics.json tidak valid."
+            }
+            require(events.length() <= 2000 && (0 until events.length()).all { events.opt(it) is JSONObject }) {
+                "Riwayat WAN harus berisi maksimal 2.000 event berbentuk objek."
+            }
+        }
+    }
+
+    private fun canonicalJson(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> {
+            val keys = mutableListOf<String>()
+            val iterator = value.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            keys.sorted().joinToString(",", "{", "}") { key ->
+                JSONObject.quote(key) + ":" + canonicalJson(value.get(key))
+            }
+        }
+        is org.json.JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { canonicalJson(value.get(it)) }
+        is String -> JSONObject.quote(value)
+        is Boolean, is Number -> value.toString()
+        else -> JSONObject.quote(value.toString())
     }
 
     private fun putEntry(zip: ZipOutputStream, name: String, bytes: ByteArray, stored: Boolean = false) {
