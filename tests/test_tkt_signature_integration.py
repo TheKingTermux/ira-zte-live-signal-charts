@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from backup_manager import TktBackupManager
+from backup_manager import TktBackupManager\nfrom tkt_signing import public_key_fingerprint, _raw_public_bytes
 
 
 class TktSignedArchiveIntegrationTests(unittest.TestCase):
@@ -20,6 +20,15 @@ class TktSignedArchiveIntegrationTests(unittest.TestCase):
             json.dumps({"router_ip": "192.0.2.10"}), encoding="utf-8"
         )
         self.key = Ed25519PrivateKey.generate()
+        self.identity = (self.key, {
+            "schema": "org.thekingtermux.tkt-personal-identity",
+            "version": 1,
+            "display_name": "Test Signer",
+            "identity_type": "personal",
+            "algorithm": "Ed25519",
+            "fingerprint": public_key_fingerprint(self.key.public_key()),
+            "public_key": _raw_public_bytes(self.key.public_key()).hex(),
+        })
 
     def tearDown(self):
         self.temp.cleanup()
@@ -27,7 +36,7 @@ class TktSignedArchiveIntegrationTests(unittest.TestCase):
     def test_export_includes_signature_and_custom_metadata(self):
         target = self.root / "signed.tkt"
         with patch("backup_manager.os.name", "nt"), patch(
-            "backup_manager.get_or_create_windows_private_key", return_value=self.key
+            "backup_manager.get_default_signing_identity", return_value=self.identity
         ):
             result = self.manager.export(
                 target, author="Test Author", description="Signed archive description"
@@ -48,7 +57,7 @@ class TktSignedArchiveIntegrationTests(unittest.TestCase):
     def test_metadata_tampering_blocks_inspection_and_restore(self):
         target = self.root / "signed.tkt"
         with patch("backup_manager.os.name", "nt"), patch(
-            "backup_manager.get_or_create_windows_private_key", return_value=self.key
+            "backup_manager.get_default_signing_identity", return_value=self.identity
         ):
             self.manager.export(target, author="Original")
         rewritten = BytesIO()
@@ -70,7 +79,7 @@ class TktSignedArchiveIntegrationTests(unittest.TestCase):
 
     def test_unsigned_legacy_archive_remains_readable(self):
         target = self.root / "legacy.tkt"
-        with patch("backup_manager.get_or_create_windows_private_key", return_value=self.key):
+        with patch("backup_manager.get_default_signing_identity", return_value=self.identity):
             raw = self.manager._build_zip()
         rewritten = BytesIO()
         with zipfile.ZipFile(BytesIO(raw), "r") as source, zipfile.ZipFile(
