@@ -130,6 +130,7 @@ class MainActivity : Activity() {
     private val requestCreateTkt = 7411
     private val requestOpenTkt = 7412
     private val requestCreateIdentity = 7413
+    private val requestOpenIdentity = 7414
 
     // True bila proses renderer WebView dimatikan sistem; saat itu WebView lama tak bisa dipakai lagi.
     private var rendererGone = false
@@ -233,6 +234,8 @@ class MainActivity : Activity() {
             } else if (requestCode == requestCreateIdentity) {
                 pendingTktExportBytes = null
                 webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, 'Ekspor identitas dibatalkan.');", null)
+            } else if (requestCode == requestOpenIdentity) {
+                webView.evaluateJavascript("window.onTktPublicIdentityLoad && window.onTktPublicIdentityLoad(false, 'Pemilihan identitas dibatalkan.');", null)
             }
             return
         }
@@ -270,6 +273,26 @@ class MainActivity : Activity() {
                         logError("tkt_identity", "export_public_identity", error)
                         runOnUiThread {
                             webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal mengekspor identitas.")});", null)
+                        }
+                    }
+                }.start()
+            }
+            requestOpenIdentity -> {
+                Thread {
+                    try {
+                        val raw = contentResolver.openInputStream(uri)!!.use { input ->
+                            val bytes = input.readBytes()
+                            require(bytes.size <= 64 * 1024) { "File identitas publik terlalu besar." }
+                            bytes.toString(Charsets.UTF_8)
+                        }
+                        JSONObject(raw)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktPublicIdentityLoad && window.onTktPublicIdentityLoad(true, ${JSONObject.quote(raw)});", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("tkt_identity", "import_public_identity_file", error)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktPublicIdentityLoad && window.onTktPublicIdentityLoad(false, ${JSONObject.quote(error.localizedMessage ?: "File identitas tidak valid.")});", null)
                         }
                     }
                 }.start()
@@ -735,6 +758,17 @@ class MainActivity : Activity() {
         } catch (error: Exception) {
             logError("tkt_identity", "read_identity_status", error)
             JSONObject().put("error", error.localizedMessage ?: "Identitas tidak tersedia.").toString()
+        }
+
+        @JavascriptInterface
+        fun selectTktPublicIdentity() {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                }
+                startActivityForResult(intent, requestOpenIdentity)
+            }
         }
 
         @JavascriptInterface
