@@ -573,6 +573,20 @@ Channel: — · Max. Association: —</div></div>
                         <button onclick="checkStorageDiagnostics()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">Periksa Penyimpanan</button>
                         <pre id="storage-diagnostics-status" class="text-[9px] text-slate-400 whitespace-pre-wrap break-all max-h-36 overflow-y-auto">Belum diperiksa.</pre>
                     </div>
+                    <div id="android-tkt-backup-panel" class="rounded-xl border border-cyan-900/60 bg-cyan-950/10 p-3 space-y-2 hidden">
+                        <div class="text-[11px] font-semibold text-cyan-300">Backup &amp; Restore Android (.tkt)</div>
+                        <p class="text-[10px] text-slate-400">Backup lintas Windows ↔ Android. Password opsional; jika diisi minimal 10 karakter dan arsip dienkripsi AES-256-GCM. Backup otomatis lokal berjalan harian dengan retensi maksimal 7 file.</p>
+                        <input id="android-tkt-password" type="password" autocomplete="new-password" maxlength="256" placeholder="Password backup (opsional; min. 10 karakter)" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
+                        <select id="android-tkt-restore-mode" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
+                            <option value="merge">Restore: Merge (data lokal menang saat konflik)</option>
+                            <option value="replace">Restore: Replace (ganti data portabel)</option>
+                        </select>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="exportAndroidTktBackup()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Ekspor .tkt</button>
+                            <button onclick="importAndroidTktBackup()" class="bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Import &amp; Restore</button>
+                        </div>
+                        <p id="android-tkt-backup-status" class="text-[10px] text-slate-400 min-h-[14px]" aria-live="polite">Backup tersimpan di lokasi pilihan pengguna atau penyimpanan privat aplikasi.</p>
+                    </div>
                     <div class="rounded-xl border border-rose-900/60 bg-rose-950/10 p-3 space-y-2">
                         <div class="text-[11px] font-semibold text-rose-300">Reset Semua Pengaturan</div>
                         <p class="text-[10px] text-slate-400">Kembalikan preferensi aplikasi, konfigurasi router, opsi login, dan preferensi grafik ke nilai bawaan. Riwayat sinyal, quality score, penggunaan data, perangkat, log, serta backup .tkt tidak akan dihapus.</p>
@@ -3936,6 +3950,39 @@ Channel: — · Max. Association: —</div></div>
             });
             scheduleAutoUpdateChecks();
         });
-    </script>
+        
+        function initAndroidTktBackupUI() {
+            const panel = document.getElementById('android-tkt-backup-panel');
+            if (panel) panel.classList.toggle('hidden', !(window.AndroidBridge && typeof AndroidBridge.exportTktBackup === 'function'));
+        }
+        function androidTktBackupStatus(message, failed) {
+            const node = document.getElementById('android-tkt-backup-status');
+            if (node) {
+                node.textContent = String(message || '');
+                node.className = 'text-[10px] min-h-[14px] ' + (failed ? 'text-rose-300' : 'text-emerald-300');
+            }
+        }
+        function exportAndroidTktBackup() {
+            const password = document.getElementById('android-tkt-password')?.value || '';
+            if (password && password.length < 10) {
+                androidTktBackupStatus('Password minimal 10 karakter.', true);
+                return;
+            }
+            androidTktBackupStatus('Menyiapkan dan memverifikasi arsip .tkt…', false);
+            try { AndroidBridge.exportTktBackup(password); }
+            catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai ekspor backup.', true); }
+        }
+        function importAndroidTktBackup() {
+            const password = document.getElementById('android-tkt-password')?.value || '';
+            const mode = document.getElementById('android-tkt-restore-mode')?.value || 'merge';
+            androidTktBackupStatus('Pilih file .tkt yang akan diperiksa…', false);
+            try { AndroidBridge.importTktBackup(password, mode); }
+            catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai import backup.', true); }
+        }
+        window.onTktBackupExport = function(ok, message) { androidTktBackupStatus(message, !ok); };
+        window.onTktBackupRestore = function(ok, message) { androidTktBackupStatus(message, !ok); };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAndroidTktBackupUI);
+        else initAndroidTktBackupUI();
+</script>
 </body>
 </html>
