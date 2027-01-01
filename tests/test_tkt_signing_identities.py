@@ -1,0 +1,71 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+import tkt_signing
+
+
+class TktPersonalIdentityTests(unittest.TestCase):
+    def test_personal_identity_is_stable_and_private_blob_is_protected(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            paths = (root / "identity.dpapi", root / "identity.json")
+            with patch.object(tkt_signing, "personal_identity_paths", return_value=paths), \\
+                 patch.object(tkt_signing, "_windows_dpapi_transform", side_effect=lambda data, decrypt=False: data):
+                first_key, first_identity = tkt_signing.get_or_create_personal_identity("Alice")
+                second_key, second_identity = tkt_signing.get_or_create_personal_identity("Ignored")
+            self.assertEqual(first_identity["fingerprint"], second_identity["fingerprint"])
+            self.assertEqual(first_identity["display_name"], "Alice")
+            self.assertEqual(first_key.private_bytes_raw(), second_key.private_bytes_raw())
+            stored = paths[1].read_text(encoding="utf-8")
+            self.assertNotIn("private", stored.lower())
+            self.assertNotIn(first_key.private_bytes_raw().hex(), stored)
+
+    def test_incomplete_personal_identity_fails_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            paths = (Path(temp) / "identity.dpapi", Path(temp) / "identity.json")
+            paths[0].write_bytes(b"protected")
+            with patch.object(tkt_signing, "personal_identity_paths", return_value=paths):
+                with self.assertRaisesRegex(RuntimeError, "tidak lengkap"):
+                    tkt_signing.get_or_create_personal_identity()
+
+    def test_public_identity_export_import_and_fingerprint_validation(self):
+        key = Ed25519PrivateKey.generate()
+        identity = {
+            "display_name": "Alice",
+            "identity_type": "personal",
+            "fingerprint": tkt_signing.public_key_fingerprint(key.public_key()),
+            "public_key": tkt_signing._raw_public_bytes(key.public_key()).hex(),
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "alice.tkt-identity.json"
+            exported = tkt_signing.export_public_identity(identity, path)
+            imported = tkt_signing.import_public_identity(path)
+        self.assertEqual(exported, imported)
+        tampered = dict(exported, fingerprint="0" * 64)
+        with self.assertRaisesRegex(ValueError, "Fingerprint"):
+            tkt_signing.import_public_identity(tampered)
+
+    def test_trust_and_revoke_personal_identity(self):
+        with tempfile.TemporaryDirectory() as temp:
+            store = Path(temp) / "trusted_publishers.json"
+            key = Ed25519PrivateKey.generate()
+            fingerprint = tkt_signing.public_key_fingerprint(key.public_key())
+            with patch.object(tkt_signing, "trusted_publisher_store_path", return_value=store):
+                tkt_signing.add_trusted_publisher(fingerprint, "Alice")
+                self.assertIn(fingerprint, tkt_signing.load_trusted_fingerprints())
+                self.assertTrue(tkt_signing.revoke_trusted_publisher(fingerprint))
+                self.assertNotIn(fingerprint, tkt_signing.load_trusted_fingerprints())
+                self.assertFalse(tkt_signing.revoke_trusted_publisher(fingerprint))
+
+    def test_official_publisher_pin_cannot_be_revoked(self):
+        with self.assertRaisesRegex(ValueError, "tidak dapat dicabut"):
+            tkt_signing.revoke_trusted_publisher(tkt_signing.OFFICIAL_PUBLISHER_FINGERPRINT)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
