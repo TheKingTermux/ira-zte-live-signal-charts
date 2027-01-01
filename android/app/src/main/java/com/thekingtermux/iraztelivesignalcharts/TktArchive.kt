@@ -220,6 +220,14 @@ internal object TktArchive {
             }
         }
         val signature = contents["signature.json"]?.let { JSONObject(it.toString(Charsets.UTF_8)) }
+        val declaredSignatureStatus = metadata.optJSONObject("signature")?.optString("status", "unsigned") ?: "unsigned"
+        if (signature == null) require(declaredSignatureStatus == "unsigned") {
+            "Metadata menyatakan signature tersedia, tetapi signature.json tidak ditemukan."
+        } else if (metadata.has("schema")) {
+            require(declaredSignatureStatus in setOf("present", "present-unverified", "valid")) {
+                "Status metadata tidak mengizinkan signature yang disertakan."
+            }
+        }
         val signatureStatus = TktSignature.verify(metadata, manifest, signature, trustedFingerprints)
         require(signatureStatus.valid || signatureStatus.status == "unsigned") {
             "Signature backup tidak valid: ${signatureStatus.reason ?: "verifikasi gagal"}"
