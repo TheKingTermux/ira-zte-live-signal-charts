@@ -166,12 +166,21 @@ int wmain(int argc, wchar_t** argv) {
     std::wstring root(argv[2]);
     bool scriptOk = check_script(root + L"\\sample.py");
     bool peOk = check_script(root + L"\\sample.exe", L"unsigned", L"not_applicable");
-    bool tktOk = check_tkt(root + L"\\sample.tkt", false);
-    bool encryptedOk = check_tkt(root + L"\\sample-encrypted.tkt", true);
+    const std::wstring plainTkt = root + L"\\sample.tkt";
+    const std::wstring encryptedTkt = root + L"\\sample-encrypted.tkt";
+    bool tktOk = check_tkt(plainTkt, false);
+    bool encryptedOk = check_tkt(encryptedTkt, true);
+    // These two checks are the acceptance gate: they use the Windows Property
+    // System's extension lookup, not a direct COM activation of the CLSID.
+    bool explorerTktOk = check_via_property_system(
+        plainTkt, L"CI-TKT-ARCHIVE", L"present-unverified", L"unknown");
+    bool explorerEncryptedOk = check_via_property_system(
+        encryptedTkt, L"CI-ENCRYPTED-TKT-ARCHIVE", L"present-unverified", L"unknown");
     HRESULT unregisterHr = unregisterServer();
     FreeLibrary(dll);
     CoUninitialize();
-    if (!associationOk || !scriptOk || !peOk || !tktOk || !encryptedOk || FAILED(unregisterHr)) {
+    if (!associationOk || !scriptOk || !peOk || !tktOk || !encryptedOk ||
+        !explorerTktOk || !explorerEncryptedOk || FAILED(unregisterHr)) {
         std::wcerr << L"Shell property handler COM smoke test failed: property-association=" << associationOk << L", script=" << scriptOk
                    << L", pe=" << peOk << L", tkt=" << tktOk << L", encrypted=" << encryptedOk << L"\n";
         return 1;
