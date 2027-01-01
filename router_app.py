@@ -276,6 +276,9 @@ HTML_CONTENT = """
 .ux-action:disabled{opacity:.35}
 #dashboard-main .ux-widget-enter{animation:prDUxFadeIn 260ms cubic-bezier(.2,.75,.25,1) both}
 #dashboard-main .ux-widget-leave{animation:prDUxFadeOut 180ms cubic-bezier(.2,.75,.25,1) both;pointer-events:none}
+#app-body{transition:padding 260ms cubic-bezier(.2,.75,.25,1)}
+#dashboard-main{transition:gap 260ms cubic-bezier(.2,.75,.25,1),padding 260ms cubic-bezier(.2,.75,.25,1)}
+#dashboard-main .chart-container{transition:height 260ms cubic-bezier(.2,.75,.25,1),width 260ms cubic-bezier(.2,.75,.25,1)}
 #dashboard-main .card-bg{transition:opacity 220ms,transform 220ms,padding 260ms,border-radius 260ms,box-shadow 220ms}
 #dashboard-main.ux-compact{transition:gap 260ms,padding 260ms}
 #dashboard-main.ux-compact .card-bg{transition:all 260ms cubic-bezier(.2,.75,.25,1)}
@@ -6186,8 +6189,14 @@ reconcileUsageCounters({
  function moveWidget(id,delta){
    const nodes=widgetNodes(),i=nodes.findIndex(el=>el.dataset.prDUxId===id),j=i+delta;
    if(i<0||j<0||j>=nodes.length)return;
+   const before=new Map(nodes.map(el=>[el,el.getBoundingClientRect()]));
    const a=nodes[i],b=nodes[j],parent=a.parentElement;
    if(delta<0)parent.insertBefore(a,b);else parent.insertBefore(b,a);
+   nodes.forEach(el=>{
+     const from=before.get(el),to=el.getBoundingClientRect();
+     const dx=from.left-to.left,dy=from.top-to.top;
+     if((dx||dy)&&typeof el.animate==='function')el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate(0,0)'}],{duration:240,easing:'cubic-bezier(.2,.75,.25,1)'});
+   });
    openDashboardEditor();
  }
  async function saveDashboard(){
