@@ -27,6 +27,7 @@ import ssl
 from collections import deque
 from urllib.parse import urlsplit
 from backup_manager import TktBackupManager
+from artifact_metadata import local_display, _timezone_label
 from tkt_signing import (
     get_default_signing_identity, export_public_identity, import_public_identity,
     add_trusted_publisher, revoke_trusted_publisher, list_trusted_identities,
@@ -557,7 +558,7 @@ Channel: — · Max. Association: —</div></div>
     <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true" inert>
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-                <div><h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3><p class="text-[9px] text-slate-500 mt-0.5">Zona waktu aplikasi: WIB (UTC+7) · Asia/Jakarta</p></div>
+                <div><h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3><p class="text-[9px] text-slate-500 mt-0.5">Zona waktu: otomatis mengikuti perangkat · WIB sebagai referensi</p></div>
                 <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
             </div>
             
@@ -1099,16 +1100,7 @@ Channel: — · Max. Association: —</div></div>
     </div>
 
     <script>
-        // Force every browser-localized date/time display to WIB, independent of OS timezone.
-        (function(){
-            const zone = 'Asia/Jakarta';
-            for (const method of ['toLocaleString','toLocaleDateString','toLocaleTimeString']) {
-                const original = Date.prototype[method];
-                Date.prototype[method] = function(locales, options) {
-                    return original.call(this, locales || 'id-ID', {...(options || {}), timeZone: zone});
-                };
-            }
-        })();
+        // Date formatting follows the operating system timezone; WIB is appended by shared formatters.
         window.__iraStartupEvents = window.__iraStartupEvents || [];
         window.__iraReportStartup = function(kind, detail) {
             const item = { kind: String(kind || 'event').slice(0, 80), detail: String(detail || '').slice(0, 1200) };
@@ -2714,7 +2706,7 @@ Channel: — · Max. Association: —</div></div>
                 if (!status || !status.success) throw new Error(status?.error || 'Status backup tidak tersedia.');
                 const task = status.task?.success ? 'Terjadwal' : 'Belum terjadwal';
                 const last = status.last_backup_at || 'Belum ada';
-                const next = status.next_due_epoch ? new Date(status.next_due_epoch * 1000).toLocaleString('id-ID') + ' WIB' : 'Menunggu backup pertama';
+                const next = status.next_due_epoch ? formatWibDateTime(new Date(status.next_due_epoch * 1000)) : 'Menunggu backup pertama';
                 if (node) node.textContent = 'Terakhir: ' + last + ' · Berikutnya: ' + next + ' · Tersimpan: ' + status.automatic_count + '/7 · Task Scheduler: ' + task + (status.task?.error || status.schedule_error ? ' · Jadwal: ' + (status.task?.error || status.schedule_error) : '') + (status.retention_error ? ' · Retensi: ' + status.retention_error : '') + (status.last_error ? ' · Backup error: ' + status.last_error : '');
                 const location = document.getElementById('backup-auto-location');
                 if (location) location.textContent = status.automatic_directory || '';
@@ -3116,7 +3108,7 @@ Channel: — · Max. Association: —</div></div>
         function formatReleaseDate(iso) {
             if (!iso) return '';
             try {
-                return new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB';
+                return formatWibDateTime(new Date(iso));
             } catch (error) { return ''; }
         }
 
@@ -4015,7 +4007,7 @@ persistHistoryFile(true);
                 const pcis = new Set(signalHistory.map(x => x.pci).filter(Boolean));
                 if (pcis.size > 1) score.handover += 2;
             }
-            const hour = Number(new Intl.DateTimeFormat('en-US', {hour:'2-digit', hourCycle:'h23', timeZone:'Asia/Jakarta'}).format(new Date()));
+            const hour = Number(new Intl.DateTimeFormat('en-US', {hour:'2-digit', hourCycle:'h23'}).format(new Date()));
             if (hour < 5) score.maintenance += 2;
             if (hour >= 11 && hour < 16) score.overheat += 1;
             return rankCauses(TOWER_CAUSES, score, summary, note);
@@ -4731,8 +4723,8 @@ persistHistoryFile(true);
             if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
-        // Persistent usage archive v3: calendar boundaries and timestamps use WIB (Asia/Jakarta).
-        let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
+        // Persistent usage archive v3: calendar boundaries follow the device timezone.
+        let dataUsageState={version:3,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'local',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
         let dataUsageFileLoaded=false,dataUsageSaveTimer=0,pendingUsageSnapshot=null;
         const usageAnimations={day:null,month:null},usageRenderers={};
         const USAGE_HISTORY_LIMITS={speed:30,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
@@ -5329,10 +5321,10 @@ reconcileUsageCounters({
         let dailyUptimeHistory=readLocalHistory(DAILY_UPTIME_KEY).filter(item=>item&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.day||''))).slice(0,DAILY_UPTIME_DAYS);
         let dailyUptimeSaveTimer=0;
         function dailyUptimeDateParts(timestamp){
-            const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(timestamp));
+            const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(timestamp));
             const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
             return {key:values.year+'-'+values.month+'-'+values.day,
-                nextMidnight:Date.UTC(Number(values.year),Number(values.month)-1,Number(values.day)+1)-7*60*60*1000};
+                nextMidnight:new Date(Number(values.year),Number(values.month)-1,Number(values.day)+1).getTime()};
         }
         function recordDailyUptimeSample(towerConnected,internetConnected,now=Date.now()){
             if(typeof towerConnected!=='boolean'||typeof internetConnected!=='boolean'||!Number.isFinite(now))return;
@@ -5373,7 +5365,7 @@ reconcileUsageCounters({
             for(const key of wanSafeRawKeys){const value=data?.[key];if(['string','number','boolean'].includes(typeof value))latestWanDiagnosticRaw[key]=typeof value==='string'?value.slice(0,180):value;}
             const now = new Date();
             const clockParts = new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit',
+                hour: '2-digit', minute: '2-digit',
                 second: '2-digit', hourCycle: 'h23'
             }).formatToParts(now);
             const clock = Object.fromEntries(clockParts.map(part => [part.type, part.value]));
@@ -5757,7 +5749,7 @@ reconcileUsageCounters({
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = 'ira-zte-diagnostic-' + new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).replace(/[ :]/g, '-') + '-WIB.json';
+                link.download = 'ira-zte-diagnostic-' + new Date().toLocaleString('sv-SE').replace(/[ :]/g, '-') + '.json';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             } catch (error) {
@@ -6018,14 +6010,8 @@ def _user_config_dir():
 
 
 def _format_wib_datetime(value=None):
-    """Format timestamps with Indonesian calendar conventions in WIB (UTC+7)."""
-    value = value or datetime.now(timezone.utc)
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    local = value.astimezone(timezone(timedelta(hours=7)))
-    months = ("Januari", "Februari", "Maret", "April", "Mei", "Juni",
-              "Juli", "Agustus", "September", "Oktober", "November", "Desember")
-    return f"{local.day:02d} {months[local.month - 1]} {local.year} {local:%H:%M:%S} WIB"
+    """Legacy name: format local time and append WIB outside the WIB zone."""
+    return local_display(value)
 
 
 class ErrorLog:
@@ -7042,7 +7028,7 @@ class Api:
     def backup_export_dialog(self, categories_json="[]", encrypted=False, password=""):
         try:
             categories = self._backup_categories(categories_json)
-            filename = "IRA-ZTE-Backup-" + datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d-%H%M%S") + "-WIB.tkt"
+            filename = "IRA-ZTE-Backup-" + datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S") + "-" + _timezone_label(datetime.now().astimezone()) + ".tkt"
             windows = getattr(webview, "windows", None) or []
             if not windows:
                 return {"success": False, "error": "Jendela aplikasi belum siap."}
