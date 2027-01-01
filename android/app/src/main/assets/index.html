@@ -5049,7 +5049,7 @@ reconcileUsageCounters({
             try {
                 const status=JSON.parse(AndroidBridge.getAutomaticTktBackupStatus());
                 if(!status.success)throw new Error(status.error||'Status tidak tersedia.');
-                const last=status.last_success_epoch?formatLocalAndWibDateTime(Number(status.last_success_epoch)*1000):'Belum ada backup berhasil';
+                const last=status.last_success_epoch?formatLocalAndWibDateTime(Number(status.last_success_epoch)):'Belum ada backup berhasil';
                 node.textContent='Tersimpan '+status.count+'/'+status.max_backups+' · Total '+(status.total_bytes/1024/1024).toFixed(2)+' MB · Terakhir: '+last+
                     (status.latest_file?' · '+status.latest_file:'');
             } catch(error) { node.textContent='Status backup otomatis gagal dimuat: '+(error?.message||error); }
