@@ -40,7 +40,7 @@ class PrDUxIntegrationTests(unittest.TestCase):
             "pr_d_dashboard_accordions",
             "data-accordion-list",
             "ux-dashboard-expanded",
-            "scale(.92)",
+            "duration:isMoved?340:300",
             "api.set_fullscreen(!nativeFullscreen)",
         ):
             with self.subTest(marker=marker):
