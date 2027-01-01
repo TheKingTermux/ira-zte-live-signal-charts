@@ -1128,10 +1128,23 @@ class MainActivity : Activity() {
             }
         }
 
-        @JavascriptInterface fun getChartPreference(key: String?): String = settings.getString("chart_pref_${key.orEmpty()}", "") ?: ""
+        private val portablePreferenceKeys = setOf(
+            "auto_update_check", "router_freq", "router_ping_freq", "router_theme",
+            "suppress_internet_popup", "suppress_tower_popup", "update_channel",
+            "update_hidden_series", "update_skipped_tag", "signal_history_paused",
+            "quality_history_paused", "history_pointer_details_hidden", "usage_history_paused",
+            "signal_history_paused_phase", "quality_history_paused_phase", "usage_history_paused_phase"
+        )
+
+        @JavascriptInterface fun getChartPreference(key: String?): String {
+            val safeKey = key?.takeIf { it in portablePreferenceKeys } ?: return ""
+            return settings.getString("chart_pref_$safeKey", "") ?: ""
+        }
+
         @JavascriptInterface fun setChartPreference(key: String?, value: String?): Boolean {
-            if (key.isNullOrBlank() || key.length > 64) return false
-            return settings.edit().putString("chart_pref_$key", value.orEmpty().take(16)).commit()
+            val safeKey = key?.takeIf { it in portablePreferenceKeys } ?: return false
+            val safeValue = value.orEmpty().take(4096)
+            return settings.edit().putString("chart_pref_$safeKey", safeValue).commit()
         }
 
         @JavascriptInterface
