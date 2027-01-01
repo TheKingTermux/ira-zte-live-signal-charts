@@ -83,6 +83,8 @@ internal object TktArchive {
             .put("encryption", JSONObject().put("enabled", false))
 
         val archiveMetadata = JSONObject(metadata.toString())
+            .put("schema", "org.thekingtermux.artifact-metadata")
+            .put("schema_version", 1)
             .put("app_name", "IRA ZTE Live Signal Charts")
             .put("product", "IRA ZTE Live Signal Charts")
             .put("author", author.take(120))
@@ -90,17 +92,21 @@ internal object TktArchive {
             .put("owner", author.take(120))
             .put("title", "IRA ZTE Live Signal Charts Backup")
             .put("subject", description.take(1000))
+            .put("created", exportedAt)
+            .put("modified", exportedAt)
             .put("created_at", exportedAt)
             .put("modified_at", exportedAt)
+            .put("keywords", org.json.JSONArray().put("TKT").put("Backup").put("IRA ZTE Live Signal Charts"))
+            .put("copyright", "Copyright (c) TheKingTermux")
             .put("property_schema", "org.thekingtermux.artifact-metadata/v1")
         if (archiveMetadata.optString("archive_id").isBlank()) {
             archiveMetadata.put("archive_id", "TKT-" + java.util.UUID.randomUUID().toString()
                 .replace("-", "").uppercase(Locale.ROOT).take(24))
         }
         if (!archiveMetadata.has("signature")) archiveMetadata.put("signature",
-            JSONObject().put("status", "unsigned"))
+            JSONObject().put("status", "unsigned").put("algorithm", JSONObject.NULL).put("signer", JSONObject.NULL).put("verified_at", JSONObject.NULL))
         if (!archiveMetadata.has("trust")) archiveMetadata.put("trust",
-            JSONObject().put("status", "not_applicable"))
+            JSONObject().put("status", "not_applicable").put("authority", JSONObject.NULL).put("reason", JSONObject.NULL))
         val signature = signingIdentity?.let { identity ->
             archiveMetadata.put("signer", JSONObject()
                 .put("display_name", identity.displayName)
@@ -110,7 +116,8 @@ internal object TktArchive {
             archiveMetadata.put("signature", JSONObject()
                 .put("status", "valid")
                 .put("algorithm", "Ed25519")
-                .put("signer", identity.displayName))
+                .put("signer", identity.displayName)
+                .put("verified_at", JSONObject.NULL))
             archiveMetadata.put("trust", JSONObject()
                 .put("status", "unknown")
                 .put("authority", JSONObject.NULL)
