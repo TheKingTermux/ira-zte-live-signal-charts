@@ -255,6 +255,21 @@ HTML_CONTENT = """
 #router-additional-content.ux-dashboard-expanded,#accordion-content.ux-dashboard-expanded{max-height:5000px!important;opacity:1!important;overflow:hidden;transition:max-height 420ms cubic-bezier(.2,.75,.25,1),opacity 300ms ease}
 #router-additional-content.ux-dashboard-collapsed,#accordion-content.ux-dashboard-collapsed{max-height:0!important;opacity:0!important;overflow:hidden;transition:max-height 360ms cubic-bezier(.2,.75,.25,1),opacity 260ms ease}
 #router-additional-data,#accordion-content{transition:width 360ms cubic-bezier(.2,.75,.25,1),max-height 420ms cubic-bezier(.2,.75,.25,1)}
+/* Unified, ultra-smooth dashboard accordion shells */
+#dashboard-main [data-ux-accordion-widget]{position:relative;overflow:hidden;transition:background-color 720ms cubic-bezier(.16,1,.3,1),border-color 720ms cubic-bezier(.16,1,.3,1),box-shadow 720ms cubic-bezier(.16,1,.3,1),border-radius 720ms cubic-bezier(.16,1,.3,1),padding 720ms cubic-bezier(.16,1,.3,1)}
+#dashboard-main [data-ux-accordion-widget]>.ux-accordion-header{width:100%;display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:0;max-height:0;opacity:0;overflow:hidden;pointer-events:none;transform:translateY(-5px);border:0;background:transparent;color:#67e8f9;font-size:11px;font-weight:800;letter-spacing:.045em;text-align:left;transition:max-height 760ms cubic-bezier(.16,1,.3,1),opacity 680ms cubic-bezier(.16,1,.3,1),transform 760ms cubic-bezier(.16,1,.3,1),padding 760ms cubic-bezier(.16,1,.3,1)}
+#dashboard-main [data-ux-accordion-widget].ux-is-collapsed>.ux-accordion-header{max-height:54px;opacity:1;pointer-events:auto;transform:translateY(0);padding:10px 12px}
+#dashboard-main .ux-accordion-arrow{display:inline-block;color:#94a3b8;transition:transform 760ms cubic-bezier(.16,1,.3,1),color 680ms ease}
+#dashboard-main [data-ux-accordion-content]{max-height:6000px;opacity:1;overflow:hidden;transform:translateY(0);transition:max-height 900ms cubic-bezier(.16,1,.3,1),opacity 700ms cubic-bezier(.16,1,.3,1),transform 900ms cubic-bezier(.16,1,.3,1)}
+#dashboard-main [data-ux-accordion-content].ux-dashboard-collapsed{max-height:0!important;opacity:0;transform:translateY(-7px);pointer-events:none}
+#dashboard-main [data-ux-accordion-widget].ux-is-collapsed{background:rgba(15,23,42,.94)!important;border:1px solid rgba(51,65,85,.78)!important;border-radius:14px!important;box-shadow:0 8px 22px rgba(0,0,0,.12)!important;padding:0!important}
+#dashboard-main [data-ux-accordion-widget].ux-is-expanded{background:transparent!important;border-color:transparent!important;box-shadow:none!important;border-radius:0!important;padding:0!important}
+#dashboard-main #router-additional-data.ux-is-expanded>button,#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-expanded>button{max-height:0!important;opacity:0!important;padding-top:0!important;padding-bottom:0!important;pointer-events:none;overflow:hidden;transition:max-height 760ms cubic-bezier(.16,1,.3,1),opacity 680ms ease,padding 760ms cubic-bezier(.16,1,.3,1)}
+#dashboard-main #router-additional-data.ux-is-expanded{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-expanded{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content{max-height:6000px!important;transition:max-height 900ms cubic-bezier(.16,1,.3,1),opacity 700ms ease}
+#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content.ux-dashboard-collapsed{max-height:0!important}
+@media(prefers-reduced-motion:reduce){#dashboard-main [data-ux-accordion-widget],#dashboard-main [data-ux-accordion-widget] *{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 #dashboard-main.ux-compact{gap:.35rem!important}
 #dashboard-main.ux-compact .card-bg{padding:.3rem .55rem!important;border-radius:.55rem!important}
 #dashboard-main.ux-compact .chart-container{height:2.1rem!important}
@@ -6105,7 +6120,7 @@ reconcileUsageCounters({
 /* PR D — Windows-first dashboard and UX controls. */
 (function(){
  const PREFIX='ira_pr_d_';
- const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{routerAdditional:true,signalCriteria:true}};
+ const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{signalCharts:true,towerNetwork:true,routerAdditional:true,signalCriteria:true}};
  let uxState={...DEFAULTS};
  const safeJson=(v,f)=>{try{return JSON.parse(v)}catch(_){return f}};
  function logUx(event,details){
@@ -6168,20 +6183,57 @@ reconcileUsageCounters({
    });
    document.getElementById('dashboard-main').classList.toggle('ux-compact',!!uxState.compact);
  }
+ function setupAccordionWidgets(){
+   const root=document.getElementById('dashboard-main');if(!root)return;
+   const nodes=widgetNodes();
+   const charts=nodes.find(el=>el.querySelector&&el.querySelector('#chartRsrp'));
+   const tower=nodes.find(el=>(el.innerText||'').includes('TOWER & NETWORK INFORMATION'));
+   const makeHeader=(widget,key,title)=>{
+     if(!widget||widget.querySelector('[data-ux-accordion-toggle]'))return;
+     const button=document.createElement('button');button.type='button';button.className='ux-accordion-header';button.dataset.uxAccordionToggle=key;button.setAttribute('aria-expanded','true');
+     const label=document.createElement('span');label.textContent=title;
+     const arrow=document.createElement('span');arrow.className='ux-accordion-arrow';arrow.textContent='⌄';arrow.dataset.uxAccordionArrow=key;
+     button.append(label,arrow);button.addEventListener('click',()=>setAccordionState(key,!uxState.accordions[key],true));widget.insertBefore(button,widget.firstChild);
+   };
+   const wrapRest=(widget,exclude)=>{
+     if(!widget||widget.querySelector(':scope > [data-ux-accordion-content]'))return;
+     const content=document.createElement('div');content.dataset.uxAccordionContent='';
+     const moving=Array.from(widget.childNodes).filter(node=>node!==exclude);
+     moving.forEach(node=>content.appendChild(node));widget.appendChild(content);
+   };
+   if(charts){charts.dataset.uxAccordionWidget='signalCharts';makeHeader(charts,'signalCharts','5G SIGNAL CHARTS');wrapRest(charts,null);}
+   if(tower){
+     tower.dataset.uxAccordionWidget='towerNetwork';
+     const oldTitle=tower.querySelector('h2');if(oldTitle)oldTitle.remove();
+     makeHeader(tower,'towerNetwork','TOWER & NETWORK INFORMATION');wrapRest(tower,null);
+   }
+   const router=document.getElementById('router-additional-data');if(router)router.dataset.uxAccordionWidget='routerAdditional';
+   const criteriaContent=document.getElementById('accordion-content');
+   const criteria=criteriaContent&&criteriaContent.parentElement;
+   if(criteria){criteria.dataset.uxAccordionWidget='signalCriteria';const button=criteria.querySelector('button[onclick="toggleAccordion()"],button#signal-criteria-toggle');if(button){button.id='signal-criteria-toggle';button.dataset.uxAccordionToggle='signalCriteria';button.dataset.uxAccordionArrowTarget='accordion-arrow';}}
+ }
  function setAccordionState(key,expanded,persist=true){
-   const config={routerAdditional:{content:'router-additional-content',toggle:'router-additional-toggle',arrow:'router-additional-arrow'},signalCriteria:{content:'accordion-content',toggle:'signal-criteria-toggle',arrow:'accordion-arrow'}}[key];
+   const config={
+     signalCharts:{widget:'signalCharts',content:'[data-ux-accordion-content]',toggle:'[data-ux-accordion-toggle]',arrow:'[data-ux-accordion-arrow]'},
+     towerNetwork:{widget:'towerNetwork',content:'[data-ux-accordion-content]',toggle:'[data-ux-accordion-toggle]',arrow:'[data-ux-accordion-arrow]'},
+     routerAdditional:{widget:'routerAdditional',content:'#router-additional-content',toggle:'#router-additional-toggle',arrow:'#router-additional-arrow'},
+     signalCriteria:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'}
+   }[key];
    if(!config)return;
    uxState.accordions[key]=!!expanded;
-   const content=document.getElementById(config.content),toggle=document.getElementById(config.toggle),arrow=document.getElementById(config.arrow);
-   if(content){content.classList.toggle('open',!!expanded);content.classList.toggle('ux-dashboard-expanded',!!expanded);content.classList.toggle('ux-dashboard-collapsed',!expanded);}
+   const widget=document.querySelector('[data-ux-accordion-widget="'+config.widget+'"]');
+   const content=widget&&widget.querySelector(config.content);
+   const toggle=widget&&widget.querySelector(config.toggle);
+   const arrow=widget&&widget.querySelector(config.arrow);
+   if(widget){widget.classList.toggle('ux-is-expanded',!!expanded);widget.classList.toggle('ux-is-collapsed',!expanded);}
+   if(content){content.classList.toggle('open',!!expanded);content.classList.toggle('ux-dashboard-expanded',!!expanded);content.classList.toggle('ux-dashboard-collapsed',!expanded);content.setAttribute('aria-hidden',String(!expanded));}
    if(toggle)toggle.setAttribute('aria-expanded',String(!!expanded));
    if(arrow)arrow.style.transform=expanded?'rotate(180deg)':'rotate(0deg)';
    if(persist)saveUx('pr_d_dashboard_accordions',uxState.accordions);
    logUx('dashboard_accordion_'+key,expanded?'expanded':'collapsed');
  }
  function applyAccordionLayout(){
-   setAccordionState('routerAdditional',uxState.accordions.routerAdditional,false);
-   setAccordionState('signalCriteria',uxState.accordions.signalCriteria,false);
+   ['signalCharts','towerNetwork','routerAdditional','signalCriteria'].forEach(key=>setAccordionState(key,uxState.accordions[key]!==false,false));
  }
  function collectLayout(){
    return widgetNodes().map((el,i)=>({id:el.dataset.prDUxId||('widget-'+i),label:widgetLabel(el,i),visible:el.dataset.uxHidden!=='1'}));
@@ -6206,6 +6258,8 @@ reconcileUsageCounters({
    });
    const accordionList=panel.querySelector('[data-accordion-list]');
    if(accordionList){accordionList.textContent='';[
+     {key:'signalCharts',label:'5G Signal Charts'},
+     {key:'towerNetwork',label:'Tower and Network Information'},
      {key:'routerAdditional',label:'Data Router Tambahan'},
      {key:'signalCriteria',label:'Kriteria Penilaian Kualitas Sinyal 5G'}
    ].forEach(item=>{
@@ -6339,9 +6393,9 @@ reconcileUsageCounters({
    await loadUxState();
    const root=document.getElementById('dashboard-main');
    if(root)Array.from(root.children).forEach((el,i)=>{if(!el.dataset.prDUxId){el.dataset.prDUxId='widget-'+i;el.dataset.prDUxOriginal=String(i);}});
-   installControls();applyLayout();applyAccordionLayout();
+   installControls();applyLayout();setupAccordionWidgets();applyAccordionLayout();
    const routerToggle=document.getElementById('router-additional-toggle');if(routerToggle){routerToggle.removeAttribute('onclick');routerToggle.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
-   const criteriaToggle=document.querySelector('button[onclick="toggleAccordion()"]');if(criteriaToggle){criteriaToggle.id='signal-criteria-toggle';criteriaToggle.setAttribute('aria-controls','accordion-content');criteriaToggle.removeAttribute('onclick');criteriaToggle.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));}
+   const criteriaToggle=document.getElementById('signal-criteria-toggle');if(criteriaToggle){criteriaToggle.setAttribute('aria-controls','accordion-content');criteriaToggle.removeAttribute('onclick');criteriaToggle.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));}
    updateNoticeBadge();
    logUx('initialized','D1–D4 Windows UX controls initialized.');
    if(window.pywebview&&window.pywebview.api)hydrateUxFromBridge().catch(e=>logUx('hydrate_failed',String(e&&e.message||e)));
