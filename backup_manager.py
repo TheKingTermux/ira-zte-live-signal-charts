@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
 from tkt_signing import create_signature, get_default_signing_identity, verify_signature, load_trusted_fingerprints
-from artifact_metadata import canonical_metadata
+from artifact_metadata import canonical_metadata, local_now, _timezone_label
 
 FORMAT_ID = "ira-zte-live-signal-charts-backup"
 SCHEMA_VERSION = 1
@@ -63,11 +63,8 @@ SENSITIVE_KEY_PARTS = ("password", "passwd", "cookie", "token", "secret",
                        "credential", "authorization", "apikey", "privatekey", "session")
 
 
-WIB = timezone(timedelta(hours=7), name="WIB")
-
-
 def _wib_now():
-    return datetime.now(WIB).isoformat(timespec="seconds")
+    return local_now()
 
 
 def _canonical(value):
@@ -854,7 +851,7 @@ class TktBackupManager:
                 raise ValueError("Tidak ada file data yang dapat dipulihkan.")
             if mode == "replace":
                 self.recovery_dir.mkdir(parents=True, exist_ok=True)
-                recovery_stamp = datetime.now(WIB).strftime("%Y%m%d-%H%M%S") + "-WIB" + f"-{time.time_ns() % 1_000_000_000:09d}"
+                recovery_stamp = datetime.now().astimezone().strftime("%Y%m%d-%H%M%S") + "-" + _timezone_label(datetime.now().astimezone()) + f"-{time.time_ns() % 1_000_000_000:09d}"
                 recovery = self.recovery_dir / f"pre-restore-{recovery_stamp}.tkt"
                 self.export(recovery, categories=set(KNOWN_FILES.values()))
             before = {name: (paths[name].read_bytes() if paths[name].is_file() else None) for name in staged}
@@ -1096,7 +1093,7 @@ class TktBackupManager:
         self.auto_dir.mkdir(parents=True, exist_ok=True)
         for path in sorted(self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"), key=lambda p: p.stat().st_mtime, reverse=True):
             files.append({"name": path.name, "path": str(path), "size_bytes": path.stat().st_size,
-                          "modified_at": datetime.fromtimestamp(path.stat().st_mtime, WIB).isoformat(timespec="seconds")})
+                          "modified_at": datetime.fromtimestamp(path.stat().st_mtime).astimezone().isoformat(timespec="seconds")})
         task = {"success": False, "supported": os.name == "nt", "error": "Belum diperiksa."}
         if os.name == "nt":
             try:
