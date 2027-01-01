@@ -27,7 +27,7 @@ internal object TktSignature {
             .put("signature", signer.generateSignature().hex())
     }
 
-    fun verify(metadata: JSONObject, manifest: JSONObject, signature: JSONObject?): Result {
+    fun verify(metadata: JSONObject, manifest: JSONObject, signature: JSONObject?, trustedFingerprints: Set<String> = emptySet()): Result {
         if (signature == null) return Result("unsigned", false, false, reason = "Archive tidak memiliki signature.")
         return try {
             require(signature.optString("format") == FORMAT && signature.optString("algorithm") == "Ed25519") {
@@ -53,7 +53,7 @@ internal object TktSignature {
             val payload = signaturePayload(metadata, manifest)
             verifier.update(payload, 0, payload.size)
             require(verifier.verifySignature(signed)) { "Signature Ed25519 tidak valid." }
-            val trusted = fingerprint == OFFICIAL_FINGERPRINT
+            val trusted = fingerprint == OFFICIAL_FINGERPRINT || fingerprint in trustedFingerprints
             Result(if (trusted) "trusted" else "valid_untrusted", true, trusted, fingerprint)
         } catch (error: Exception) {
             Result("invalid", false, false, reason = error.message ?: "Verifikasi signature gagal.")
