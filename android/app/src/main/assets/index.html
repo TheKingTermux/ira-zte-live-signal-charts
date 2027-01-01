@@ -4165,7 +4165,7 @@ Channel: — · Max. Association: —</div></div>
                 const identity=status.identity||{};
                 const trusted=status.trusted_publishers||[];
                 node.textContent=(identity.display_name||'Android Personal')+' · '+(identity.fingerprint||'Fingerprint tidak tersedia')+
-                    '\\nPublisher dipercaya: '+trusted.map(item=>(item.display_name||'Personal')+' ('+String(item.fingerprint||'').slice(0,12)+'…)').join(', ');
+                    '\nPublisher dipercaya: '+trusted.map(item=>(item.display_name||'Personal')+' ('+String(item.fingerprint||'').slice(0,12)+'…)').join(', ');
             } catch(error) { node.textContent='Gagal memuat identitas: '+(error?.message||error); }
         }
         function exportAndroidTktPublicIdentity() {
