@@ -400,6 +400,15 @@ class TktBackupManager:
                 signer_name=signing_identity.get("display_name"),
                 signer_fingerprint=signing_identity.get("fingerprint"),
             )
+            if signing_identity.get("_selection_warning"):
+                self._log_event(
+                    "official_key_mismatch_personal_fallback",
+                    "Kunci lokal pada slot official tidak cocok dengan fingerprint publisher; backup memakai identitas personal terpisah. File lama dipertahankan untuk diagnosis.",
+                    level="warning",
+                    identity_type=signing_identity.get("identity_type"),
+                    signer_fingerprint=signing_identity.get("fingerprint"),
+                    reason=signing_identity.get("_selection_warning"),
+                )
         signer_name = (signing_identity or {}).get("display_name") or owner_name
         archive_id = "TKT-" + secrets.token_hex(12).upper()
         canonical = canonical_metadata(
