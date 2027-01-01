@@ -11,12 +11,6 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 
@@ -82,10 +76,6 @@ internal class TktAutoBackupWorker(
         private const val KEY_LAST_FILE = "last_backup"
         private const val DAY_MS = 24L * 60L * 60L * 1000L
         private const val MAX_BACKUPS = 7
-        private val DATA_FILES = listOf(
-            "config.json", "history.json", "device.json", "keylog.json",
-            "data_usage.json", "wan_diagnostics.json"
-        )
     }
 }
 
