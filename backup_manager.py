@@ -854,7 +854,7 @@ class TktBackupManager:
                 raise ValueError("Tidak ada file data yang dapat dipulihkan.")
             if mode == "replace":
                 self.recovery_dir.mkdir(parents=True, exist_ok=True)
-                recovery_stamp = datetime.now(WIB).strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
+                recovery_stamp = datetime.now(WIB).strftime("%Y%m%d-%H%M%S") + "-WIB" + f"-{time.time_ns() % 1_000_000_000:09d}"
                 recovery = self.recovery_dir / f"pre-restore-{recovery_stamp}.tkt"
                 self.export(recovery, categories=set(KNOWN_FILES.values()))
             before = {name: (paths[name].read_bytes() if paths[name].is_file() else None) for name in staged}
