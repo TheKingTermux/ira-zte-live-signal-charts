@@ -368,13 +368,18 @@
         </div>
 
         <!-- Ping latency graph -->
-        <div class="card-bg bg-slate-900/90 border border-slate-800/80 p-3 rounded-xl shadow-md">
-            <div class="flex items-center justify-between gap-2 mb-2">
-                <h2 id="ping-chart-title" class="text-xs font-bold text-cyan-400">📈 Ping Latency (1.1.1.1) — setiap 2 detik</h2>
-                <span id="ping-live-value" class="text-xs font-bold text-fuchsia-300">Menunggu ping…</span>
+        <details id="ping-chart-dropdown" open class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <summary class="list-none cursor-pointer select-none p-3 flex items-center justify-between gap-2">
+                <div class="flex items-center justify-between gap-2 min-w-0 flex-1">
+                    <h2 id="ping-chart-title" class="text-xs font-bold text-cyan-400 truncate">📈 Ping Latency (1.1.1.1) — setiap 2 detik</h2>
+                    <span id="ping-live-value" class="text-xs font-bold text-fuchsia-300 shrink-0">Menunggu ping…</span>
+                </div>
+                <span class="text-slate-400 shrink-0">▼</span>
+            </summary>
+            <div class="px-3 pb-3">
+                <div class="chart-container chart-full h-20"><canvas id="chartPing"></canvas></div>
             </div>
-            <div class="chart-container chart-full h-20"><canvas id="chartPing"></canvas></div>
-        </div>
+        </details>
 
         <!-- Tower Information Panel (Added Cell ID 5G & Internet Status) -->
         <div class="card-bg bg-slate-900/90 border border-slate-800/80 p-3 rounded-xl shadow-md">
@@ -428,11 +433,12 @@
         </div>
 
         <!-- Signal Rating Criteria Reference Table -->
-        <div class="card-bg bg-slate-900/90 border border-slate-800/80 p-3 rounded-xl shadow-md">
-            <h2 class="text-xs font-bold text-cyan-400 mb-2 flex items-center gap-1.5">
-                📊 Kriteria Penilaian Kualitas Sinyal 5G
-            </h2>
-            <div class="overflow-x-auto">
+        <details id="signal-criteria-dropdown" open class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
+            <summary class="list-none cursor-pointer select-none p-3 flex items-center justify-between gap-2 text-xs font-bold text-cyan-400">
+                <span>📊 Kriteria Penilaian Kualitas Sinyal 5G</span>
+                <span class="text-slate-400 transition-transform">▼</span>
+            </summary>
+            <div class="px-3 pb-3"><div class="overflow-x-auto">
                 <table class="w-full text-left text-[10px] text-slate-300 border-collapse">
                     <thead>
                         <tr class="border-b border-slate-800 text-slate-400 uppercase">
@@ -474,10 +480,8 @@
                         </tr>
                     </tbody>
                 </table>
-            </div>
-        </div>
-
-        
+            </div></div>
+        </details>
 
         <div id="router-additional-data" class="card-bg bg-slate-900/90 border border-slate-800/80 rounded-xl shadow-md overflow-hidden">
             <button id="router-additional-toggle" type="button" aria-controls="router-additional-content" aria-expanded="false" onclick="toggleRouterAdditional()" class="relative z-20 isolate w-full min-h-[38px] p-2.5 flex justify-between items-center text-xs font-bold text-cyan-400 bg-slate-900/50 hover:bg-slate-800/50 transition-colors cursor-pointer pointer-events-auto">
