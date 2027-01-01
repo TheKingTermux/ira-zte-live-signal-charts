@@ -557,7 +557,7 @@ Channel: — · Max. Association: —</div></div>
     <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true" inert>
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-                <h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3>
+                <div><h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3><p class="text-[9px] text-slate-500 mt-0.5">Zona waktu aplikasi: WIB (UTC+7) · Asia/Jakarta</p></div>
                 <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
             </div>
             
@@ -876,7 +876,7 @@ Channel: — · Max. Association: —</div></div>
                     </section>
                     <section class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-2">
                         <h4 class="text-[11px] font-bold text-violet-300">Automatic Backup · Retention 7</h4>
-                        <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup setiap hari pukul 00.00 dan saat user login; backup berikutnya dibuat 24 jam setelah backup otomatis terakhir. Jika perangkat mati atau jadwal terlewat, tugas catch-up berjalan saat login berikutnya atau aplikasi dibuka. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
+                        <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup setiap hari pukul 00.00 WIB dan saat user login; backup berikutnya dibuat 24 jam setelah backup otomatis terakhir. Jika perangkat mati atau jadwal terlewat, tugas catch-up berjalan saat login berikutnya atau aplikasi dibuka. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
                         <p id="backup-auto-status" class="text-[10px] text-slate-300 break-words">Memeriksa status…</p>
                         <p id="backup-auto-location" class="text-[9px] text-slate-500 break-all"></p>
                         <div class="grid grid-cols-2 gap-2">
