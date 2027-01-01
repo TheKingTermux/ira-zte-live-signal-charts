@@ -70,14 +70,19 @@ class ErrorLog(private val maxEntries: Int = 200) {
     private val entries = ArrayList<JSONObject>()
     private val index = HashMap<String, JSONObject>()
     private var sequence = 0
-    private val secretName = Regex("authorization|cookie|token|password|secret|api[-_]?key", RegexOption.IGNORE_CASE)
+    private val secretName = Regex("authorization|cookie|token|password|secret|api[-_]?key|private[_-]?key|session", RegexOption.IGNORE_CASE)
+    private val secretValue = Regex("(password|token|cookie|authorization|secret|api[-_]?key|private[_-]?key|session[_-]?token)(\\s*[=:]\\s*)[\"']?[^,\\s\"'&}]+", RegexOption.IGNORE_CASE)
+    private val bearerValue = Regex("Bearer\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE)
+
+    private fun sanitizeText(value: String): String =
+        bearerValue.replace(secretValue.replace(value.take(600), "$1$2[REDACTED]"), "Bearer [REDACTED]")
 
     private fun clean(value: Any?, depth: Int = 0): Any? {
         if (depth > 4) return "…"
         return when (value) {
             null -> JSONObject.NULL
             is Boolean, is Int, is Long, is Double, is Float -> value
-            is String -> if (value.length <= 600) value else value.substring(0, 600) + "…"
+            is String -> sanitizeText(value)
             is Map<*, *> -> JSONObject().also { out ->
                 for ((key, item) in value.entries.take(60)) {
                     val name = key.toString()
