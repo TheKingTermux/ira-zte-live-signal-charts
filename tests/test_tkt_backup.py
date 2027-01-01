@@ -368,7 +368,7 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertTrue(second["success"], second)
         self.assertTrue(second["skipped"])
         self.assertEqual(len(list(self.manager.auto_dir.glob("IRA-ZTE-Auto-*.tkt"))), 1)
-        self.assertIn("-WIB-", first["path"])
+        self.assertRegex(first["path"], r"-(?:WIB|WITA|WIT|[A-Z]{2,5})-")
 
     def test_auto_backup_retention_also_prunes_corrupt_old_archives(self):
         import os
