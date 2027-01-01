@@ -2065,17 +2065,24 @@ class MainActivity : Activity() {
 
         private fun buildRouterData(): String {
             val data = JSONObject()
+            val targetIp = routerIp()
             try {
-                val telemetry = requestRouter(routerIp(), 3000)
-                if (telemetry != null) {
+                val telemetry = requestRouter(targetIp, 5000)
+                if (telemetry != null && telemetry.length() > 0) {
                     val keys = telemetry.keys()
                     while (keys.hasNext()) { val key = keys.next(); data.put(key, telemetry.opt(key)) }
+                    data.put("_router_fetch_ok", true)
                 } else {
-                    errorLog.add("router", "unrecognized_response", "Balasan router tidak dikenali (bukan data zte_nwinfo_api)",
-                        mapOf("router_ip" to routerIp()), dedupeKey = "router:unrecognized:${routerIp()}")
+                    val detail = "Router tidak mengembalikan data telemetry yang dikenali. Periksa koneksi lokal, alamat router, dan endpoint ubus."
+                    errorLog.add("router", "unrecognized_response", detail,
+                        mapOf("router_ip" to targetIp), dedupeKey = "router:unrecognized:$targetIp")
+                    data.put("_router_fetch_ok", false)
+                    data.put("_router_error", detail)
                 }
             } catch (e: Exception) {
-                logError("router", "get_router_data", e, mapOf("router_ip" to routerIp(), "timeout_ms" to 3000))
+                logError("router", "get_router_data", e, mapOf("router_ip" to targetIp, "timeout_ms" to 5000))
+                data.put("_router_fetch_ok", false)
+                data.put("_router_error", "Request router gagal: ${e.javaClass.simpleName}. Periksa koneksi lokal dan izin akses jaringan.")
             }
             data.put("internet_ok", internetState())
             return data.toString()
@@ -2088,9 +2095,23 @@ class MainActivity : Activity() {
         // Mengambil data di thread latar lalu mengirim hasilnya ke window.onRouterData (tanpa memblokir UI).
         @JavascriptInterface
         fun requestRouterData() {
-            if (!routerFetchBusy.compareAndSet(false, true)) return
+            if (!routerFetchBusy.compareAndSet(false, true)) {
+                val busyResult = JSONObject()
+                    .put("_router_fetch_ok", false)
+                    .put("_router_error", "Pengambilan data router sebelumnya masih berjalan. Coba lagi sebentar.")
+                    .put("internet_ok", internetState())
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onRouterData && window.onRouterData($busyResult);", null)
+                }
+                return
+            }
             Thread {
-                val json = try { buildRouterData() } catch (e: Exception) { logError("router", "request_router_data", e); "{}" }
+                val json = try { buildRouterData() } catch (e: Exception) {
+                    logError("router", "request_router_data", e)
+                    JSONObject().put("_router_fetch_ok", false)
+                        .put("_router_error", "Pengambilan data router gagal: ${e.javaClass.simpleName}.")
+                        .put("internet_ok", internetState()).toString()
+                }
                 routerFetchBusy.set(false)
                 val script = "window.onRouterData && window.onRouterData($json);"
                 runOnUiThread { webView.evaluateJavascript(script, null) }
