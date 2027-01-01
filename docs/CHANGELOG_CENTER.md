@@ -1,6 +1,6 @@
 # PR D — Dashboard & UX (Windows EXE first)
 
-PR D is implemented and stabilized on **Windows Python/Portable EXE/Installer first**. Android APK feature work is deliberately deferred until the Windows implementation, storage model, and interaction patterns are stable.
+PR D is being implemented and validated on **Windows Python/Portable EXE/Installer first**. Android APK feature work is deliberately deferred until the Windows implementation, storage model, and interaction patterns are stable.
 
 ## PR D scope
 
@@ -25,6 +25,17 @@ All five workstreams stay together in PR #90:
 ## Android follow-up phase
 
 After the Windows EXE implementation is complete and stable, port D1–D5 to Android APK in a dedicated follow-up phase. Reuse the established data contract and behavior, then adapt navigation, touch interactions, screen constraints, native lifecycle, and persistence to Android. Android parity/runtime validation is intentionally deferred and is not a blocker for the Windows-first PR D milestone.
+
+## D1–D4 Windows implementation
+
+The Windows frontend now includes:
+- **D1 Custom Dashboard:** reorder top-level dashboard sections, hide/show sections, reset the default layout, and persist the layout through the existing `ui_settings` configuration API.
+- **D2 Compact Mode:** toggle denser dashboard spacing and chart height; persist the preference and dispatch resize events.
+- **D3 Fullscreen:** use the WebView fullscreen API with a graceful unsupported-runtime fallback and chart resize notifications.
+- **D4 Notification Center:** category filters, local persistent history, read/unread state, mark-all-read, clear-history, and short-window duplicate suppression. Notification text is rendered with DOM text nodes. History is capped at 200 entries.
+- All controls write lifecycle and failure diagnostics through the existing startup/debug reporting path. No credentials or router secrets are stored in notification content by these controls.
+
+These are initial Windows-first implementations and still require real Windows EXE interaction testing, including persistence across restart, DPI/window sizing, fullscreen behavior, and notification lifecycle coverage.
 
 ## Changelog feed
 
