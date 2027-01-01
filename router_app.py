@@ -860,6 +860,16 @@ Channel: — · Max. Association: —</div></div>
                         </div>
                         <p id="backup-operation-status" class="text-[10px] text-slate-400 min-h-[18px] break-words">Belum ada operasi backup.</p>
                     </section>
+                    <section class="rounded-xl border border-emerald-900/50 bg-slate-950/50 p-3 space-y-2">
+                        <div><h4 class="text-[11px] font-bold text-emerald-300">Signing Identity · Ed25519</h4><p class="text-[10px] text-slate-400 mt-1">Setiap pengguna memiliki identitas sendiri. Private key disimpan di secure storage perangkat dan tidak pernah diekspor. Bagikan hanya public identity.</p></div>
+                        <pre id="backup-identity-status" class="whitespace-pre-wrap break-all rounded-lg border border-slate-800 bg-slate-900/70 p-2 text-[9px] text-slate-300">Memuat identitas…</pre>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="exportTktPublicIdentity()" class="bg-emerald-800 hover:bg-emerald-700 text-white text-[10px] font-semibold px-3 py-2 rounded-lg">Ekspor Public Identity</button>
+                            <button onclick="importTktPublicIdentity()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Import &amp; Trust Identity</button>
+                        </div>
+                        <button onclick="revokeTktPublicIdentity()" class="w-full bg-rose-950/60 hover:bg-rose-900 text-rose-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Cabut Trust Identity</button>
+                        <p class="text-[9px] text-slate-500">Trust hanya diberikan setelah fingerprint 64 karakter diverifikasi melalui jalur terpisah. Identitas publisher resmi yang dipin tidak dapat dicabut.</p>
+                    </section>
                     <section class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-2">
                         <h4 class="text-[11px] font-bold text-violet-300">Automatic Backup · Retention 7</h4>
                         <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup setiap hari pukul 00.00 dan saat user login; backup berikutnya dibuat 24 jam setelah backup otomatis terakhir. Jika perangkat mati atau jadwal terlewat, tugas catch-up berjalan saat login berikutnya atau aplikasi dibuka. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
@@ -2681,6 +2691,7 @@ Channel: — · Max. Association: —</div></div>
         }
         async function loadBackupStatus() {
             const api = window.pywebview && window.pywebview.api;
+            loadTktIdentityStatus();
             if (!api || typeof api.backup_status !== 'function') return;
             const node = document.getElementById('backup-auto-status');
             if (node) node.textContent = 'Memeriksa status backup otomatis…';
@@ -2696,6 +2707,72 @@ Channel: — · Max. Association: —</div></div>
             } catch (error) {
                 if (node) node.textContent = 'Status backup otomatis gagal dimuat: ' + (error.message || error);
             }
+        }
+        async function loadTktIdentityStatus() {
+            const api = window.pywebview && window.pywebview.api;
+            const node = document.getElementById('backup-identity-status');
+            if (!api || !node) return;
+            try {
+                const result = await api.backup_identity_status();
+                if (!result?.success) throw new Error(result?.error || 'Identity belum tersedia.');
+                const identity = result.identity || {};
+                const trusted = result.trusted || [];
+                node.textContent = [
+                    'Identitas aktif: ' + (identity.display_name || 'Personal'),
+                    'Tipe: ' + (identity.identity_type || 'personal'),
+                    'Fingerprint: ' + (identity.fingerprint || '—'),
+                    '',
+                    'Trusted identities (' + trusted.length + '):',
+                    ...trusted.map(item => (item.display_name || 'Personal') + ' · ' + item.identity_type + '\\n' + item.fingerprint + (item.pinned ? ' · PINNED' : ''))
+                ].join('\\n');
+            } catch (error) {
+                node.textContent = 'Identity status: ' + (error.message || error);
+            }
+        }
+        async function exportTktPublicIdentity() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            try {
+                const result = await api.backup_identity_export_dialog();
+                if (result?.cancelled) return backupStatusText('Ekspor public identity dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Ekspor identity gagal.');
+                backupStatusText('Public identity berhasil diekspor. Private key tidak disertakan.');
+                await loadTktIdentityStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function importTktPublicIdentity() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            try {
+                const result = await api.backup_identity_import_dialog();
+                if (result?.cancelled) return backupStatusText('Import public identity dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Import identity gagal.');
+                const identity = result.identity || {};
+                const fingerprint = identity.fingerprint || '';
+                const entered = window.prompt(
+                    'Verifikasi fingerprint melalui jalur terpisah, lalu ketik fingerprint lengkap untuk mempercayai ' +
+                    (identity.display_name || 'identity') + ':\\n\\n' + fingerprint
+                );
+                if (!entered) return backupStatusText('Trust identity dibatalkan.');
+                const trusted = await api.backup_identity_trust_pending(entered);
+                if (!trusted?.success) throw new Error(trusted?.error || 'Trust identity gagal.');
+                backupStatusText('Identity berhasil dipercaya: ' + (identity.display_name || 'Personal'));
+                await loadTktIdentityStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function revokeTktPublicIdentity() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            const fingerprint = window.prompt('Masukkan fingerprint lengkap identity personal yang ingin dicabut:');
+            if (!fingerprint) return;
+            const confirmed = window.prompt('Ketik ulang fingerprint untuk konfirmasi pencabutan:');
+            if (!confirmed) return;
+            try {
+                const result = await api.backup_identity_revoke(fingerprint, confirmed);
+                if (!result?.success) throw new Error(result?.error || 'Pencabutan trust gagal.');
+                backupStatusText(result.revoked ? 'Trust identity berhasil dicabut.' : 'Fingerprint tidak ditemukan.');
+                await loadTktIdentityStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
         }
         async function exportTktBackup() {
             const api = window.pywebview && window.pywebview.api;
