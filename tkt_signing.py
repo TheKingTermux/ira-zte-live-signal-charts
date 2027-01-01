@@ -15,6 +15,9 @@ from typing import Any
 
 SIGNATURE_FORMAT = "tkt-ed25519-v1"
 SIGNATURE_ENTRY = "signature.json"
+OFFICIAL_PUBLISHER = "TheKingTermux"
+# Public SHA-256 fingerprint only. Never place the corresponding private key in app packages.
+OFFICIAL_PUBLISHER_FINGERPRINT = "3913d3f1254af11e621f17807815e9d482454ab8270381c5eb40dd3f010a9df7"
 
 
 def canonical_json(value: Any) -> bytes:
@@ -52,8 +55,10 @@ def load_trusted_fingerprints() -> set[str]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         entries = data.get("publishers", [])
-        return {str(item.get("fingerprint", "")).lower().replace(":", "")
-                for item in entries if isinstance(item, dict) and item.get("fingerprint")}
+        stored = {str(item.get("fingerprint", "")).lower().replace(":", "")
+                  for item in entries if isinstance(item, dict) and item.get("fingerprint")}
+        # The official publisher key is pinned in the application, not learned from an archive.
+        return stored | {OFFICIAL_PUBLISHER_FINGERPRINT}
     except FileNotFoundError:
         return set()
     except Exception:
@@ -217,8 +222,31 @@ def get_or_create_windows_private_key(storage_path=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     if path.exists():
         private_raw = protect(path.read_bytes(), decrypt=True)
-        return Ed25519PrivateKey.from_private_bytes(private_raw)
-    key = Ed25519PrivateKey.generate()
+        key = Ed25519PrivateKey.from_private_bytes(private_raw)
+        if public_key_fingerprint(key.public_key()) != OFFICIAL_PUBLISHER_FINGERPRINT:
+            raise RuntimeError(
+                "Kunci TKT lokal bukan kunci resmi TheKingTermux. "
+                "Jangan menandatangani backup dengan identitas yang tidak dikenal."
+            )
+        return key
+
+    # Import the one-time locally generated PEM into DPAPI on first use.
+    # The PEM is never bundled, copied into app data, or read from GitHub Actions.
+    pem_path = Path.home() / "IRA ZTE TKT Signing" / "TheKingTermux-TKT-PRIVATE.pem"
+    if not pem_path.is_file():
+        raise RuntimeError(
+            "Kunci resmi TheKingTermux belum diimpor. Simpan PEM privat di "
+            + str(pem_path)
+            + " lalu jalankan ekspor backup kembali."
+        )
+    try:
+        key = serialization.load_pem_private_key(pem_path.read_bytes(), password=None)
+    except Exception as exc:
+        raise RuntimeError("File private key PEM tidak dapat dibaca.") from exc
+    if not isinstance(key, Ed25519PrivateKey):
+        raise RuntimeError("Private key harus menggunakan algoritma Ed25519.")
+    if public_key_fingerprint(key.public_key()) != OFFICIAL_PUBLISHER_FINGERPRINT:
+        raise RuntimeError("Fingerprint private key PEM tidak cocok dengan publisher resmi.")
     private_raw = key.private_bytes(
         encoding=serialization.Encoding.Raw,
         format=serialization.PrivateFormat.Raw,
