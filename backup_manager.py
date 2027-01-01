@@ -20,7 +20,7 @@ import tempfile
 import threading
 import time
 import zipfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
@@ -63,8 +63,11 @@ SENSITIVE_KEY_PARTS = ("password", "passwd", "cookie", "token", "secret",
                        "credential", "authorization", "apikey", "privatekey", "session")
 
 
-def _utc_now():
-    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+WIB = timezone(timedelta(hours=7), name="WIB")
+
+
+def _wib_now():
+    return datetime.now(WIB).isoformat(timespec="seconds")
 
 
 def _canonical(value):
@@ -306,7 +309,7 @@ class TktBackupManager:
             self._operation_progress = {
                 "stage": str(stage), "percent": max(0, min(100, int(percent))),
                 "done": bool(done), "error": str(error)[:500] if error else None,
-                "updated_at": _utc_now(),
+                "updated_at": _wib_now(),
             }
 
     def operation_status(self):
@@ -374,7 +377,7 @@ class TktBackupManager:
             "schema_version": SCHEMA_VERSION,
             "app_version": self.app_version,
             "source_platform": platform.system().lower() or "unknown",
-            "exported_at": _utc_now(),
+            "exported_at": _wib_now(),
             "files": file_entries,
             "missing_optional_files": sorted(set(missing)),
             "portable_files": ["preferences.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json"],
@@ -851,7 +854,7 @@ class TktBackupManager:
                 raise ValueError("Tidak ada file data yang dapat dipulihkan.")
             if mode == "replace":
                 self.recovery_dir.mkdir(parents=True, exist_ok=True)
-                recovery_stamp = datetime.now().strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
+                recovery_stamp = datetime.now(WIB).strftime("%Y%m%d-%H%M%S") + f"-{time.time_ns() % 1_000_000_000:09d}"
                 recovery = self.recovery_dir / f"pre-restore-{recovery_stamp}.tkt"
                 self.export(recovery, categories=set(KNOWN_FILES.values()))
             before = {name: (paths[name].read_bytes() if paths[name].is_file() else None) for name in staged}
@@ -926,7 +929,7 @@ class TktBackupManager:
     def _write_state(self, **changes):
         state = self._read_state()
         state.update(changes)
-        state["updated_at"] = _utc_now()
+        state["updated_at"] = _wib_now()
         _atomic_write(self.state_file, _json_bytes(state))
         return state
 
@@ -1004,7 +1007,7 @@ class TktBackupManager:
                     continue
             retention_error = "; ".join(retention_errors)[:500] if retention_errors else None
             self._write_state(last_success_epoch=time.time(), last_backup=target.name,
-                              last_backup_at=_utc_now(), retained_count=retained_count,
+                              last_backup_at=_wib_now(), retained_count=retained_count,
                               valid_count=valid_count, last_error=None, retention_error=retention_error)
             self._log_event("auto_backup_succeeded", "Backup otomatis berhasil dan diverifikasi.",
                             level="success", size_bytes=target.stat().st_size,
@@ -1093,7 +1096,7 @@ class TktBackupManager:
         self.auto_dir.mkdir(parents=True, exist_ok=True)
         for path in sorted(self.auto_dir.glob("IRA-ZTE-Auto-*.tkt"), key=lambda p: p.stat().st_mtime, reverse=True):
             files.append({"name": path.name, "path": str(path), "size_bytes": path.stat().st_size,
-                          "modified_at": datetime.fromtimestamp(path.stat().st_mtime, timezone.utc).isoformat()})
+                          "modified_at": datetime.fromtimestamp(path.stat().st_mtime, WIB).isoformat(timespec="seconds")})
         task = {"success": False, "supported": os.name == "nt", "error": "Belum diperiksa."}
         if os.name == "nt":
             try:
