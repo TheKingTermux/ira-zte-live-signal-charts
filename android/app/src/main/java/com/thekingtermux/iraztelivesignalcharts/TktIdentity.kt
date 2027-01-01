@@ -63,6 +63,98 @@ internal object TktIdentity {
             .put("public_key", identity.publicKey.toHex())
     }
 
+    fun loadTrustedFingerprints(context: Context): Set<String> {
+        val file = File(context.filesDir, "trusted_publishers.json")
+        return try {
+            val publishers = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("publishers") ?: return emptySet()
+            buildSet {
+                for (index in 0 until publishers.length()) {
+                    val item = publishers.optJSONObject(index) ?: continue
+                    val fingerprint = item.optString("fingerprint").lowercase().replace(":", "")
+                    if (fingerprint.matches(Regex("[0-9a-f]{64}"))) add(fingerprint)
+                }
+            }
+        } catch (_: java.io.FileNotFoundException) {
+            emptySet()
+        } catch (error: Exception) {
+            throw IllegalArgumentException("Trust store rusak; identitas tidak akan dipercaya.", error)
+        }
+    }
+
+    fun trustFingerprint(context: Context, fingerprintValue: String, labelValue: String): Boolean {
+        val fingerprint = fingerprintValue.lowercase().replace(":", "").trim()
+        val label = labelValue.trim().take(120)
+        require(fingerprint.matches(Regex("[0-9a-f]{64}"))) { "Fingerprint harus berupa 64 karakter hex SHA-256." }
+        require(fingerprint != TktSignature.OFFICIAL_FINGERPRINT) { "Publisher resmi sudah dipin dan tidak perlu ditambahkan." }
+        require(label.isNotBlank()) { "Label identitas wajib diisi." }
+        val file = File(context.filesDir, "trusted_publishers.json")
+        val root = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8)) else
+            JSONObject().put("schema", "org.thekingtermux.trusted-publishers").put("version", 1).put("publishers", org.json.JSONArray())
+        require(root.optString("schema") == "org.thekingtermux.trusted-publishers") { "Skema trust store tidak valid." }
+        val current = root.optJSONArray("publishers") ?: org.json.JSONArray()
+        val updated = org.json.JSONArray()
+        for (index in 0 until current.length()) {
+            val item = current.optJSONObject(index) ?: continue
+            if (item.optString("fingerprint").lowercase().replace(":", "") != fingerprint) updated.put(item)
+        }
+        updated.put(JSONObject().put("fingerprint", fingerprint).put("label", label))
+        root.put("publishers", updated)
+        writeAtomic(file, root.toString(2).toByteArray(Charsets.UTF_8))
+        return true
+    }
+
+    fun revokeFingerprint(context: Context, fingerprintValue: String): Boolean {
+        val fingerprint = fingerprintValue.lowercase().replace(":", "").trim()
+        require(fingerprint != TktSignature.OFFICIAL_FINGERPRINT) { "Identitas publisher resmi yang dipin aplikasi tidak dapat dicabut." }
+        val file = File(context.filesDir, "trusted_publishers.json")
+        if (!file.isFile) return false
+        val root = JSONObject(file.readText(Charsets.UTF_8))
+        require(root.optString("schema") == "org.thekingtermux.trusted-publishers") { "Skema trust store tidak valid." }
+        val current = root.optJSONArray("publishers") ?: org.json.JSONArray()
+        val updated = org.json.JSONArray()
+        var removed = false
+        for (index in 0 until current.length()) {
+            val item = current.optJSONObject(index) ?: continue
+            if (item.optString("fingerprint").lowercase().replace(":", "") == fingerprint) removed = true
+            else updated.put(item)
+        }
+        if (removed) {
+            root.put("publishers", updated)
+            writeAtomic(file, root.toString(2).toByteArray(Charsets.UTF_8))
+        }
+        return removed
+    }
+
+    fun identityStatus(context: Context): JSONObject {
+        val identity = loadOrCreate(context)
+        val identities = org.json.JSONArray()
+            .put(JSONObject().put("display_name", "TheKingTermux").put("identity_type", "official")
+                .put("fingerprint", TktSignature.OFFICIAL_FINGERPRINT).put("pinned", true))
+            .put(JSONObject().put("display_name", identity.displayName).put("identity_type", "personal")
+                .put("fingerprint", identity.fingerprint).put("self", true).put("pinned", false))
+        val file = File(context.filesDir, "trusted_publishers.json")
+        if (file.isFile) {
+            val publishers = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("publishers") ?: org.json.JSONArray()
+            for (index in 0 until publishers.length()) {
+                val item = publishers.optJSONObject(index) ?: continue
+                identities.put(JSONObject().put("display_name", item.optString("label", "Personal"))
+                    .put("identity_type", "personal").put("fingerprint", item.optString("fingerprint"))
+                    .put("pinned", false).put("self", item.optString("fingerprint") == identity.fingerprint))
+            }
+        }
+        return JSONObject().put("identity", JSONObject().put("display_name", identity.displayName)
+            .put("identity_type", "personal").put("fingerprint", identity.fingerprint)
+            .put("algorithm", "Ed25519"))
+            .put("trusted_publishers", identities)
+    }
+
+    private fun writeAtomic(file: File, bytes: ByteArray) {
+        val temp = File(file.parentFile, file.name + ".tmp")
+        FileOutputStream(temp).use { stream -> stream.write(bytes); stream.fd.sync() }
+        if (file.exists()) require(file.delete()) { "Tidak dapat mengganti trust store." }
+        require(temp.renameTo(file)) { "Tidak dapat menyimpan trust store." }
+    }
+
     private fun create(context: Context, prefs: android.content.SharedPreferences): TktSignature.SigningIdentity {
         val generator = Ed25519KeyPairGenerator()
         generator.init(Ed25519KeyGenerationParameters(SecureRandom()))
