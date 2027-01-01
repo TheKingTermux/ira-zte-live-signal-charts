@@ -257,19 +257,36 @@ HTML_CONTENT = """
 #dashboard-main.ux-compact .chart-container{height:2.1rem!important}
 #dashboard-main.ux-compact .space-y-4>*+*{margin-top:.45rem!important}
 #dashboard-main [data-ux-hidden="1"]{display:none!important}
-.ux-toolbar-btn{background:#0f172a;border:1px solid #334155;border-radius:.65rem;padding:.45rem .6rem;color:#cbd5e1;font-size:11px;white-space:nowrap}
+.ux-toolbar-btn{background:#0f172a;border:1px solid #334155;border-radius:.65rem;padding:.45rem .6rem;color:#cbd5e1;font-size:11px;white-space:nowrap;transition:background 160ms,border-color 160ms,color 160ms,transform 160ms}
 .ux-toolbar-btn:hover{border-color:#06b6d4;color:#67e8f9}
-#pr-d-dashboard-panel,#pr-d-notification-panel{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:1rem}
+#pr-d-dashboard-panel,#pr-d-notification-panel{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:1rem;opacity:0;transition:opacity 220ms cubic-bezier(.2,.75,.25,1)}
 #pr-d-dashboard-panel[hidden],#pr-d-notification-panel[hidden]{display:none}
-.ux-dialog{width:min(620px,96vw);max-height:86vh;overflow:auto;background:#0f172a;border:1px solid #334155;border-radius:1rem;padding:1rem;box-shadow:0 24px 80px #0009}
-.ux-widget-row,.ux-notice-row{display:flex;align-items:center;gap:.65rem;padding:.65rem;border:1px solid #263449;border-radius:.65rem;margin:.4rem 0;background:#0b1220}
+#pr-d-dashboard-panel.ux-open,#pr-d-notification-panel.ux-open{opacity:1}
+.ux-dialog{width:min(620px,96vw);max-height:86vh;overflow:auto;background:#0f172a;border:1px solid #334155;border-radius:1rem;padding:1rem;box-shadow:0 24px 80px #0009;opacity:0;transform:translateY(12px) scale(.985);transition:opacity 240ms cubic-bezier(.2,.75,.25,1),transform 240ms cubic-bezier(.2,.75,.25,1)}
+.ux-open .ux-dialog{opacity:1;transform:translateY(0) scale(1)}
+.ux-widget-row,.ux-notice-row{display:flex;align-items:center;gap:.65rem;padding:.65rem;border:1px solid #263449;border-radius:.65rem;margin:.4rem 0;background:#0b1220;transition:background 180ms ease,border-color 180ms ease,transform 180ms ease}
 .ux-widget-row label{flex:1;font-size:12px;color:#e2e8f0}
-.ux-action{background:#1e293b;border:1px solid #475569;border-radius:.5rem;padding:.35rem .55rem;font-size:11px;color:#e2e8f0}
+.ux-widget-row input[type=checkbox]{appearance:none;-webkit-appearance:none;width:18px;height:18px;flex:0 0 18px;border:1px solid #64748b;border-radius:5px;background:#020617;display:grid;place-content:center;cursor:pointer;transition:background 180ms ease,border-color 180ms ease,box-shadow 180ms ease,transform 180ms ease}
+.ux-widget-row input[type=checkbox]::before{content:"";width:9px;height:5px;border-left:2px solid white;border-bottom:2px solid white;transform:rotate(-45deg) scale(0);transition:transform 160ms cubic-bezier(.2,.75,.25,1)}
+.ux-widget-row input[type=checkbox]:checked{background:#0891b2;border-color:#22d3ee;box-shadow:0 0 0 3px rgba(34,211,238,.12);transform:scale(1.06)}
+.ux-widget-row input[type=checkbox]:checked::before{transform:rotate(-45deg) scale(1)}
+.ux-widget-row:has(input:checked){border-color:rgba(34,211,238,.55);background:rgba(8,145,178,.12)}
+.ux-action{background:#1e293b;border:1px solid #475569;border-radius:.5rem;padding:.35rem .55rem;font-size:11px;color:#e2e8f0;transition:background 160ms,border-color 160ms,transform 160ms}
+.ux-toolbar-btn:active,.ux-action:active{transform:scale(.96)}
 .ux-action:disabled{opacity:.35}
-body.ux-fullscreen{padding:.5rem!important}
-body.ux-fullscreen header{padding-bottom:.35rem!important}
+#dashboard-main .ux-widget-enter{animation:prDUxFadeIn 260ms cubic-bezier(.2,.75,.25,1) both}
+#dashboard-main .ux-widget-leave{animation:prDUxFadeOut 180ms cubic-bezier(.2,.75,.25,1) both;pointer-events:none}
+#dashboard-main .card-bg{transition:opacity 220ms,transform 220ms,padding 260ms,border-radius 260ms,box-shadow 220ms}
+#dashboard-main.ux-compact{transition:gap 260ms,padding 260ms}
+#dashboard-main.ux-compact .card-bg{transition:all 260ms cubic-bezier(.2,.75,.25,1)}
+.ux-notice-row{animation:prDUxFadeIn 220ms ease both}
+body.ux-fullscreen #app-body{padding:0!important}
+body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
 #pr-d-notification-list{overflow:auto;max-height:58vh}
 #pr-d-notification-panel select{background:#020617;border:1px solid #334155;border-radius:.5rem;padding:.4rem;color:#e2e8f0;font-size:12px}
+@keyframes prDUxFadeIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes prDUxFadeOut{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){#pr-d-dashboard-panel,#pr-d-notification-panel,.ux-dialog,.ux-notice-row,.ux-widget-row,.ux-toolbar-btn,.ux-action,#dashboard-main .card-bg{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-start select-none relative">
@@ -6120,6 +6137,7 @@ reconcileUsageCounters({
    return Array.from(root.children).filter(el=>el.nodeType===1&&!el.matches('[data-pr-d-ui]'));
  }
  function widgetLabel(el,i){
+   if(el.querySelector&&el.querySelector('#chartRsrp'))return '5G Signal Charts';
    const text=(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
    const title=el.querySelector('h2,h3,h4,[class*="font-bold"],[class*="font-semibold"]');
    return (title&&title.textContent||text||('Bagian '+(i+1))).trim().slice(0,64);
@@ -6135,7 +6153,10 @@ reconcileUsageCounters({
    ordered.forEach(el=>el.parentElement&&el.parentElement.appendChild(el));
    ordered.forEach(el=>{
      const saved=stored.find(x=>x.id===el.dataset.prDUxId);
-     el.dataset.uxHidden=saved&&saved.visible===false?'1':'0';
+     const shouldHide=!!(saved&&saved.visible===false);
+     el.dataset.uxHidden='0';
+     if(shouldHide){el.classList.add('ux-widget-leave');setTimeout(()=>{el.dataset.uxHidden='1';el.classList.remove('ux-widget-leave');},180);}
+     else{el.dataset.uxHidden='0';el.classList.remove('ux-widget-leave');el.classList.add('ux-widget-enter');setTimeout(()=>el.classList.remove('ux-widget-enter'),280);}
    });
    document.getElementById('dashboard-main').classList.toggle('ux-compact',!!uxState.compact);
  }
@@ -6149,14 +6170,18 @@ reconcileUsageCounters({
    items.forEach((item,index)=>{
      const row=document.createElement('div');row.className='ux-widget-row';
      const check=document.createElement('input');check.type='checkbox';check.checked=item.visible;check.setAttribute('aria-label','Tampilkan '+item.label);
-     check.addEventListener('change',()=>{const el=widgetNodes().find(n=>n.dataset.prDUxId===item.id);if(el)el.dataset.uxHidden=check.checked?'0':'1';});
+     check.addEventListener('change',()=>{
+       const el=widgetNodes().find(n=>n.dataset.prDUxId===item.id);if(!el)return;
+       if(check.checked){el.dataset.uxHidden='0';el.classList.remove('ux-widget-leave');el.classList.add('ux-widget-enter');setTimeout(()=>el.classList.remove('ux-widget-enter'),280);}
+       else{el.classList.remove('ux-widget-enter');el.classList.add('ux-widget-leave');setTimeout(()=>{el.dataset.uxHidden='1';el.classList.remove('ux-widget-leave');},180);}
+     });
      const label=document.createElement('label');label.textContent=item.label;
      const up=document.createElement('button');up.className='ux-action';up.textContent='↑';up.disabled=index===0;up.title='Pindah ke atas';
      const down=document.createElement('button');down.className='ux-action';down.textContent='↓';down.disabled=index===items.length-1;down.title='Pindah ke bawah';
      up.addEventListener('click',()=>moveWidget(item.id,-1));down.addEventListener('click',()=>moveWidget(item.id,1));
      row.append(check,label,up,down);list.appendChild(row);
    });
-   panel.hidden=false;
+   panel.hidden=false;panel.classList.remove('ux-open');requestAnimationFrame(()=>panel.classList.add('ux-open'));
  }
  function moveWidget(id,delta){
    const nodes=widgetNodes(),i=nodes.findIndex(el=>el.dataset.prDUxId===id),j=i+delta;
@@ -6168,7 +6193,7 @@ reconcileUsageCounters({
  async function saveDashboard(){
    const layout=collectLayout();uxState.widgets=layout;
    const ok=await saveUx('pr_d_dashboard_layout',layout);
-   document.getElementById('pr-d-dashboard-panel').hidden=true;
+   const editor=document.getElementById('pr-d-dashboard-panel');editor.classList.remove('ux-open');setTimeout(()=>{editor.hidden=true;},250);
    logUx('dashboard_layout_applied',layout.length+' widgets');
    if(!ok)alert('Layout diterapkan untuk sesi ini, tetapi gagal disimpan permanen. Periksa Debug Log.');
  }
@@ -6180,26 +6205,25 @@ reconcileUsageCounters({
  }
  async function toggleCompact(){
    uxState.compact=!uxState.compact;
-   const root=document.getElementById('dashboard-main');if(root)root.classList.toggle('ux-compact',uxState.compact);
+   const root=document.getElementById('dashboard-main');if(root){root.classList.toggle('ux-compact',uxState.compact);root.classList.add('ux-mode-transition');setTimeout(()=>root.classList.remove('ux-mode-transition'),300);}
    const btn=document.getElementById('pr-d-compact');if(btn)btn.textContent=uxState.compact?'↔ Normal':'▤ Compact';
    const ok=await saveUx('pr_d_compact',uxState.compact?'1':'0');
    window.dispatchEvent(new Event('resize'));
    logUx('compact_'+(uxState.compact?'enabled':'disabled'),ok?'saved':'session_only');
  }
+ let nativeFullscreen=false;
  async function toggleFullscreen(){
+   const api=window.pywebview&&window.pywebview.api;
    try{
-     if(!document.fullscreenElement){
-       if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
-       else throw new Error('Fullscreen API tidak tersedia di WebView ini.');
-     }else await document.exitFullscreen();
-   }catch(e){
-     logUx('fullscreen_api_fallback',String(e&&e.message||e));
-     try{
-       const api=window.pywebview&&window.pywebview.api;
-       if(api&&typeof api.toggle_fullscreen==='function'){const result=await api.toggle_fullscreen();if(!result||!result.success)throw new Error(result&&result.error||'Fallback fullscreen gagal');}
-       else {alert('Mode fullscreen tidak didukung oleh runtime ini.');return;}
-     }catch(err){logUx('fullscreen_failed',String(err&&err.message||err));alert('Gagal mengaktifkan fullscreen: '+String(err&&err.message||err));}
-   }
+     if(!api||typeof api.set_fullscreen!=='function')throw new Error('Native fullscreen API belum tersedia.');
+     const result=await api.set_fullscreen(!nativeFullscreen);
+     if(!result||!result.success)throw new Error(result&&result.error||'Native fullscreen gagal.');
+     nativeFullscreen=!nativeFullscreen;
+     document.body.classList.toggle('ux-fullscreen',nativeFullscreen);
+     const b=document.getElementById('pr-d-fullscreen');if(b)b.textContent=nativeFullscreen?'⛶ Keluar':'⛶';
+     window.dispatchEvent(new Event('resize'));
+     logUx(nativeFullscreen?'fullscreen_entered':'fullscreen_exited','Native Windows fullscreen');
+   }catch(err){logUx('fullscreen_failed',String(err&&err.message||err));alert('Gagal mengubah fullscreen Windows: '+String(err&&err.message||err));}
  }
  function renderNotices(filter){
    const list=document.getElementById('pr-d-notification-list');if(!list)return;list.textContent='';
@@ -6238,10 +6262,10 @@ reconcileUsageCounters({
    await persistNotices();logUx('notification_recorded',category+': '+title);
  }
  function openNoticeCenter(){
-   document.getElementById('pr-d-notification-panel').hidden=false;
+   const panel=document.getElementById('pr-d-notification-panel');panel.hidden=false;panel.classList.remove('ux-open');requestAnimationFrame(()=>panel.classList.add('ux-open'));
    uxState.notifications.forEach(n=>n.read=true);persistNotices();renderNotices(document.getElementById('pr-d-notification-filter').value);
  }
- function closeNoticeCenter(){document.getElementById('pr-d-notification-panel').hidden=true;}
+ function closeNoticeCenter(){const panel=document.getElementById('pr-d-notification-panel');panel.classList.remove('ux-open');setTimeout(()=>{panel.hidden=true;},250);}
  function installControls(){
    const header=document.querySelector('header > div:last-child');if(!header)return;
    const make=(id,label,title,fn)=>{const b=document.createElement('button');b.id=id;b.className='ux-toolbar-btn';b.textContent=label;b.title=title;b.addEventListener('click',fn);return b;};
@@ -6256,7 +6280,8 @@ reconcileUsageCounters({
    const notices=document.createElement('div');notices.id='pr-d-notification-panel';notices.dataset.prDUi='1';notices.hidden=true;
    notices.innerHTML='<section class="ux-dialog"><div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-cyan-300">Notification Center</h2><p class="text-[11px] text-slate-400">Riwayat notifikasi tersimpan lokal.</p></div><button class="ux-action" data-close>✕</button></div><div class="flex flex-wrap gap-2 mt-3"><select id="pr-d-notification-filter"><option value="all">Semua kategori</option><option value="tower">Tower</option><option value="internet">Internet</option><option value="wan">WAN</option><option value="router">Router / Session</option><option value="devices">Devices</option><option value="system">System</option></select><button class="ux-action" data-read-all>Tandai semua dibaca</button><button class="ux-action" data-clear>Hapus riwayat</button></div><div id="pr-d-notification-list" class="mt-3"></div></section>';
    notices.querySelector('[data-close]').onclick=closeNoticeCenter;notices.querySelector('[data-read-all]').onclick=()=>{uxState.notifications.forEach(n=>n.read=true);persistNotices();renderNotices(notices.querySelector('select').value);};notices.querySelector('[data-clear]').onclick=()=>{if(confirm('Hapus seluruh riwayat notifikasi?')){uxState.notifications=[];persistNotices();renderNotices(notices.querySelector('select').value);logUx('notifications_cleared','Riwayat dihapus pengguna.');}};notices.querySelector('select').onchange=e=>renderNotices(e.target.value);notices.addEventListener('click',e=>{if(e.target===notices)closeNoticeCenter();});document.body.appendChild(notices);
-   document.addEventListener('fullscreenchange',()=>{document.body.classList.toggle('ux-fullscreen',!!document.fullscreenElement);window.dispatchEvent(new Event('resize'));const b=document.getElementById('pr-d-fullscreen');if(b)b.textContent=document.fullscreenElement?'⛶ Keluar':'⛶';});
+   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nativeFullscreen){e.preventDefault();toggleFullscreen();}});
+   document.addEventListener('fullscreenchange',()=>{window.dispatchEvent(new Event('resize'));});
    window.addEventListener('resize',()=>{if(window.Chart)Object.values(window).filter(v=>v&&typeof v.resize==='function'&&v.canvas).forEach(c=>{try{c.resize()}catch(_){}});});
  }
  const originalNotifyIssue=window.notifyIssue;
@@ -8442,16 +8467,21 @@ class Api:
         return self._update_ui_settings(lambda settings: settings.pop(key, None))
 
     @_record_failures("ui_settings")
-    def toggle_fullscreen(self):
-        """Toggle the native pywebview window fullscreen state as a WebView fallback."""
+    def set_fullscreen(self, enabled):
+        """Set actual native pywebview fullscreen (outside the WebView content area)."""
         try:
+            target = bool(enabled)
             windows = getattr(webview, "windows", None) or []
             if not windows:
                 return {"success": False, "error": "Jendela aplikasi belum tersedia."}
-            windows[0].toggle_fullscreen()
-            self._errors.add("ui_settings", "fullscreen_native_toggled",
-                             "Mode fullscreen native berhasil dialihkan.", level="info")
-            return {"success": True}
+            window = windows[0]
+            current = bool(getattr(self, "_pr_d_fullscreen", False))
+            if target != current:
+                window.toggle_fullscreen()
+                self._pr_d_fullscreen = target
+            self._errors.add("ui_settings", "fullscreen_native_set",
+                             f"Native fullscreen {'enabled' if target else 'disabled'}.", level="info")
+            return {"success": True, "fullscreen": target}
         except Exception as error:
             message = f"{type(error).__name__}: {error}"
             self._errors.add("ui_settings", "fullscreen_native_failed", message, level="warning")
