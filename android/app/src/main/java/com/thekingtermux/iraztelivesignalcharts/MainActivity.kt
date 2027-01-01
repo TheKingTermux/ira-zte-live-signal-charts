@@ -731,7 +731,7 @@ class MainActivity : Activity() {
         fun exportTktPublicIdentity() {
             Thread {
                 try {
-                    val bytes = (TktIdentity.exportPublicIdentity(this@MainActivity).toString(2) + "\\n").toByteArray(Charsets.UTF_8)
+                    val bytes = (TktIdentity.exportPublicIdentity(this@MainActivity).toString(2) + "\n").toByteArray(Charsets.UTF_8)
                     pendingTktExportBytes = bytes
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
