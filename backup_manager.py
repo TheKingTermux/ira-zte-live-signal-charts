@@ -683,7 +683,7 @@ class TktBackupManager:
                 signature_data = json.loads(signature_raw.decode("utf-8"))
             except Exception as exc:
                 raise ValueError("signature.json rusak.") from exc
-            signature_status = verify_signature(metadata, manifest, signature_data, load_trusted_fingerprints())
+            signature_status = verify_signature(metadata, manifest, signature_data, load_trusted_fingerprints(include_local_identity=True))
             if not signature_status.get("valid"):
                 raise ValueError("Signature metadata .tkt tidak valid; arsip ditolak.")
         # Verify original bytes/checksums first; only then migrate validated schema payloads.
