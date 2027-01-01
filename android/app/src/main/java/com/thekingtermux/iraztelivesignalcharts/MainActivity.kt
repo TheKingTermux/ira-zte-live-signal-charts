@@ -261,7 +261,7 @@ class MainActivity : Activity() {
                         }
                         val result = AndroidTktBackup.restore(this, raw, password, mode)
                         errorLog.add("backup", "restore_succeeded", "Backup .tkt berhasil divalidasi dan dipulihkan.",
-                            mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(), "archive_id" to result.optString("archive_id")),
+                            mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(), "archive_id" to result.optString("archive_id"), "signature_status" to result.optString("signature_status"), "signature_trusted" to result.optBoolean("signature_trusted")),
                             level = "success")
                         runOnUiThread {
                             webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Restore selesai. Data aplikasi berhasil dipulihkan.")});", null)
@@ -725,7 +725,7 @@ class MainActivity : Activity() {
                 try {
                     val result = AndroidTktBackup.restoreLatestAutoBackup(this@MainActivity, selectedMode)
                     errorLog.add("backup", "auto_restore_succeeded", "Backup otomatis terbaru berhasil dipulihkan.",
-                        mapOf("mode" to selectedMode, "backup_file" to result.optString("backup_file")),
+                        mapOf("mode" to selectedMode, "backup_file" to result.optString("backup_file"), "signature_status" to result.optString("signature_status")),
                         level = "success")
                     runOnUiThread {
                         webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Backup otomatis terbaru berhasil dipulihkan.")});", null)
