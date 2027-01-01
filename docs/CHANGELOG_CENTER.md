@@ -35,6 +35,8 @@ The Windows frontend now includes:
 - **D4 Notification Center:** category filters, local persistent history, read/unread state, mark-all-read, clear-history, and short-window duplicate suppression. Notification text is rendered with DOM text nodes. History is capped at 200 entries.
 - All controls write lifecycle and failure diagnostics through the existing startup/debug reporting path. No credentials or router secrets are stored in notification content by these controls.
 
+Preferences for D1–D4 are persisted in the existing `config.json` under the `ui_settings` object (keys prefixed `pr_d_`); no parallel settings file is created. The layout editor identifies the first signal-chart section as **5G Signal Charts**. D1 visibility changes, editor/notification dialogs, compact-mode density changes, and controls use fade/selection/transition animations while respecting the operating system's reduced-motion preference. D3 calls pywebview's native window fullscreen toggle through the Python bridge; it does not rely on the WebView DOM Fullscreen API, so it targets the actual Windows window/display fullscreen mode.
+
 These are initial Windows-first implementations and still require real Windows EXE interaction testing, including persistence across restart, DPI/window sizing, fullscreen behavior, and notification lifecycle coverage.
 
 ## Changelog feed
