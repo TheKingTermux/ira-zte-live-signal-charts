@@ -1,0 +1,180 @@
+package com.thekingtermux.iraztelivesignalcharts
+
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.security.MessageDigest
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * Safe ZIP-container primitives for the cross-platform .tkt format.
+ *
+ * This deliberately handles the unencrypted archive layer only. Encrypted envelopes
+ * and Ed25519 signing must be verified by their dedicated implementations before
+ * an archive is treated as authenticated or trusted.
+ */
+internal object TktArchive {
+    const val FORMAT_ID = "ira-zte-live-signal-charts-backup"
+    const val SCHEMA_VERSION = 1
+    const val MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
+    const val MAX_FILE_BYTES = 16 * 1024 * 1024
+    const val MAX_ENTRIES = 17
+
+    private val knownFiles = mapOf(
+        "config.json" to "configuration",
+        "preferences.json" to "preferences",
+        "history.json" to "monitoring",
+        "device.json" to "devices",
+        "keylog.json" to "events",
+        "data_usage.json" to "data_usage",
+        "wan_diagnostics.json" to "wan_diagnostics"
+    )
+
+    data class Inspection(
+        val metadata: JSONObject,
+        val manifest: JSONObject,
+        val files: Map<String, ByteArray>
+    )
+
+    fun build(
+        metadata: JSONObject,
+        appVersion: String,
+        sourcePlatform: String,
+        exportedAt: String,
+        payloads: Map<String, ByteArray>
+    ): ByteArray {
+        require(payloads.isNotEmpty()) { "Tidak ada data aplikasi yang tersedia untuk dibackup." }
+        require(payloads.size <= knownFiles.size) { "Jumlah file backup melebihi batas." }
+        val entries = JSONObject()
+        payloads.toSortedMap().forEach { (name, bytes) ->
+            require(name in knownFiles) { "File backup tidak dikenal: $name" }
+            require(bytes.size <= MAX_FILE_BYTES) { "$name melebihi batas ukuran." }
+            entries.put(name, JSONObject()
+                .put("size", bytes.size)
+                .put("sha256", sha256(bytes))
+                .put("category", knownFiles.getValue(name)))
+        }
+        val manifest = JSONObject()
+            .put("format", FORMAT_ID)
+            .put("schema_version", SCHEMA_VERSION)
+            .put("app_version", appVersion)
+            .put("source_platform", sourcePlatform)
+            .put("exported_at", exportedAt)
+            .put("files", entries)
+            .put("missing_optional_files", org.json.JSONArray())
+            .put("portable_files", org.json.JSONArray(listOf(
+                "preferences.json", "history.json", "device.json", "keylog.json",
+                "data_usage.json", "wan_diagnostics.json"
+            )))
+            .put("device_specific_fields", JSONObject().put("config.json",
+                org.json.JSONArray(listOf("router_ip", "router_ip_confirmed"))))
+            .put("excluded_device_bound_secrets", org.json.JSONArray(listOf(
+                "router_password_protected (DPAPI)", "router_remember_password",
+                "router_auto_login", "session_token", "cookie"
+            )))
+            .put("encryption", JSONObject().put("enabled", false))
+
+        val output = ByteArrayOutputStream()
+        ZipOutputStream(output).use { zip ->
+            // Keep metadata first and stored, matching the Windows archive convention.
+            putEntry(zip, "metadata.json", metadata.toString(2).toByteArray(Charsets.UTF_8), true)
+            putEntry(zip, "manifest.json", manifest.toString(2).toByteArray(Charsets.UTF_8))
+            payloads.toSortedMap().forEach { (name, bytes) -> putEntry(zip, name, bytes) }
+        }
+        val result = output.toByteArray()
+        require(result.size <= MAX_ARCHIVE_BYTES) { "Ukuran backup melebihi batas 64 MB." }
+        return result
+    }
+
+    fun inspect(raw: ByteArray): Inspection {
+        require(raw.isNotEmpty() && raw.size <= MAX_ARCHIVE_BYTES) {
+            "Ukuran arsip backup tidak valid."
+        }
+        // The encrypted envelope has its own magic prefix and must not be interpreted as ZIP.
+        require(!raw.copyOfRange(0, minOf(raw.size, 13)).toString(Charsets.US_ASCII)
+            .startsWith("IRA-TKT-ENC1")) {
+            "Backup terenkripsi harus didekripsi dan diautentikasi sebelum diperiksa."
+        }
+        val contents = linkedMapOf<String, ByteArray>()
+        var total = 0L
+        ZipInputStream(ByteArrayInputStream(raw)).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                require(!entry.isDirectory && isSafeName(entry.name)) {
+                    "Arsip berisi path atau entry yang tidak diizinkan."
+                }
+                require(entry.name !in contents) { "Arsip memiliki nama file duplikat." }
+                require(entry.name in setOf("metadata.json", "manifest.json", "signature.json") ||
+                    entry.name in knownFiles) { "Arsip berisi file yang tidak dikenal." }
+                val limit = if (entry.name in knownFiles) MAX_FILE_BYTES else 1024 * 1024
+                val bytes = readBounded(zip, limit)
+                total += bytes.size
+                require(total <= MAX_ARCHIVE_BYTES) { "Isi arsip melebihi batas ukuran." }
+                contents[entry.name] = bytes
+                zip.closeEntry()
+                require(contents.size <= MAX_ENTRIES) { "Jumlah entry arsip melebihi batas." }
+            }
+        }
+        require(contents.keys.firstOrNull() == "metadata.json") {
+            "metadata.json harus menjadi entry pertama pada arsip .tkt."
+        }
+        val metadata = JSONObject(contents["metadata.json"]!!.toString(Charsets.UTF_8))
+        val manifest = JSONObject(contents["manifest.json"]?.toString(Charsets.UTF_8)
+            ?: throw IllegalArgumentException("manifest.json tidak ditemukan."))
+        require(manifest.optString("format") == FORMAT_ID &&
+            manifest.optInt("schema_version", -1) == SCHEMA_VERSION) {
+            "Format atau versi schema backup tidak didukung."
+        }
+        val declared = manifest.optJSONObject("files")
+            ?: throw IllegalArgumentException("Daftar file manifest tidak valid.")
+        val payloads = contents.filterKeys { it in knownFiles }
+        require(payloads.isNotEmpty() && payloads.size == declared.length()) {
+            "Isi file tidak cocok dengan manifest."
+        }
+        payloads.forEach { (name, bytes) ->
+            val spec = declared.optJSONObject(name)
+                ?: throw IllegalArgumentException("Manifest tidak mendeklarasikan $name.")
+            require(spec.optInt("size", -1) == bytes.size &&
+                spec.optString("sha256").equals(sha256(bytes), ignoreCase = true) &&
+                spec.optString("category") == knownFiles[name]) {
+                "Validasi ukuran/checksum gagal untuk $name."
+            }
+        }
+        return Inspection(metadata, manifest, payloads)
+    }
+
+    private fun putEntry(zip: ZipOutputStream, name: String, bytes: ByteArray, stored: Boolean = false) {
+        val entry = ZipEntry(name)
+        if (stored) {
+            val crc = java.util.zip.CRC32().apply { update(bytes) }
+            entry.method = ZipEntry.STORED
+            entry.size = bytes.size.toLong()
+            entry.compressedSize = bytes.size.toLong()
+            entry.crc = crc.value
+        }
+        zip.putNextEntry(entry)
+        zip.write(bytes)
+        zip.closeEntry()
+    }
+
+    private fun readBounded(input: java.io.InputStream, limit: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            require(output.size() + count <= limit) { "Entry arsip melebihi batas ukuran." }
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private fun isSafeName(name: String): Boolean =
+        name.isNotBlank() && !name.startsWith("/") && !name.startsWith("\\") &&
+            !name.contains('\\') && name.split('/').none { it == ".." || it.isBlank() }
+
+    private fun sha256(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+}
