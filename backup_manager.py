@@ -1033,48 +1033,47 @@ class TktBackupManager:
             else:
                 script = Path(sys.argv[0]).resolve()
                 command = f'"{sys.executable}" "{script}" --auto-backup'
-            commands = [
-                (["schtasks", "/Create", "/SC", "DAILY", "/MO", "1", "/ST", "00:00", "/TN", TASK_NAME,
-                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "jadwal harian setiap 24 jam"),
-                (["schtasks", "/Create", "/SC", "ONLOGON", "/TN", TASK_LOGON_NAME,
-                  "/TR", command, "/F", "/RL", "LIMITED", "/IT"], "catch-up saat login Windows"),
-            ]
-            failures = []
+            # Register only the daily task through Task Scheduler. A separate
+            # ONLOGON task can be rejected with ERROR_ACCESS_DENIED when an
+            # older task was created under a different elevation context.
+            # HKCU Run is the per-user, non-elevated catch-up trigger instead.
+            args = ["schtasks", "/Create", "/SC", "DAILY", "/MO", "1", "/ST", "00:00",
+                    "/TN", TASK_NAME, "/TR", command, "/F", "/RL", "LIMITED", "/IT"]
+            result = subprocess.run(
+                args, capture_output=True, text=True, timeout=20,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
             registered = []
-            for args, label in commands:
-                result = subprocess.run(
-                    args, capture_output=True, text=True, timeout=20,
-                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                )
-                if result.returncode != 0:
-                    message = (result.stderr or result.stdout or f"Task Scheduler menolak {label}.").strip()
-                    failures.append(f"{label}: {message[:300]}")
-                    self._log_event("scheduler_registration_failed", f"{label}: {message[:400]}",
-                                    level="warning", task_label=label, return_code=result.returncode)
-                else:
-                    registered.append(label)
+            failures = []
+            if result.returncode == 0:
+                registered.append("jadwal harian setiap 24 jam")
+            else:
+                message = (result.stderr or result.stdout or "Task Scheduler menolak jadwal harian.").strip()
+                failures.append(f"jadwal harian setiap 24 jam: {message[:300]}")
+                self._log_event("scheduler_registration_failed", message[:400],
+                                level="warning", task_label="jadwal harian setiap 24 jam",
+                                return_code=result.returncode)
 
-            fallback = False
-            if failures:
-                try:
-                    import winreg
-                    run_key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-                    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, run_key_path, 0,
-                                            winreg.KEY_SET_VALUE) as run_key:
-                        winreg.SetValueEx(run_key, "IRA ZTE Live Signal Charts Auto Backup", 0,
-                                          winreg.REG_SZ, command)
-                    fallback = True
-                    self._log_event("scheduler_logon_fallback_registered",
-                                    "Fallback backup saat login berhasil didaftarkan melalui HKCU Run.",
-                                    level="success", registered_triggers=registered,
-                                    failed_triggers=failures)
-                except Exception as fallback_error:
-                    self._log_event("scheduler_logon_fallback_failed",
-                                    f"{type(fallback_error).__name__}: {fallback_error}",
-                                    level="error", failed_triggers=failures)
-                    return {"success": False, "supported": True,
-                            "error": "; ".join(failures)[:500] + "; fallback login gagal: " +
-                                     f"{type(fallback_error).__name__}: {fallback_error}"}
+            try:
+                import winreg
+                run_key_path = r"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+                with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, run_key_path, 0,
+                                        winreg.KEY_SET_VALUE) as run_key:
+                    winreg.SetValueEx(run_key, "IRA ZTE Live Signal Charts Auto Backup", 0,
+                                      winreg.REG_SZ, command)
+                fallback = True
+                self._log_event("scheduler_logon_fallback_registered",
+                                "Catch-up backup saat login didaftarkan melalui HKCU Run tanpa UAC.",
+                                level="success", registered_triggers=registered,
+                                failed_triggers=failures)
+            except Exception as fallback_error:
+                fallback = False
+                self._log_event("scheduler_logon_fallback_failed",
+                                f"{type(fallback_error).__name__}: {fallback_error}",
+                                level="error", failed_triggers=failures)
+                return {"success": False, "supported": True,
+                        "error": "; ".join(failures)[:500] +
+                                 f"; fallback login gagal: {type(fallback_error).__name__}: {fallback_error}"}
 
             self._log_event("scheduler_registered",
                             "Penjadwalan backup berhasil dikonfigurasi.",
@@ -1101,15 +1100,10 @@ class TktBackupManager:
                 query_periodic = subprocess.run(["schtasks", "/Query", "/TN", TASK_NAME, "/FO", "LIST"],
                                                 capture_output=True, text=True, timeout=10,
                                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                query_logon = subprocess.run(["schtasks", "/Query", "/TN", TASK_LOGON_NAME, "/FO", "LIST"],
-                                             capture_output=True, text=True, timeout=10,
-                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-                task_ok = query_periodic.returncode == 0 and query_logon.returncode == 0
+                task_ok = query_periodic.returncode == 0
                 errors = []
-                if query_periodic.returncode != 0:
+                if not task_ok:
                     errors.append((query_periodic.stderr or query_periodic.stdout or "Jadwal periodik belum tersedia.").strip())
-                if query_logon.returncode != 0:
-                    errors.append((query_logon.stderr or query_logon.stdout or "Catch-up saat login belum tersedia.").strip())
                 fallback_ok = False
                 try:
                     import winreg
@@ -1121,13 +1115,14 @@ class TktBackupManager:
                 except OSError:
                     pass
                 task = {"success": task_ok or fallback_ok, "supported": True,
-                        "status": ("Terjadwal (periodik + logon)" if task_ok else
+                        "status": ("Terjadwal (harian + catch-up login)" if task_ok and fallback_ok else
+                                   "Jadwal harian aktif; catch-up login belum tersedia" if task_ok else
                                    "Fallback login aktif; pemeriksaan berkala saat aplikasi terbuka" if fallback_ok else
                                    "Jadwal belum lengkap"),
-                        "periodic": query_periodic.returncode == 0,
-                        "logon_task": query_logon.returncode == 0,
+                        "periodic": task_ok,
+                        "logon_task": False,
                         "logon_fallback": fallback_ok,
-                        "error": None if task_ok else "; ".join(errors)[:400]}
+                        "error": None if task_ok or fallback_ok else "; ".join(errors)[:400]}
             except Exception as exc:
                 task = {"success": False, "supported": True, "error": str(exc)[:300]}
         last_epoch = state.get("last_success_epoch")
