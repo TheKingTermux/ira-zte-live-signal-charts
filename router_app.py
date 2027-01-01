@@ -250,6 +250,27 @@ HTML_CONTENT = """
         .wifi-status-pill{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:999px;border:1px solid;font-size:9px;font-weight:800;letter-spacing:.04em;white-space:nowrap}.wifi-status-on{color:#6ee7b7;background:rgba(16,185,129,.12);border-color:rgba(16,185,129,.45);animation:wifiStatusGlow 2s ease-in-out infinite}.wifi-status-off{color:#fca5a5;background:rgba(239,68,68,.12);border-color:rgba(239,68,68,.45)}.wifi-status-unknown{color:#94a3b8;background:rgba(100,116,139,.12);border-color:rgba(100,116,139,.35)}@keyframes wifiStatusGlow{0%,100%{box-shadow:0 0 0 0 rgba(16,185,129,0)}50%{box-shadow:0 0 0 3px rgba(16,185,129,.12)}}
         .signal-history-chart-wrap canvas { position: relative; z-index: 1; width: 100% !important; height: 100% !important; }
 </style>
+
+<style id="pr-d-ux-styles">
+#dashboard-main.ux-compact{gap:.35rem!important}
+#dashboard-main.ux-compact .card-bg{padding:.3rem .55rem!important;border-radius:.55rem!important}
+#dashboard-main.ux-compact .chart-container{height:2.1rem!important}
+#dashboard-main.ux-compact .space-y-4>*+*{margin-top:.45rem!important}
+#dashboard-main [data-ux-hidden="1"]{display:none!important}
+.ux-toolbar-btn{background:#0f172a;border:1px solid #334155;border-radius:.65rem;padding:.45rem .6rem;color:#cbd5e1;font-size:11px;white-space:nowrap}
+.ux-toolbar-btn:hover{border-color:#06b6d4;color:#67e8f9}
+#pr-d-dashboard-panel,#pr-d-notification-panel{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:1rem}
+#pr-d-dashboard-panel[hidden],#pr-d-notification-panel[hidden]{display:none}
+.ux-dialog{width:min(620px,96vw);max-height:86vh;overflow:auto;background:#0f172a;border:1px solid #334155;border-radius:1rem;padding:1rem;box-shadow:0 24px 80px #0009}
+.ux-widget-row,.ux-notice-row{display:flex;align-items:center;gap:.65rem;padding:.65rem;border:1px solid #263449;border-radius:.65rem;margin:.4rem 0;background:#0b1220}
+.ux-widget-row label{flex:1;font-size:12px;color:#e2e8f0}
+.ux-action{background:#1e293b;border:1px solid #475569;border-radius:.5rem;padding:.35rem .55rem;font-size:11px;color:#e2e8f0}
+.ux-action:disabled{opacity:.35}
+body.ux-fullscreen{padding:.5rem!important}
+body.ux-fullscreen header{padding-bottom:.35rem!important}
+#pr-d-notification-list{overflow:auto;max-height:58vh}
+#pr-d-notification-panel select{background:#020617;border:1px solid #334155;border-radius:.5rem;padding:.4rem;color:#e2e8f0;font-size:12px}
+</style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-start select-none relative">
     <div class="hidden bg-slate-100 text-slate-900" aria-hidden="true"></div>
@@ -6057,6 +6078,190 @@ reconcileUsageCounters({
                 setConnectionStatus('Gagal membaca telemetry: ' + String(err?.message || err), true);
             }
         }
+    
+/* PR D — Windows-first dashboard and UX controls. */
+(function(){
+ const PREFIX='ira_pr_d_';
+ const DEFAULTS={compact:false,widgets:[],notifications:[]};
+ let uxState={...DEFAULTS};
+ const safeJson=(v,f)=>{try{return JSON.parse(v)}catch(_){return f}};
+ function logUx(event,details){
+   try{if(typeof window.__iraReportStartup==='function')window.__iraReportStartup('pr_d_'+event,details||'');}catch(_){}
+ }
+ async function loadUxState(){
+   try{
+     const api=window.pywebview&&window.pywebview.api;
+     if(api&&typeof api.get_ui_settings==='function'){
+       const all=await api.get_ui_settings();
+       uxState.compact=all.pr_d_compact==='1';
+       uxState.widgets=safeJson(all.pr_d_dashboard_layout||'[]',[]);
+       uxState.notifications=safeJson(all.pr_d_notifications||'[]',[]);
+       return;
+     }
+   }catch(e){logUx('settings_load_failed',String(e&&e.message||e));}
+   uxState.compact=localStorage.getItem(PREFIX+'compact')==='1';
+   uxState.widgets=safeJson(localStorage.getItem(PREFIX+'widgets')||'[]',[]);
+   uxState.notifications=safeJson(localStorage.getItem(PREFIX+'notifications')||'[]',[]);
+ }
+ async function saveUx(key,value){
+   const text=typeof value==='string'?value:JSON.stringify(value);
+   try{
+     const api=window.pywebview&&window.pywebview.api;
+     if(api&&typeof api.set_ui_setting==='function'){
+       const r=await api.set_ui_setting(key,text);
+       if(!r||!r.success)throw new Error(r&&r.error||'Penyimpanan ditolak');
+     }else localStorage.setItem(PREFIX+key.replace('pr_d_',''),text);
+     logUx('setting_saved',key);
+     return true;
+   }catch(e){logUx('setting_save_failed',key+': '+String(e&&e.message||e));return false;}
+ }
+ function widgetNodes(){
+   const root=document.getElementById('dashboard-main');if(!root)return [];
+   return Array.from(root.children).filter(el=>el.nodeType===1&&!el.matches('[data-pr-d-ui]'));
+ }
+ function widgetLabel(el,i){
+   const text=(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
+   const title=el.querySelector('h2,h3,h4,[class*="font-bold"],[class*="font-semibold"]');
+   return (title&&title.textContent||text||('Bagian '+(i+1))).trim().slice(0,64);
+ }
+ function applyLayout(){
+   const nodes=widgetNodes();if(!nodes.length)return;
+   const stored=Array.isArray(uxState.widgets)?uxState.widgets:[];
+   const byId=new Map(nodes.map((el,i)=>[el.dataset.prDUxId||('widget-'+i),el]));
+   nodes.forEach((el,i)=>{el.dataset.prDUxId=el.dataset.prDUxId||('widget-'+i);});
+   const ordered=[];
+   stored.forEach(item=>{const el=byId.get(item.id);if(el&&!ordered.includes(el))ordered.push(el);});
+   nodes.forEach(el=>{if(!ordered.includes(el))ordered.push(el);});
+   ordered.forEach(el=>el.parentElement&&el.parentElement.appendChild(el));
+   ordered.forEach(el=>{
+     const saved=stored.find(x=>x.id===el.dataset.prDUxId);
+     el.dataset.uxHidden=saved&&saved.visible===false?'1':'0';
+   });
+   document.getElementById('dashboard-main').classList.toggle('ux-compact',!!uxState.compact);
+ }
+ function collectLayout(){
+   return widgetNodes().map((el,i)=>({id:el.dataset.prDUxId||('widget-'+i),label:widgetLabel(el,i),visible:el.dataset.uxHidden!=='1'}));
+ }
+ function openDashboardEditor(){
+   const panel=document.getElementById('pr-d-dashboard-panel');if(!panel)return;
+   const list=panel.querySelector('[data-widget-list]');list.textContent='';
+   const items=collectLayout();
+   items.forEach((item,index)=>{
+     const row=document.createElement('div');row.className='ux-widget-row';
+     const check=document.createElement('input');check.type='checkbox';check.checked=item.visible;check.setAttribute('aria-label','Tampilkan '+item.label);
+     check.addEventListener('change',()=>{const el=widgetNodes().find(n=>n.dataset.prDUxId===item.id);if(el)el.dataset.uxHidden=check.checked?'0':'1';});
+     const label=document.createElement('label');label.textContent=item.label;
+     const up=document.createElement('button');up.className='ux-action';up.textContent='↑';up.disabled=index===0;up.title='Pindah ke atas';
+     const down=document.createElement('button');down.className='ux-action';down.textContent='↓';down.disabled=index===items.length-1;down.title='Pindah ke bawah';
+     up.addEventListener('click',()=>moveWidget(item.id,-1));down.addEventListener('click',()=>moveWidget(item.id,1));
+     row.append(check,label,up,down);list.appendChild(row);
+   });
+   panel.hidden=false;
+ }
+ function moveWidget(id,delta){
+   const nodes=widgetNodes(),i=nodes.findIndex(el=>el.dataset.prDUxId===id),j=i+delta;
+   if(i<0||j<0||j>=nodes.length)return;
+   const a=nodes[i],b=nodes[j],parent=a.parentElement;
+   if(delta<0)parent.insertBefore(a,b);else parent.insertBefore(b,a);
+   openDashboardEditor();
+ }
+ async function saveDashboard(){
+   const layout=collectLayout();uxState.widgets=layout;
+   const ok=await saveUx('pr_d_dashboard_layout',layout);
+   document.getElementById('pr-d-dashboard-panel').hidden=true;
+   logUx('dashboard_layout_applied',layout.length+' widgets');
+   if(!ok)alert('Layout diterapkan untuk sesi ini, tetapi gagal disimpan permanen. Periksa Debug Log.');
+ }
+ function resetDashboard(){
+   uxState.widgets=[];widgetNodes().forEach(el=>el.dataset.uxHidden='0');
+   const root=document.getElementById('dashboard-main');
+   if(root)Array.from(root.children).filter(el=>el.nodeType===1&&!el.matches('[data-pr-d-ui]')).sort((a,b)=>Number(a.dataset.prDUxOriginal||0)-Number(b.dataset.prDUxOriginal||0)).forEach(el=>root.appendChild(el));
+   saveUx('pr_d_dashboard_layout',[]);openDashboardEditor();logUx('dashboard_reset','Layout default dipulihkan.');
+ }
+ async function toggleCompact(){
+   uxState.compact=!uxState.compact;
+   const root=document.getElementById('dashboard-main');if(root)root.classList.toggle('ux-compact',uxState.compact);
+   const btn=document.getElementById('pr-d-compact');if(btn)btn.textContent=uxState.compact?'↔ Normal':'▤ Compact';
+   const ok=await saveUx('pr_d_compact',uxState.compact?'1':'0');
+   window.dispatchEvent(new Event('resize'));
+   logUx('compact_'+(uxState.compact?'enabled':'disabled'),ok?'saved':'session_only');
+ }
+ async function toggleFullscreen(){
+   try{
+     if(!document.fullscreenElement){
+       if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+       else throw new Error('Fullscreen API tidak tersedia di WebView ini.');
+     }else await document.exitFullscreen();
+   }catch(e){
+     logUx('fullscreen_api_fallback',String(e&&e.message||e));
+     try{
+       const api=window.pywebview&&window.pywebview.api;
+       if(api&&typeof api.toggle_fullscreen==='function')await api.toggle_fullscreen();
+       else {alert('Mode fullscreen tidak didukung oleh runtime ini.');return;}
+     }catch(err){logUx('fullscreen_failed',String(err&&err.message||err));alert('Gagal mengaktifkan fullscreen: '+String(err&&err.message||err));}
+   }
+ }
+ function renderNotices(filter){
+   const list=document.getElementById('pr-d-notification-list');if(!list)return;list.textContent='';
+   const items=uxState.notifications.filter(n=>!filter||filter==='all'||n.category===filter);
+   if(!items.length){const p=document.createElement('p');p.className='text-xs text-slate-500 py-4';p.textContent='Belum ada notifikasi pada kategori ini.';list.appendChild(p);return;}
+   items.slice().reverse().forEach(n=>{
+     const row=document.createElement('article');row.className='ux-notice-row';
+     const body=document.createElement('div');body.style.flex='1';
+     const title=document.createElement('div');title.className='text-xs font-semibold '+(n.read?'text-slate-400':'text-cyan-200');title.textContent=n.title||'Notifikasi';
+     const detail=document.createElement('p');detail.className='text-[11px] text-slate-400 mt-1';detail.textContent=n.message||'';
+     const meta=document.createElement('p');meta.className='text-[10px] text-slate-600 mt-1';meta.textContent=(n.category||'system').toUpperCase()+' · '+new Date(n.timestamp).toLocaleString();
+     body.append(title,detail,meta);row.appendChild(body);
+     if(!n.read){const read=document.createElement('button');read.className='ux-action';read.textContent='Tandai dibaca';read.addEventListener('click',()=>{n.read=true;persistNotices();renderNotices(document.getElementById('pr-d-notification-filter').value);});row.appendChild(read);}
+     list.appendChild(row);
+   });
+ }
+ async function persistNotices(){uxState.notifications=uxState.notifications.slice(-200);await saveUx('pr_d_notifications',uxState.notifications);updateNoticeBadge();}
+ function updateNoticeBadge(){
+   const count=uxState.notifications.filter(n=>!n.read).length, badge=document.getElementById('bell-badge');
+   if(badge){badge.textContent=String(count);badge.classList.toggle('hidden',count===0);}
+ }
+ async function addNotice(category,title,message){
+   const key=[category,title,message].join('|');
+   const last=uxState.notifications[uxState.notifications.length-1];
+   if(last&&last.key===key&&Date.now()-last.timestamp<60000)return;
+   uxState.notifications.push({key,category,title,message:String(message||'').slice(0,500),timestamp:Date.now(),read:false});
+   await persistNotices();logUx('notification_recorded',category+': '+title);
+ }
+ function openNoticeCenter(){
+   document.getElementById('pr-d-notification-panel').hidden=false;
+   uxState.notifications.forEach(n=>n.read=true);persistNotices();renderNotices(document.getElementById('pr-d-notification-filter').value);
+ }
+ function closeNoticeCenter(){document.getElementById('pr-d-notification-panel').hidden=true;}
+ function installControls(){
+   const header=document.querySelector('header .flex.items-center.gap-2');if(!header)return;
+   const make=(id,label,title,fn)=>{const b=document.createElement('button');b.id=id;b.className='ux-toolbar-btn';b.textContent=label;b.title=title;b.addEventListener('click',fn);return b;};
+   header.insertBefore(make('pr-d-dashboard','▦ Layout','Atur widget dashboard',openDashboardEditor),header.firstChild);
+   header.insertBefore(make('pr-d-compact',uxState.compact?'↔ Normal':'▤ Compact','Compact Mode',toggleCompact),header.firstChild);
+   header.insertBefore(make('pr-d-fullscreen','⛶','Fullscreen',toggleFullscreen),header.firstChild);
+   const bell=header.querySelector('button[onclick*="toggleHistoryModal"]');
+   if(bell){bell.removeAttribute('onclick');bell.addEventListener('click',openNoticeCenter);bell.title='Notification Center';}
+   const panel=document.createElement('div');panel.id='pr-d-dashboard-panel';panel.dataset.prDUi='1';panel.hidden=true;
+   panel.innerHTML='<section class="ux-dialog"><div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-cyan-300">Custom Dashboard</h2><p class="text-[11px] text-slate-400">Atur visibilitas dan urutan bagian dashboard.</p></div><button class="ux-action" data-close>✕</button></div><div data-widget-list class="mt-3"></div><div class="flex justify-between gap-2 mt-4"><button class="ux-action" data-reset>Reset default</button><button class="ux-action" data-save>Simpan layout</button></div></section>';
+   panel.querySelector('[data-close]').onclick=()=>panel.hidden=true;panel.querySelector('[data-save]').onclick=saveDashboard;panel.querySelector('[data-reset]').onclick=resetDashboard;panel.addEventListener('click',e=>{if(e.target===panel)panel.hidden=true;});document.body.appendChild(panel);
+   const notices=document.createElement('div');notices.id='pr-d-notification-panel';notices.dataset.prDUi='1';notices.hidden=true;
+   notices.innerHTML='<section class="ux-dialog"><div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-cyan-300">Notification Center</h2><p class="text-[11px] text-slate-400">Riwayat notifikasi tersimpan lokal.</p></div><button class="ux-action" data-close>✕</button></div><div class="flex flex-wrap gap-2 mt-3"><select id="pr-d-notification-filter"><option value="all">Semua kategori</option><option value="tower">Tower</option><option value="internet">Internet</option><option value="wan">WAN</option><option value="router">Router / Session</option><option value="devices">Devices</option><option value="system">System</option></select><button class="ux-action" data-read-all>Tandai semua dibaca</button><button class="ux-action" data-clear>Hapus riwayat</button></div><div id="pr-d-notification-list" class="mt-3"></div></section>';
+   notices.querySelector('[data-close]').onclick=closeNoticeCenter;notices.querySelector('[data-read-all]').onclick=()=>{uxState.notifications.forEach(n=>n.read=true);persistNotices();renderNotices(notices.querySelector('select').value);};notices.querySelector('[data-clear]').onclick=()=>{if(confirm('Hapus seluruh riwayat notifikasi?')){uxState.notifications=[];persistNotices();renderNotices(notices.querySelector('select').value);logUx('notifications_cleared','Riwayat dihapus pengguna.');}};notices.querySelector('select').onchange=e=>renderNotices(e.target.value);notices.addEventListener('click',e=>{if(e.target===notices)closeNoticeCenter();});document.body.appendChild(notices);
+   document.addEventListener('fullscreenchange',()=>{document.body.classList.toggle('ux-fullscreen',!!document.fullscreenElement);window.dispatchEvent(new Event('resize'));const b=document.getElementById('pr-d-fullscreen');if(b)b.textContent=document.fullscreenElement?'⛶ Keluar':'⛶';});
+   window.addEventListener('resize',()=>{if(window.Chart)Object.values(window).filter(v=>v&&typeof v.resize==='function'&&v.canvas).forEach(c=>{try{c.resize()}catch(_){}});});
+ }
+ const originalNotifyIssue=window.notifyIssue;
+ window.notifyIssue=function(kind,message){addNotice(kind==='tower'?'tower':'internet','Gangguan '+(kind==='tower'?'tower':'internet'),message);if(typeof originalNotifyIssue==='function')return originalNotifyIssue.apply(this,arguments);};
+ window.addEventListener('DOMContentLoaded',async()=>{
+   await loadUxState();
+   const root=document.getElementById('dashboard-main');
+   if(root)Array.from(root.children).forEach((el,i)=>{if(!el.dataset.prDUxId){el.dataset.prDUxId='widget-'+i;el.dataset.prDUxOriginal=String(i);}});
+   installControls();applyLayout();updateNoticeBadge();
+   logUx('initialized','D1–D4 Windows UX controls initialized.');
+ });
+ window.addEventListener('unhandledrejection',e=>{if(e&&e.reason)addNotice('system','Kesalahan aplikasi',String(e.reason.message||e.reason).slice(0,300));});
+})();
+
     </script>
 </body>
 </html>
