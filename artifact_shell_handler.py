@@ -61,8 +61,21 @@ def register_tkt_property_handler() -> dict:
         hr = register()
         if hr < 0:
             raise OSError(f"DllRegisterServer failed: HRESULT 0x{hr & 0xffffffff:08X}")
-        result.update(registered=True, reason="registered", dll=str(target), sha256=digest, schema_registered=bool(schema_source))
-        log.info("First-party artifact Explorer property handler registered (per-user, sha256=%s).", digest)
+        # Verify the actual per-user Property System association, not merely
+        # the COM class registration HRESULT.
+        import winreg
+        property_key = r"Software\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers\.tkt"
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, property_key, 0, winreg.KEY_READ) as key:
+            registered_clsid, value_type = winreg.QueryValueEx(key, None)
+        expected_clsid = "{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}"
+        if value_type != winreg.REG_SZ or str(registered_clsid).casefold() != expected_clsid.casefold():
+            raise OSError(f"TKT Property System association mismatch: expected {expected_clsid}, found {registered_clsid!r}")
+        result.update(
+            registered=True, reason="registered", dll=str(target), sha256=digest,
+            schema_registered=bool(schema_source), property_handler_clsid=registered_clsid,
+            property_handler_registry_key=r"HKCU\Software\Microsoft\Windows\CurrentVersion\PropertySystem\PropertyHandlers\.tkt",
+        )
+        log.info("TKT Explorer Property System handler registered and verified (per-user, sha256=%s, clsid=%s).", digest, registered_clsid)
     except Exception as exc:
         winerror = getattr(exc, "winerror", None)
         errno = getattr(exc, "errno", None)
