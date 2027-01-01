@@ -998,8 +998,64 @@ class MainActivity : Activity() {
 
         private val historyFileLock = Any()
 
+        private fun recoverPrivateBackup(name: String): File {
+            val file = File(filesDir, name)
+            val backup = File(filesDir, "$name.bak")
+            if (!file.exists() && backup.isFile) {
+                if (!backup.renameTo(file)) logError("storage", "recover_$name", IllegalStateException("Backup file tidak dapat dipulihkan."))
+            }
+            return file
+        }
+
+        private fun atomicWritePrivateJson(name: String, bytes: ByteArray): Boolean {
+            val file = File(filesDir, name)
+            val temp = File(filesDir, "$name.tmp")
+            val backup = File(filesDir, "$name.bak")
+            FileOutputStream(temp).use { stream ->
+                stream.write(bytes)
+                stream.fd.sync()
+            }
+            if (file.exists()) {
+                if (backup.exists() && !backup.delete()) { temp.delete(); return false }
+                if (!file.renameTo(backup)) { temp.delete(); return false }
+            }
+            if (!temp.renameTo(file)) {
+                temp.delete()
+                if (backup.exists() && !file.exists()) backup.renameTo(file)
+                return false
+            }
+            if (backup.exists()) backup.delete()
+            return true
+        }
+
         private fun readPrivateJson(name: String): String = synchronized(historyFileLock) {
-            runCatching { File(filesDir, name).takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}" }.getOrDefault("{}")
+            val file = recoverPrivateBackup(name)
+            try {
+                val primary = file.takeIf { it.isFile }?.readText(Charsets.UTF_8)
+                if (!primary.isNullOrBlank()) {
+                    JSONObject(primary)
+                    return@synchronized primary
+                }
+                val backup = File(filesDir, "$name.bak")
+                if (backup.isFile) {
+                    val recovered = backup.readText(Charsets.UTF_8)
+                    JSONObject(recovered)
+                    return@synchronized recovered
+                }
+                "{}"
+            } catch (error: Exception) {
+                val backup = File(filesDir, "$name.bak")
+                try {
+                    if (backup.isFile) {
+                        val recovered = backup.readText(Charsets.UTF_8)
+                        JSONObject(recovered)
+                        logError("storage", "read_recovered_$name", error, mapOf("recovery_available" to true), "warning")
+                        return@synchronized recovered
+                    }
+                } catch (_: Exception) {}
+                logError("storage", "read_$name", error)
+                "{}"
+            }
         }
 
         private fun savePrivateJson(name: String, json: String?, maxBytes: Int = 4 * 1024 * 1024): Boolean = synchronized(historyFileLock) {
@@ -1007,14 +1063,8 @@ class MainActivity : Activity() {
                 val raw = json?.takeIf { it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= maxBytes }
                     ?: return@synchronized false
                 val parsed = JSONObject(raw)
-                val file = File(filesDir, name)
-                val temp = File(filesDir, "$name.tmp")
-                FileOutputStream(temp).use { stream ->
-                    stream.write(parsed.toString(2).toByteArray(Charsets.UTF_8))
-                    stream.fd.sync()
-                }
-                if (file.exists() && !file.delete()) return@synchronized false
-                if (!temp.renameTo(file)) { temp.delete(); return@synchronized false }
+                val encoded = parsed.toString(2).toByteArray(Charsets.UTF_8)
+                if (!atomicWritePrivateJson(name, encoded)) return@synchronized false
                 true
             } catch (e: Exception) {
                 logError("storage", "save_$name", e)
@@ -1048,7 +1098,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun getWanDiagnosticsJson(): String = synchronized(historyFileLock) {
-            val file = File(filesDir, "wan_diagnostics.json")
+            val file = recoverPrivateBackup("wan_diagnostics.json")
             try {
                 val data = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8))
                     else JSONObject().put("schema_version", 1).put("events", JSONArray())
@@ -1150,7 +1200,7 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun getHistoryJson(): String = synchronized(historyFileLock) {
             runCatching {
-                File(filesDir, "history.json").takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}"
+                readPrivateJson("history.json")
             }.getOrDefault("{}")
         }
 
@@ -1164,17 +1214,8 @@ class MainActivity : Activity() {
                     data.optJSONObject("smart_signal_settings") == null ||
                     data.optJSONArray("daily_uptime_history") == null ||
                     (data.has("quality_score_history") && data.optJSONArray("quality_score_history") == null)) return@synchronized false
-                val file = File(filesDir, "history.json")
-                val temp = File(filesDir, "history.json.tmp")
-                FileOutputStream(temp).use { stream ->
-                    stream.write(data.toString(2).toByteArray(Charsets.UTF_8))
-                    stream.fd.sync()
-                }
-                if (file.exists() && !file.delete()) return@synchronized false
-                if (!temp.renameTo(file)) {
-                    temp.delete()
-                    return@synchronized false
-                }
+                val encoded = data.toString(2).toByteArray(Charsets.UTF_8)
+                if (!atomicWritePrivateJson("history.json", encoded)) return@synchronized false
                 true
             } catch (e: Exception) {
                 logError("history", "save_history_json", e)
