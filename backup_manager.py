@@ -1029,15 +1029,50 @@ class TktBackupManager:
         if os.name != "nt":
             return {"success": False, "supported": False, "error": "Penjadwalan otomatis desktop hanya tersedia di Windows."}
         try:
+            # Keep scheduled actions stable when a Portable EXE is moved.
+            # Refresh this per-user launcher on each normal app start.
             if getattr(sys, "frozen", False):
-                command = f'"{sys.executable}" --auto-backup'
+                executable = self.data_dir.__class__(sys.executable).expanduser().resolve()
+                if not executable.is_file():
+                    self._log_event("scheduler_executable_missing",
+                                    "Portable EXE tidak ditemukan; jadwal backup tidak diubah.",
+                                    level="error", executable_path=str(executable))
+                    return {"success": False, "supported": True,
+                            "error": f"Portable EXE tidak ditemukan: {executable}"}
+                launch_args = [str(executable), "--auto-backup"]
             else:
-                script = Path(sys.argv[0]).resolve()
-                command = f'"{sys.executable}" "{script}" --auto-backup'
-            # Register only the daily task through Task Scheduler. A separate
-            # ONLOGON task can be rejected with ERROR_ACCESS_DENIED when an
-            # older task was created under a different elevation context.
-            # HKCU Run is the per-user, non-elevated catch-up trigger instead.
+                executable = Path(sys.executable).expanduser().resolve()
+                script = self.data_dir.__class__(sys.argv[0]).expanduser().resolve()
+                missing = [str(path) for path in (executable, script) if not path.is_file()]
+                if missing:
+                    self._log_event("scheduler_launcher_target_missing",
+                                    "Interpreter atau script backup tidak ditemukan; jadwal tidak diubah.",
+                                    level="error", missing_paths=missing)
+                    return {"success": False, "supported": True,
+                            "error": "Interpreter/script backup tidak ditemukan: " + "; ".join(missing)}
+                launch_args = [str(executable), str(script), "--auto-backup"]
+
+            launcher_path = self.data_dir / "auto_backup_launcher.cmd"
+            launcher_path.parent.mkdir(parents=True, exist_ok=True)
+            launch_command = subprocess.list2cmdline(launch_args)
+            launcher_content = (
+                "@echo off\\r\\n"
+                "setlocal\\r\\n"
+                f'if not exist "{executable}" exit /b 2\\r\\n'
+                f'start "" /wait {launch_command}\\r\\n'
+                "exit /b %errorlevel%\\r\\n"
+            )
+            _atomic_write(launcher_path, launcher_content.encode("utf-8"))
+            command_processor = os.environ.get("COMSPEC") or str(
+                self.data_dir.__class__(os.environ.get("WINDIR", r"C:\\Windows")) / "System32" / "cmd.exe"
+            )
+            command = f'"{command_processor}" /d /s /c ""{launcher_path}""'
+            self._log_event("scheduler_launcher_prepared",
+                            "Launcher auto-backup diperbarui ke lokasi executable saat ini.",
+                            level="success", executable_path=str(executable),
+                            launcher_path=str(launcher_path), frozen=bool(getattr(sys, "frozen", False)))
+
+            # Preserve the 24-hour task and existing HKCU Run catch-up.
             args = ["schtasks", "/Create", "/SC", "DAILY", "/MO", "1", "/ST", "00:00",
                     "/TN", TASK_NAME, "/TR", command, "/F", "/RL", "LIMITED", "/IT"]
             result = subprocess.run(
