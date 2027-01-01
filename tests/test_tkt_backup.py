@@ -325,7 +325,8 @@ class TktBackupManagerTests(unittest.TestCase):
         launcher = self.manager.data_dir / "auto_backup_launcher.cmd"
         self.assertTrue(launcher.is_file())
         launcher_text = launcher.read_text(encoding="utf-8")
-        self.assertIn(str(executable), launcher_text)
+        launcher_target = Path(launcher_text.split('if not exist "', 1)[1].split('"', 1)[0])
+        self.assertTrue(launcher_target.samefile(executable))
         self.assertIn("--auto-backup", launcher_text)
         scheduled_action = args[args.index("/TR") + 1]
         self.assertIn("auto_backup_launcher.cmd", scheduled_action)
@@ -359,7 +360,9 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertIn("Fallback login Windows", result["schedule"])
         launcher = self.manager.data_dir / "auto_backup_launcher.cmd"
         self.assertTrue(launcher.is_file())
-        self.assertIn(str(executable), launcher.read_text(encoding="utf-8"))
+        launcher_text = launcher.read_text(encoding="utf-8")
+        launcher_target = Path(launcher_text.split('if not exist "', 1)[1].split('"', 1)[0])
+        self.assertTrue(launcher_target.samefile(executable))
         fake_winreg.CreateKeyEx.assert_called_once()
         fake_winreg.SetValueEx.assert_called_once()
         self.assertIn("auto_backup_launcher.cmd", fake_winreg.SetValueEx.call_args.args[-1])
