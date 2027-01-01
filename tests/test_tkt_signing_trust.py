@@ -33,7 +33,10 @@ class TktTrustStoreTests(unittest.TestCase):
                     tkt_signing.add_trusted_publisher("not-a-fingerprint", "Publisher")
                 fingerprint = "a" * 64
                 tkt_signing.add_trusted_publisher(fingerprint, "Test Publisher")
-                self.assertEqual(tkt_signing.load_trusted_fingerprints(), {fingerprint})
+                self.assertEqual(
+                    tkt_signing.load_trusted_fingerprints(),
+                    {fingerprint, tkt_signing.OFFICIAL_PUBLISHER_FINGERPRINT},
+                )
 
 
 if __name__ == "__main__":
