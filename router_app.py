@@ -7143,8 +7143,12 @@ class Api:
         except Exception as exc:
             self._errors.add("backup_identity", "identity_status_failed",
                              f"{type(exc).__name__}: {exc}", level="warning")
+            try:
+                trusted = list_trusted_identities()
+            except Exception:
+                trusted = []
             return {"success": False, "error": f"{type(exc).__name__}: {exc}",
-                    "trusted": list_trusted_identities()}
+                    "trusted": trusted}
 
     def backup_identity_export_dialog(self):
         try:
