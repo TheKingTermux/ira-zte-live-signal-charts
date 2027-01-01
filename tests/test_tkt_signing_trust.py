@@ -90,6 +90,34 @@ class TktTrustStoreTests(unittest.TestCase):
                 tkt_signing.get_default_signing_identity()
             personal.assert_not_called()
 
+    def test_stale_personal_public_descriptor_is_rebuilt_from_dpapi_key(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            key_path = root / "tkt_personal_identity.dpapi"
+            identity_path = root / "tkt_personal_identity.json"
+            key = Ed25519PrivateKey.generate()
+            raw = key.private_bytes(
+                encoding=__import__("cryptography.hazmat.primitives.serialization", fromlist=["Encoding"]).Encoding.Raw,
+                format=__import__("cryptography.hazmat.primitives.serialization", fromlist=["PrivateFormat"]).PrivateFormat.Raw,
+                encryption_algorithm=__import__("cryptography.hazmat.primitives.serialization", fromlist=["NoEncryption"]).NoEncryption(),
+            )
+            key_path.write_bytes(raw)
+            identity_path.write_text(
+                '{"display_name":"My PC","identity_type":"personal","fingerprint":"' + ("0" * 64) + '","public_key":"' + ("00" * 32) + '"}',
+                encoding="utf-8",
+            )
+            with patch.object(tkt_signing, "personal_identity_paths", return_value=(key_path, identity_path)), \
+                 patch.object(tkt_signing, "_windows_dpapi_transform", side_effect=lambda data, decrypt=False: data):
+                restored_key, identity = tkt_signing.get_or_create_personal_identity()
+
+            expected = tkt_signing.public_key_fingerprint(restored_key.public_key())
+            self.assertEqual(identity["fingerprint"], expected)
+            self.assertEqual(identity["public_key"], tkt_signing._raw_public_bytes(restored_key.public_key()).hex())
+            self.assertTrue(identity.get("_descriptor_repaired"))
+            self.assertTrue(identity_path.with_suffix(".recovery.json").exists())
+            persisted = __import__("json").loads(identity_path.read_text(encoding="utf-8"))
+            self.assertEqual(persisted["fingerprint"], expected)
+
     def test_trust_store_requires_valid_sha256_fingerprint(self):
         with tempfile.TemporaryDirectory() as temp:
             store = Path(temp) / "trusted_publishers.json"
