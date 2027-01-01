@@ -103,6 +103,40 @@ internal object AndroidTktBackup {
             .put("deleted_count", deleted).put("failures", failures)
     }
 
+    fun preview(context: Context, raw: ByteArray, password: String?, categories: Set<String>): JSONObject {
+        require(raw.isNotEmpty() && raw.size <= TktArchive.MAX_ARCHIVE_BYTES) { "Ukuran backup tidak valid." }
+        require(categories.isNotEmpty() && categories.all { it in allCategories }) { "Pilih minimal satu kategori." }
+        val encrypted = raw.firstBytesAreEncrypted()
+        val plain = if (encrypted) {
+            require(!password.isNullOrEmpty()) { "Backup terenkripsi. Masukkan password backup." }
+            TktEncryption.decrypt(raw, password.toCharArray())
+        } else raw
+        val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context))
+        val files = JSONArray()
+        inspection.files.forEach { (name, bytes) ->
+            val category = categoryByFile[name] ?: return@forEach
+            if (category in categories) {
+                files.put(JSONObject().put("name", name).put("category", category).put("size_bytes", bytes.size))
+            }
+        }
+        return JSONObject()
+            .put("valid", true)
+            .put("encrypted", encrypted)
+            .put("size_bytes", raw.size)
+            .put("app_version", inspection.manifest.optString("app_version", "unknown"))
+            .put("source_platform", inspection.manifest.optString("source_platform", "unknown"))
+            .put("exported_at", inspection.manifest.optString("exported_at", "unknown"))
+            .put("schema_version", inspection.manifest.optInt("schema_version", 0))
+            .put("author", inspection.metadata.optString("author", "unknown"))
+            .put("description", inspection.metadata.optString("description", ""))
+            .put("archive_id", inspection.metadata.optString("archive_id", ""))
+            .put("signature_status", inspection.signatureStatus.status)
+            .put("signature_trusted", inspection.signatureStatus.trusted)
+            .put("signer_fingerprint", inspection.signatureStatus.fingerprint ?: JSONObject.NULL)
+            .put("files", files)
+            .put("missing_optional_files", inspection.manifest.optJSONArray("missing_optional_files") ?: JSONArray())
+    }
+
     fun restoreLatestAutoBackup(context: Context, mode: String, categories: Set<String> = allCategories): JSONObject {
         val directory = File(context.filesDir, "auto-backups")
         val latest = directory.listFiles { file ->
