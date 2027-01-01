@@ -88,6 +88,24 @@ static bool check_store(IPropertyStore* store, const wchar_t* archiveId,
            companyOk && copyrightOk && createdOk && modifiedOk && keywordsOk && authorOk;
 }
 
+// Exercise the exact Windows Property System entry point used by Explorer.
+// Direct CoCreateInstance tests alone do not prove the .tkt extension is wired to
+// this handler or that Explorer can obtain the property store for a real path.
+static bool check_via_property_system(const std::wstring& path, const wchar_t* archiveId,
+                                      const wchar_t* signature, const wchar_t* trust) {
+    IPropertyStore* store = nullptr;
+    HRESULT hr = PSGetPropertyStoreFromParsingName(
+        path.c_str(), nullptr, GPS_DEFAULT, IID_PPV_ARGS(&store));
+    if (FAILED(hr) || !store) {
+        std::wcerr << L"PSGetPropertyStoreFromParsingName failed: 0x"
+                   << std::hex << static_cast<unsigned long>(hr) << L" for " << path << L"\\n";
+        return false;
+    }
+    bool ok = check_store(store, archiveId, signature, trust);
+    store->Release();
+    return ok;
+}
+
 static bool check_script(const std::wstring& path, const wchar_t* signature = L"unsigned", const wchar_t* trust = L"not_applicable") {
     IInitializeWithFile* init = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TktScriptPropertyHandler, nullptr, CLSCTX_INPROC_SERVER,
