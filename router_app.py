@@ -6230,6 +6230,7 @@ reconcileUsageCounters({
    if(toggle)toggle.setAttribute('aria-expanded',String(!!expanded));
    if(arrow)arrow.style.transform=expanded?'rotate(180deg)':'rotate(0deg)';
    if(persist)saveUx('pr_d_dashboard_accordions',uxState.accordions);
+   window.dispatchEvent(new Event('resize'));
    logUx('dashboard_accordion_'+key,expanded?'expanded':'collapsed');
  }
  function applyAccordionLayout(){
