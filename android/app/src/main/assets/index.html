@@ -834,6 +834,10 @@ Channel: — · Max. Association: —</div></div>
                     <p id="speed-latency-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
                 </div>
             </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 mt-3">
+                <div class="text-[11px] font-bold text-cyan-300 mb-2">Grafik Real-time · Mbps / ms</div>
+                <div class="h-44"><canvas id="android-speed-chart" aria-label="Grafik real-time download, upload, dan latensi"></canvas></div>
+            </div>
             <button id="btn-speed-test" onclick="animateButton(this); runSpeedTest()" class="mt-3 w-full bg-cyan-600 hover:bg-cyan-500 text-white px-3 py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95">▶ Mulai Speed Test</button>
             <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 mt-3"><div class="text-[11px] font-bold text-cyan-300 mb-2">Connection Benchmark · 5 hasil terakhir</div><div id="speed-benchmark-history" class="text-[10px] text-slate-300">Belum ada hasil benchmark tersimpan.</div></div>
             <p class="text-[10px] text-slate-500 mt-2">Server Ookla terdekat dipilih otomatis; hasil tiap tahap tampil begitu selesai. Detail error ikut tersimpan di file debug JSON (About &gt; Ekspor Log).</p>
@@ -4244,6 +4248,49 @@ reconcileUsageCounters({
         }
 
         // ===== Speed Test Ookla (dikerjakan native di Kotlin; halaman membaca status dengan polling) =====
+        let androidSpeedChart = null;
+        function ensureAndroidSpeedChart(){
+            const canvas=document.getElementById('android-speed-chart');
+            if(!canvas||typeof Chart==='undefined')return null;
+            if(androidSpeedChart)return androidSpeedChart;
+            androidSpeedChart=new Chart(canvas.getContext('2d'),{
+                type:'line',
+                data:{labels:[],datasets:[
+                    {label:'Download (Mbps)',data:[],borderColor:'#22d3ee',backgroundColor:'rgba(34,211,238,.10)',fill:true,tension:.25,pointRadius:0,borderWidth:2,spanGaps:false,yAxisID:'ySpeed'},
+                    {label:'Upload (Mbps)',data:[],borderColor:'#a78bfa',backgroundColor:'rgba(167,139,250,.08)',fill:true,tension:.25,pointRadius:0,borderWidth:2,spanGaps:false,yAxisID:'ySpeed'},
+                    {label:'Latensi (ms)',data:[],borderColor:'#34d399',backgroundColor:'rgba(52,211,153,.05)',fill:false,tension:.25,pointRadius:0,borderWidth:2,spanGaps:false,yAxisID:'yLatency'}
+                ]},
+                options:{responsive:true,maintainAspectRatio:false,animation:false,interaction:{intersect:false,mode:'index'},
+                    plugins:{legend:{labels:{color:'#cbd5e1',boxWidth:10,font:{size:9}}}},
+                    scales:{
+                        x:{ticks:{color:'#94a3b8',font:{size:9},maxTicksLimit:9},grid:{color:'rgba(148,163,184,.08)'},title:{display:true,text:'Waktu (detik)',color:'#94a3b8'}},
+                        ySpeed:{type:'linear',position:'left',beginAtZero:true,ticks:{color:'#22d3ee',font:{size:9}},grid:{color:'rgba(148,163,184,.08)'},title:{display:true,text:'Mbps',color:'#22d3ee'}},
+                        yLatency:{type:'linear',position:'right',beginAtZero:true,ticks:{color:'#34d399',font:{size:9}},grid:{drawOnChartArea:false},title:{display:true,text:'ms',color:'#34d399'}}
+                    }}
+            });
+            return androidSpeedChart;
+        }
+        function renderAndroidSpeedChart(status){
+            const chart=ensureAndroidSpeedChart();if(!chart)return;
+            const source=status?.samples||{},kinds=['download','upload','latency'],maps={};
+            const times=new Set();
+            kinds.forEach(kind=>{
+                const map=new Map();
+                (Array.isArray(source[kind])?source[kind]:[]).forEach(point=>{
+                    const t=Number(point?.[0]),v=Number(point?.[1]);
+                    if(!Number.isFinite(t)||!Number.isFinite(v))return;
+                    const key=Number(t.toFixed(2));map.set(key,v);times.add(key);
+                });
+                maps[kind]=map;
+            });
+            const labels=[...times].sort((a,b)=>a-b);
+            chart.data.labels=labels.map(value=>value.toFixed(1));
+            chart.data.datasets[0].data=labels.map(value=>maps.download.get(value)??null);
+            chart.data.datasets[1].data=labels.map(value=>maps.upload.get(value)??null);
+            chart.data.datasets[2].data=labels.map(value=>maps.latency.get(value)??null);
+            chart.update('none');
+        }
+
         const SPEED_PHASES = {
             download: { value: 'speed-download', status: 'speed-download-status', decimals: 2, unit: 'Mbps' },
             upload: { value: 'speed-upload', status: 'speed-upload-status', decimals: 2, unit: 'Mbps' },
@@ -4284,6 +4331,7 @@ reconcileUsageCounters({
 
         // Hasil sebuah tahap ditampilkan SEGERA saat tahap itu selesai; selama berjalan, angka besar = kecepatan langsung.
         function applySpeedStatus(status, view) {
+            renderAndroidSpeedChart(status);
             setSpeedState(SPEED_STATE_LABELS[status.phase] || status.phase, status.phase === 'done' ? 'ok' : (status.phase === 'error' ? 'error' : 'info'));
             document.getElementById('speed-elapsed').innerText = Number(status.elapsed || 0).toFixed(1) + ' detik';
             setSpeedProgress((status.progress || 0) * 100, status.message || '');
@@ -4354,6 +4402,7 @@ reconcileUsageCounters({
             speedTestRunning = true;
             const button = document.getElementById('btn-speed-test');
             const view = { done: {} };
+            renderAndroidSpeedChart({samples:{}});
             try {
                 button.innerText = '⏹ Batalkan Tes';
                 setSpeedState('Menghubungkan…', 'info');
