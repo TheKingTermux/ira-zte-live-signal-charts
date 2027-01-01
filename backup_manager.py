@@ -971,7 +971,8 @@ class TktBackupManager:
                 return {"success": True, "skipped": True,
                         "reason": "Backup otomatis berikutnya dijadwalkan 24 jam setelah backup terakhir.",
                         "last_backup": state.get("last_backup"), "remaining_seconds": remaining_seconds}
-            stamp = datetime.now(WIB).strftime("%Y%m%d-%H%M%S") + "-WIB" + f"-{time.time_ns() % 1_000_000_000:09d}"
+            local_now_dt = datetime.now().astimezone()
+            stamp = local_now_dt.strftime("%Y%m%d-%H%M%S") + "-" + _timezone_label(local_now_dt) + f"-{time.time_ns() % 1_000_000_000:09d}"
             target = self.auto_dir / f"IRA-ZTE-Auto-{stamp}.tkt"
             result = self.export(target)
             verified = self.inspect(target)
