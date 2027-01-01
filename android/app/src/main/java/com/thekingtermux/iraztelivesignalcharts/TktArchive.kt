@@ -1,5 +1,6 @@
 package com.thekingtermux.iraztelivesignalcharts
 
+import android.content.Context
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -142,7 +143,7 @@ internal object TktArchive {
         return result
     }
 
-    fun inspect(raw: ByteArray, trustedFingerprints: Set<String> = emptySet()): Inspection {
+    fun inspect(raw: ByteArray, trustedFingerprints: Set<String> = emptySet(), diagnosticsContext: Context? = null): Inspection {
         require(raw.isNotEmpty() && raw.size <= MAX_ARCHIVE_BYTES) {
             "Ukuran arsip backup tidak valid."
         }
@@ -239,6 +240,22 @@ internal object TktArchive {
             }
         }
         val signatureStatus = TktSignature.verify(metadata, manifest, signature, trustedFingerprints)
+        if (diagnosticsContext != null && signature != null) {
+            PersistentAndroidDiagnostics.append(
+                diagnosticsContext, "backup", "tkt_signature_verification",
+                if (signatureStatus.valid) "TKT signature verification completed."
+                else "TKT signature verification failed: ${signatureStatus.reason ?: "unknown reason"}",
+                if (signatureStatus.valid) "info" else "error",
+                signatureStatus.diagnostics + mapOf(
+                    "archive_size_bytes" to raw.size,
+                    "archive_id" to metadata.optString("archive_id", ""),
+                    "source_platform" to manifest.optString("source_platform", "unknown"),
+                    "app_version" to manifest.optString("app_version", "unknown"),
+                    "signature_status" to signatureStatus.status,
+                    "signature_valid" to signatureStatus.valid
+                )
+            )
+        }
         require(signatureStatus.valid || signatureStatus.status == "unsigned") {
             "Signature backup tidak valid: ${signatureStatus.reason ?: "verifikasi gagal"}"
         }
