@@ -422,9 +422,9 @@ STDAPI DllRegisterServer() {
     const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
     auto registerClass = [&](const std::wstring& clsid, const std::wstring& label) -> HRESULT {
         std::wstring base=L"Software\\Classes\\CLSID\\"+clsid;
-        HRESULT result=set_reg(HKEY_CURRENT_USER,base,L"",label); if(FAILED(result))return result;
-        if(FAILED(result=set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"",module)))return result;
-        return set_reg(HKEY_CURRENT_USER,base+L"\\InprocServer32",L"ThreadingModel",L"Apartment");
+        HRESULT result=set_reg(HKEY_LOCAL_MACHINE,base,L"",label); if(FAILED(result))return result;
+        if(FAILED(result=set_reg(HKEY_LOCAL_MACHINE,base+L"\\InprocServer32",L"",module)))return result;
+        return set_reg(HKEY_LOCAL_MACHINE,base+L"\\InprocServer32",L"ThreadingModel",L"Apartment");
     };
     HRESULT hr=registerClass(tktClsid,L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
     if(FAILED(hr=registerClass(scriptClsid,L"First-party Script Metadata Property Handler")))return hr;
@@ -437,7 +437,7 @@ STDAPI DllRegisterServer() {
             // The Windows Property System association MUST be installed machine-wide
             // by the elevated installer under HKLM; HKCU is ignored by PSLookupPropertyHandlerCLSID.
             std::wstring shellKey=L"Software\\Classes\\"+extension+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-            HRESULT result=set_reg(HKEY_CURRENT_USER,shellKey,L"",clsid);
+            HRESULT result=set_reg(HKEY_LOCAL_MACHINE,shellKey,L"",clsid);
             if (FAILED(result)) return result;
         }
         return S_OK;
@@ -450,16 +450,16 @@ STDAPI DllRegisterServer() {
 STDAPI DllUnregisterServer() {
     const std::wstring tktClsid=L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
     const std::wstring scriptClsid=L"{9F6A3D2E-41C7-4B55-8E32-732A194F6011}";
-    RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+tktClsid).c_str());
-    RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+scriptClsid).c_str());
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE,(L"Software\\Classes\\CLSID\\"+tktClsid).c_str());
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE,(L"Software\\Classes\\CLSID\\"+scriptClsid).c_str());
     const wchar_t* extensions[] = {L".tkt", L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml", L".gradle", L".yml", L".yaml", L".toml", L".ini", L".cfg", L".properties", L".iss", L".def", L".rc", L".md", L".html", L".css", L".java", L".go", L".rs", L".rb", L".php", L".sql", L".swift", L".lua", L".dart", L".vue", L".svelte", L".jsx", L".tsx", L".json", L".patch", L".diff", L".lock"};
     for (const auto* extension : extensions) {
         const std::wstring suffix=extension;
         const std::wstring owner = (suffix == L".tkt") ? tktClsid : scriptClsid;
         std::wstring propertyKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\"+suffix;
-        delete_reg_if_matches(HKEY_CURRENT_USER,propertyKey,owner);
+        delete_reg_if_matches(HKEY_LOCAL_MACHINE,propertyKey,owner);
         std::wstring shellKey=L"Software\\Classes\\"+suffix+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-        delete_reg_if_matches(HKEY_CURRENT_USER,shellKey,owner);
+        delete_reg_if_matches(HKEY_LOCAL_MACHINE,shellKey,owner);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
