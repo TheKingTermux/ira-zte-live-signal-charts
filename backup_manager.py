@@ -392,6 +392,14 @@ class TktBackupManager:
             # The official publisher key is used only on its provisioned owner PC.
             # Other Windows users receive a distinct DPAPI-protected personal key.
             signing_key, signing_identity = get_default_signing_identity()
+            self._log_event(
+                "signing_identity_selected",
+                "Signing identity berhasil dimuat dari secure storage.",
+                level="success",
+                identity_type=signing_identity.get("identity_type"),
+                signer_name=signing_identity.get("display_name"),
+                signer_fingerprint=signing_identity.get("fingerprint"),
+            )
         signer_name = (signing_identity or {}).get("display_name") or owner_name
         archive_id = "TKT-" + secrets.token_hex(12).upper()
         canonical = canonical_metadata(
@@ -429,6 +437,14 @@ class TktBackupManager:
                 "algorithm": "Ed25519",
             }
             signature = create_signature(metadata, manifest, signing_key)
+            self._log_event(
+                "archive_signature_created",
+                "Signature Ed25519 backup berhasil dibuat.",
+                level="success",
+                identity_type=signing_identity.get("identity_type"),
+                signer_fingerprint=signing_identity.get("fingerprint"),
+                algorithm="Ed25519",
+            )
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as spool:
             with zipfile.ZipFile(spool, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
                 # Explorer's native property handler reads this first uncompressed
