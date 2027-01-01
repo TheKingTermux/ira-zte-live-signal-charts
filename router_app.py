@@ -327,6 +327,49 @@ body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
 @keyframes prDUxFadeIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 @keyframes prDUxFadeOut{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(5px)}}
 @media(prefers-reduced-motion:reduce){#pr-d-dashboard-panel,#pr-d-notification-panel,.ux-dialog,.ux-notice-row,.ux-widget-row,.ux-toolbar-btn,.ux-action,#dashboard-main .card-bg{animation:none!important;transition:none!important}}
+
+/* Accordion interaction fix: only the two explicitly requested sections are dropdowns. */
+#dashboard-main [data-ux-accordion-widget="routerAdditional"],
+#dashboard-main [data-ux-accordion-widget="signalCriteria"]{
+ position:relative;overflow:hidden;
+ transition:background-color 720ms cubic-bezier(.16,1,.3,1),border-color 720ms cubic-bezier(.16,1,.3,1),box-shadow 720ms cubic-bezier(.16,1,.3,1),border-radius 720ms cubic-bezier(.16,1,.3,1);
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"]>button,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"]>button{
+ display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;
+ max-height:54px!important;min-height:36px!important;padding:10px 12px!important;
+ transform:none!important;overflow:visible!important;cursor:pointer;position:relative;z-index:2;
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-expanded,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-expanded{
+ background:transparent!important;border-color:transparent!important;box-shadow:none!important;border-radius:0!important;
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-collapsed,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-collapsed{
+ background:rgba(15,23,42,.94)!important;border:1px solid rgba(51,65,85,.78)!important;
+ border-radius:14px!important;box-shadow:0 8px 22px rgba(0,0,0,.12)!important;
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"] #router-additional-content,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content{
+ display:block!important;overflow:hidden;max-height:6000px;opacity:1;
+ transition:max-height 900ms cubic-bezier(.16,1,.3,1),opacity 700ms cubic-bezier(.16,1,.3,1),transform 900ms cubic-bezier(.16,1,.3,1);
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"] #router-additional-content.ux-dashboard-collapsed,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content.ux-dashboard-collapsed{
+ max-height:0!important;opacity:0!important;transform:translateY(-7px);pointer-events:none;
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"] #router-additional-content.ux-dashboard-expanded,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content.ux-dashboard-expanded{
+ opacity:1!important;transform:translateY(0);
+}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"]>button:focus-visible,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"]>button:focus-visible{outline:2px solid #22d3ee;outline-offset:-2px}
+@media(prefers-reduced-motion:reduce){
+ #dashboard-main [data-ux-accordion-widget="routerAdditional"],
+ #dashboard-main [data-ux-accordion-widget="routerAdditional"] *,
+ #dashboard-main [data-ux-accordion-widget="signalCriteria"],
+ #dashboard-main [data-ux-accordion-widget="signalCriteria"] *{transition-duration:.01ms!important}
+}
 </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-start select-none relative">
@@ -6139,7 +6182,7 @@ reconcileUsageCounters({
 /* PR D — Windows-first dashboard and UX controls. */
 (function(){
  const PREFIX='ira_pr_d_';
- const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{signalCharts:true,internetPing:true,towerNetwork:true,routerAdditional:false,signalCriteria:false}};
+ const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{routerAdditional:false,signalCriteria:false}};
  let uxState={...DEFAULTS};
  const safeJson=(v,f)=>{try{return JSON.parse(v)}catch(_){return f}};
  function logUx(event,details){
@@ -6204,35 +6247,33 @@ reconcileUsageCounters({
  }
  function setupAccordionWidgets(){
    const root=document.getElementById('dashboard-main');if(!root)return;
+   /* 5G charts and Internet Ping are plain dashboard sections: no generated title/dropdown. */
    const nodes=widgetNodes();
    const charts=nodes.find(el=>el.querySelector&&el.querySelector('#chartRsrp'));
    const ping=nodes.find(el=>el.querySelector&&el.querySelector('#chartPing'));
+   [charts,ping].forEach(el=>{
+     if(!el)return;
+     delete el.dataset.uxAccordionWidget;
+     const generated=el.querySelector(':scope > [data-ux-accordion-toggle]');
+     if(generated)generated.remove();
+     const wrapped=el.querySelector(':scope > [data-ux-accordion-content]');
+     if(wrapped){while(wrapped.firstChild)el.insertBefore(wrapped.firstChild,wrapped);wrapped.remove();}
+   });
+   /* Tower keeps its original title and card background; it is never an accordion. */
    const tower=nodes.find(el=>(el.innerText||'').includes('TOWER & NETWORK INFORMATION'));
-   const makeHeader=(widget,key,title)=>{
-     if(!widget||widget.querySelector('[data-ux-accordion-toggle]'))return;
-     const button=document.createElement('button');button.type='button';button.className='ux-accordion-header';button.dataset.uxAccordionToggle=key;button.setAttribute('aria-expanded','true');
-     const label=document.createElement('span');label.textContent=title;
-     const arrow=document.createElement('span');arrow.className='ux-accordion-arrow';arrow.textContent='⌄';arrow.dataset.uxAccordionArrow=key;
-     button.append(label,arrow);button.addEventListener('click',()=>setAccordionState(key,!uxState.accordions[key],true));widget.insertBefore(button,widget.firstChild);
-   };
-   const wrapRest=(widget,exclude)=>{
-     if(!widget||widget.querySelector(':scope > [data-ux-accordion-content]'))return;
-     const content=document.createElement('div');content.dataset.uxAccordionContent='';
-     const moving=Array.from(widget.childNodes).filter(node=>node!==exclude&&!(node.nodeType===1&&node.matches('[data-ux-accordion-toggle]')));
-     moving.forEach(node=>content.appendChild(node));widget.appendChild(content);
-   };
-   if(charts){charts.dataset.uxAccordionWidget='signalCharts';makeHeader(charts,'signalCharts','5G SIGNAL CHARTS');wrapRest(charts,null);}
-   if(ping){ping.dataset.uxAccordionWidget='internetPing';makeHeader(ping,'internetPing','INTERNET PING');wrapRest(ping,null);}
    if(tower){
-     tower.dataset.uxAccordionWidget='towerNetwork';
-     const oldTitle=tower.querySelector('h2');if(oldTitle)oldTitle.remove();
-     makeHeader(tower,'towerNetwork','TOWER & NETWORK INFORMATION');wrapRest(tower,null);
+     delete tower.dataset.uxAccordionWidget;
+     tower.classList.remove('ux-is-expanded','ux-is-collapsed');
+     const generated=tower.querySelector(':scope > [data-ux-accordion-toggle]');
+     if(generated)generated.remove();
+     const wrapped=tower.querySelector(':scope > [data-ux-accordion-content]');
+     if(wrapped){while(wrapped.firstChild) tower.insertBefore(wrapped.firstChild,wrapped);wrapped.remove();}
    }
    const router=document.getElementById('router-additional-data');
    if(router){
      router.dataset.uxAccordionWidget='routerAdditional';
      const button=router.querySelector('#router-additional-toggle');
-     if(button){button.onclick=null;button.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
+     if(button){button.removeAttribute('onclick');button.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
    }
    const criteriaContent=document.getElementById('accordion-content');
    const criteria=criteriaContent&&criteriaContent.parentElement;
@@ -6240,35 +6281,75 @@ reconcileUsageCounters({
      criteria.dataset.uxAccordionWidget='signalCriteria';
      const button=criteria.querySelector('button[onclick="toggleAccordion()"],button#signal-criteria-toggle');
      if(button){
-       button.id='signal-criteria-toggle';button.dataset.uxAccordionToggle='signalCriteria';button.dataset.uxAccordionArrowTarget='accordion-arrow';
-       button.onclick=null;button.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));
+       button.id='signal-criteria-toggle';button.dataset.uxAccordionToggle='signalCriteria';
+       button.removeAttribute('onclick');
+       button.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));
      }
    }
  }
  function setAccordionState(key,expanded,persist=true){
    const config={
-     signalCharts:{widget:'signalCharts',content:'[data-ux-accordion-content]',toggle:'[data-ux-accordion-toggle]',arrow:'[data-ux-accordion-arrow]'},
-     internetPing:{widget:'internetPing',content:'[data-ux-accordion-content]',toggle:'[data-ux-accordion-toggle]',arrow:'[data-ux-accordion-arrow]'},
-     towerNetwork:{widget:'towerNetwork',content:'[data-ux-accordion-content]',toggle:'[data-ux-accordion-toggle]',arrow:'[data-ux-accordion-arrow]'},
      routerAdditional:{widget:'routerAdditional',content:'#router-additional-content',toggle:'#router-additional-toggle',arrow:'#router-additional-arrow'},
      signalCriteria:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'}
    }[key];
    if(!config)return;
-   uxState.accordions[key]=!!expanded;
+   const next=!!expanded;
    const widget=document.querySelector('[data-ux-accordion-widget="'+config.widget+'"]');
    const content=widget&&widget.querySelector(config.content);
    const toggle=widget&&widget.querySelector(config.toggle);
    const arrow=widget&&widget.querySelector(config.arrow);
-   if(widget){widget.classList.toggle('ux-is-expanded',!!expanded);widget.classList.toggle('ux-is-collapsed',!expanded);}
-   if(content){content.classList.toggle('open',!!expanded);content.classList.toggle('ux-dashboard-expanded',!!expanded);content.classList.toggle('ux-dashboard-collapsed',!expanded);content.setAttribute('aria-hidden',String(!expanded));}
-   if(toggle)toggle.setAttribute('aria-expanded',String(!!expanded));
-   if(arrow)arrow.style.transform=expanded?'rotate(180deg)':'rotate(0deg)';
+   if(!widget||!content||!toggle){logUx('accordion_missing_elements',key);return;}
+   const previous=uxState.accordions[key]!==false;
+   if(previous===next)return;
+   uxState.accordions[key]=next;
+   widget.classList.remove('ux-accordion-opening','ux-accordion-closing');
+   if(next){
+     /* Reveal the card shell first, then expand its content. */
+     widget.classList.add('ux-is-expanded','ux-accordion-opening');
+     widget.classList.remove('ux-is-collapsed');
+     content.classList.remove('ux-dashboard-collapsed');
+     content.classList.add('ux-dashboard-expanded');
+     content.setAttribute('aria-hidden','false');
+     toggle.setAttribute('aria-expanded','true');
+     if(arrow)arrow.style.transform='rotate(180deg)';
+     requestAnimationFrame(()=>{content.style.maxHeight=content.scrollHeight+'px';});
+     setTimeout(()=>{content.style.maxHeight='';widget.classList.remove('ux-accordion-opening');},760);
+   }else{
+     /* Animate the background/shell into view before closing the content. */
+     widget.classList.add('ux-is-collapsed','ux-accordion-closing');
+     widget.classList.remove('ux-is-expanded');
+     toggle.setAttribute('aria-expanded','false');
+     if(arrow)arrow.style.transform='rotate(0deg)';
+     setTimeout(()=>{
+       content.classList.remove('ux-dashboard-expanded');
+       content.classList.add('ux-dashboard-collapsed');
+       content.setAttribute('aria-hidden','true');
+       content.style.maxHeight='0px';
+       widget.classList.remove('ux-accordion-closing');
+     },720);
+   }
    if(persist)saveUx('pr_d_dashboard_accordions',uxState.accordions);
-   window.dispatchEvent(new Event('resize'));
-   logUx('dashboard_accordion_'+key,expanded?'expanded':'collapsed');
+   setTimeout(()=>window.dispatchEvent(new Event('resize')),next?780:1650);
+   logUx('dashboard_accordion_'+key,next?'expanded':'collapsed');
  }
  function applyAccordionLayout(){
-   ['signalCharts','internetPing','towerNetwork','routerAdditional','signalCriteria'].forEach(key=>setAccordionState(key,uxState.accordions[key]!==false,false));
+   ['routerAdditional','signalCriteria'].forEach(key=>{
+     const expanded=uxState.accordions[key]!==false;
+     const config=key==='routerAdditional'?{widget:'routerAdditional',content:'#router-additional-content',toggle:'#router-additional-toggle',arrow:'#router-additional-arrow'}:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'};
+     const widget=document.querySelector('[data-ux-accordion-widget="'+config.widget+'"]');
+     const content=widget&&widget.querySelector(config.content);
+     const toggle=widget&&widget.querySelector(config.toggle);
+     const arrow=widget&&widget.querySelector(config.arrow);
+     if(!widget||!content||!toggle)return;
+     widget.classList.toggle('ux-is-expanded',expanded);
+     widget.classList.toggle('ux-is-collapsed',!expanded);
+     content.classList.toggle('ux-dashboard-expanded',expanded);
+     content.classList.toggle('ux-dashboard-collapsed',!expanded);
+     content.setAttribute('aria-hidden',String(!expanded));
+     content.style.maxHeight=expanded?'':'0px';
+     toggle.setAttribute('aria-expanded',String(expanded));
+     if(arrow)arrow.style.transform=expanded?'rotate(180deg)':'rotate(0deg)';
+   });
  }
  function collectLayout(){
    return widgetNodes().map((el,i)=>({id:el.dataset.prDUxId||('widget-'+i),label:widgetLabel(el,i),visible:el.dataset.uxHidden!=='1'}));
@@ -6430,8 +6511,6 @@ reconcileUsageCounters({
    const root=document.getElementById('dashboard-main');
    if(root)Array.from(root.children).forEach((el,i)=>{if(!el.dataset.prDUxId){el.dataset.prDUxId='widget-'+i;el.dataset.prDUxOriginal=String(i);}});
    installControls();applyLayout();setupAccordionWidgets();applyAccordionLayout();
-   const routerToggle=document.getElementById('router-additional-toggle');if(routerToggle){routerToggle.removeAttribute('onclick');routerToggle.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
-   const criteriaToggle=document.getElementById('signal-criteria-toggle');if(criteriaToggle){criteriaToggle.setAttribute('aria-controls','accordion-content');criteriaToggle.removeAttribute('onclick');criteriaToggle.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));}
    updateNoticeBadge();
    logUx('initialized','D1–D4 Windows UX controls initialized.');
    if(window.pywebview&&window.pywebview.api)hydrateUxFromBridge().catch(e=>logUx('hydrate_failed',String(e&&e.message||e)));
