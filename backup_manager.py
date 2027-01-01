@@ -405,7 +405,7 @@ class TktBackupManager:
         canonical = canonical_metadata(
             title="IRA ZTE Live Signal Charts Backup",
             subject=str(description or "Configuration and monitoring data backup").strip()[:1000],
-            author=signer_name,
+            author=owner_name,
             owner=owner_account,
             created=manifest["exported_at"],
             modified=manifest["exported_at"],
