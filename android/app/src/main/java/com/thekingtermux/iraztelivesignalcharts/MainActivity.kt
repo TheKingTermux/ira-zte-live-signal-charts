@@ -667,6 +667,8 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun getReleaseHistory() {
+            errorLog.add("changelog", "load_release_history_started", "Memulai pemuatan riwayat release dan build.",
+                dedupeKey = "changelog:load_release_history_started", level = "info")
             Thread {
                 try {
                     val headers = mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "IRA-ZTE-Live-Signal-Charts-Android")
@@ -708,8 +710,18 @@ class MainActivity : Activity() {
                             }
                             if(batch.length()<100)break
                         }
-                    } catch(e:Exception){output.put("builds_error",e.localizedMessage?: "Riwayat build CI tidak tersedia.")}
+                    } catch(e:Exception){
+                        val message=e.localizedMessage?: "Riwayat build CI tidak tersedia."
+                        output.put("builds_error",message)
+                        errorLog.add("changelog","load_build_history_failed",message,
+                            mapOf("release_count" to output.getJSONArray("releases").length()),
+                            dedupeKey="changelog:load_build_history_failed:${e.javaClass.simpleName}",level="warning")
+                    }
                     output.put("total",output.getJSONArray("releases").length())
+                    errorLog.add("changelog","load_release_history_succeeded","Riwayat release dan build berhasil dimuat.",
+                        mapOf("release_count" to output.getJSONArray("releases").length(),"build_count" to output.getJSONArray("builds").length(),
+                            "build_history_warning" to !output.isNull("builds_error")),
+                        dedupeKey="changelog:load_release_history_succeeded:${output.getJSONArray("releases").length()}:${output.getJSONArray("builds").length()}",level="info")
                     val payload=output.toString()
                     webView.post{webView.evaluateJavascript("window.renderReleaseHistoryFromAndroid && window.renderReleaseHistoryFromAndroid(JSON.parse(${JSONObject.quote(payload)}));",null)}
                 } catch(e:Exception) {
