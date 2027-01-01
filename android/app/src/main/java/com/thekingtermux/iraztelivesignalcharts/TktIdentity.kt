@@ -81,6 +81,23 @@ internal object TktIdentity {
         }
     }
 
+    fun trustPublicIdentity(context: Context, raw: String): JSONObject {
+        require(raw.toByteArray(Charsets.UTF_8).size <= 64 * 1024) { "File identitas publik terlalu besar." }
+        val source = JSONObject(raw)
+        require(source.optString("schema") == "org.thekingtermux.tkt-personal-identity" &&
+            source.optString("algorithm") == "Ed25519") { "Format public identity tidak didukung." }
+        val public = source.optString("public_key").hex()
+        require(public.size == 32) { "Public key Ed25519 tidak valid." }
+        val fingerprint = sha256(public)
+        require(fingerprint == source.optString("fingerprint").lowercase()) { "Fingerprint public identity tidak cocok." }
+        if (source.optString("identity_type") == "official") {
+            require(fingerprint == TktSignature.OFFICIAL_FINGERPRINT) { "Identitas official tidak cocok dengan publisher pin." }
+            return JSONObject().put("trusted", true).put("pinned", true).put("fingerprint", fingerprint)
+        }
+        trustFingerprint(context, fingerprint, source.optString("display_name", "Personal"))
+        return JSONObject().put("trusted", true).put("pinned", false).put("fingerprint", fingerprint)
+    }
+
     fun trustFingerprint(context: Context, fingerprintValue: String, labelValue: String): Boolean {
         val fingerprint = fingerprintValue.lowercase().replace(":", "").trim()
         val label = labelValue.trim().take(120)
