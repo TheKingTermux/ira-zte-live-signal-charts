@@ -6228,10 +6228,22 @@ reconcileUsageCounters({
      const oldTitle=tower.querySelector('h2');if(oldTitle)oldTitle.remove();
      makeHeader(tower,'towerNetwork','TOWER & NETWORK INFORMATION');wrapRest(tower,null);
    }
-   const router=document.getElementById('router-additional-data');if(router)router.dataset.uxAccordionWidget='routerAdditional';
+   const router=document.getElementById('router-additional-data');
+   if(router){
+     router.dataset.uxAccordionWidget='routerAdditional';
+     const button=router.querySelector('#router-additional-toggle');
+     if(button){button.onclick=null;button.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
+   }
    const criteriaContent=document.getElementById('accordion-content');
    const criteria=criteriaContent&&criteriaContent.parentElement;
-   if(criteria){criteria.dataset.uxAccordionWidget='signalCriteria';const button=criteria.querySelector('button[onclick="toggleAccordion()"],button#signal-criteria-toggle');if(button){button.id='signal-criteria-toggle';button.dataset.uxAccordionToggle='signalCriteria';button.dataset.uxAccordionArrowTarget='accordion-arrow';}}
+   if(criteria){
+     criteria.dataset.uxAccordionWidget='signalCriteria';
+     const button=criteria.querySelector('button[onclick="toggleAccordion()"],button#signal-criteria-toggle');
+     if(button){
+       button.id='signal-criteria-toggle';button.dataset.uxAccordionToggle='signalCriteria';button.dataset.uxAccordionArrowTarget='accordion-arrow';
+       button.onclick=null;button.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));
+     }
+   }
  }
  function setAccordionState(key,expanded,persist=true){
    const config={
