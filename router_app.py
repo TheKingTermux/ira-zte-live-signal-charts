@@ -2958,11 +2958,7 @@ Channel: — · Max. Association: —</div></div>
                 if (result?.cancelled) return backupStatusText('Ekspor dibatalkan.');
                 if (!result?.success) throw new Error(result?.error || 'Ekspor backup gagal.');
                 await loadBackupStatus();
-                await showTktRestartCountdownModal(api, {
-                    title: 'BACKUP BERHASIL DIBUAT',
-                    message: 'Cadangan .tkt berhasil dibuat dan diverifikasi. Aplikasi akan dimuat ulang agar status cadangan tersimpan diperbarui.',
-                    seconds: 10
-                });
+                backupStatusText('Backup .tkt berhasil dibuat dan diverifikasi.');
             } catch (error) { backupStatusText(error.message || error, true); }
             finally { polling = false; await progressTask; }
         }
@@ -3060,7 +3056,7 @@ Channel: — · Max. Association: —</div></div>
             });
         }
 
-        function showTktRestartCountdownModal(api, { title, message, seconds = 10 }) {
+        function showTktRestartCountdownModal(api, { title, message, seconds = 5 }) {
             return new Promise(resolve => {
                 const overlay = document.getElementById('tktConfirmModal');
                 const box = document.getElementById('tktConfirmBox');
@@ -3083,7 +3079,7 @@ Channel: — · Max. Association: —</div></div>
                 iconNode.textContent = '↻';
                 accept.textContent = 'Restart Sekarang';
                 cancel.textContent = 'Tutup';
-                let remaining = Math.max(1, Number(seconds) || 10);
+                let remaining = Math.max(1, Number(seconds) || 5);
                 let settled = false;
                 let intervalId = null;
                 let restarting = false;
@@ -3111,13 +3107,13 @@ Channel: — · Max. Association: —</div></div>
                     overlay.setAttribute('aria-hidden', 'true');
                     try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
                     try {
-                        if (window.__iraReportStartup) window.__iraReportStartup('backup_restart_requested', 'Countdown selesai; meminta reload HTML aplikasi untuk memperbarui status cadangan.');
+                        if (window.__iraReportStartup) window.__iraReportStartup('restore_restart_requested', 'Countdown selesai setelah restore; meminta reload HTML aplikasi agar data yang dipulihkan dimuat.');
                         const reloadResult = await api.reload_application();
                         if (!reloadResult?.success) throw new Error(reloadResult?.error || 'Restart aplikasi gagal.');
                         resolve(true);
                     } catch (error) {
-                        backupStatusText('Backup berhasil, tetapi restart aplikasi gagal: ' + (error.message || error), true);
-                        if (window.__iraReportStartup) window.__iraReportStartup('backup_ui_reload_failed', error?.stack || error?.message || error);
+                        backupStatusText('Restore berhasil, tetapi restart aplikasi gagal: ' + (error.message || error), true);
+                        if (window.__iraReportStartup) window.__iraReportStartup('restore_ui_reload_failed', error?.stack || error?.message || error);
                         resolve(false);
                     }
                 };
@@ -3136,7 +3132,7 @@ Channel: — · Max. Association: —</div></div>
                     render();
                     if (remaining <= 0) restartNow();
                 }, 1000);
-                if (window.__iraReportStartup) window.__iraReportStartup('backup_restart_countdown_started', 'seconds=' + remaining);
+                if (window.__iraReportStartup) window.__iraReportStartup('restore_restart_countdown_started', 'seconds=' + remaining);
             });
         }
 
@@ -3187,17 +3183,11 @@ Channel: — · Max. Association: —</div></div>
                     ' · Gagal: ' + (summary.failed ?? 0) +
                     (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') +
                     '. Aplikasi akan memuat ulang dengan splash screen…');
-                // Hapus penanda sesi agar splash tampil lagi setelah HTML WebView dimuat ulang.
-                try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
-                setTimeout(async () => {
-                    try {
-                        const reloadResult = await api.reload_application();
-                        if (!reloadResult?.success) throw new Error(reloadResult?.error || 'Reload aplikasi gagal.');
-                    } catch (reloadError) {
-                        backupStatusText('Restore berhasil, tetapi aplikasi gagal dimuat ulang: ' + (reloadError.message || reloadError), true);
-                        if (window.__iraReportStartup) window.__iraReportStartup('restore_ui_reload_failed', reloadError?.stack || reloadError?.message || reloadError);
-                    }
-                }, 900);
+                await showTktRestartCountdownModal(api, {
+                    title: 'RESTORE BERHASIL',
+                    message: 'Data backup .tkt berhasil dipulihkan. Aplikasi akan restart agar seluruh data terbaru dimuat kembali.',
+                    seconds: 5
+                });
             } catch (error) { backupStatusText(error.message || error, true); }
         }
         async function openTktBackupFolder() {
