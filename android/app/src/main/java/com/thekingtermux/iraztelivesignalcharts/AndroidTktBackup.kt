@@ -24,7 +24,7 @@ internal object AndroidTktBackup {
 
     fun create(context: Context, password: String? = null, categories: Set<String> = allCategories): ByteArray {
         val payloads = linkedMapOf<String, ByteArray>()
-        dataFiles.filter { categoryByFile[it] in categories }.forEach { name ->
+        dataFiles.filter { categoryByFile[it]?.let { category -> category in categories } == true }.forEach { name ->
             val file = File(context.filesDir, name)
             if (file.isFile) {
                 require(file.length() <= TktArchive.MAX_FILE_BYTES) { "$name melebihi batas ukuran backup." }
@@ -125,7 +125,7 @@ internal object AndroidTktBackup {
         val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context))
         require(categories.isNotEmpty() && categories.all { it in allCategories }) { "Kategori backup tidak valid atau belum dipilih." }
         val applicable = inspection.files.filterKeys {
-            categoryByFile[it] in categories && it in dataFiles
+            categoryByFile[it]?.let { category -> category in categories } == true && it in dataFiles
         }
         val configIncoming = inspection.files["config.json"]?.takeIf { "configuration" in categories }
         val preferencesIncoming = inspection.files["preferences.json"]?.takeIf { "preferences" in categories }
