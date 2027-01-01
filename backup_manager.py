@@ -24,7 +24,7 @@ from datetime import datetime, timezone
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
 
-from tkt_signing import create_signature, get_or_create_windows_private_key, verify_signature, load_trusted_fingerprints
+from tkt_signing import create_signature, get_default_signing_identity, verify_signature, load_trusted_fingerprints
 from artifact_metadata import canonical_metadata
 
 FORMAT_ID = "ira-zte-live-signal-charts-backup"
@@ -386,21 +386,28 @@ class TktBackupManager:
         owner_name = str(author or owner_account).strip()[:120] or owner_account
         signature = None
         will_sign = os.name == "nt"
+        signing_key = None
+        signing_identity = None
+        if will_sign:
+            # The official publisher key is used only on its provisioned owner PC.
+            # Other Windows users receive a distinct DPAPI-protected personal key.
+            signing_key, signing_identity = get_default_signing_identity()
+        signer_name = (signing_identity or {}).get("display_name") or owner_name
         archive_id = "TKT-" + secrets.token_hex(12).upper()
         canonical = canonical_metadata(
             title="IRA ZTE Live Signal Charts Backup",
             subject=str(description or "Configuration and monitoring data backup").strip()[:1000],
-            author=owner_name,
+            author=signer_name,
             owner=owner_account,
             created=manifest["exported_at"],
             modified=manifest["exported_at"],
             keywords=["TKT", "Backup", "IRA ZTE Live Signal Charts"],
-            copyright="Copyright (c) TheKingTermux",
+            copyright=f"Copyright (c) {signer_name}" if will_sign else "Backup created by application user",
             archive_id=archive_id,
             signature={"status": "present" if will_sign else "unsigned",
                        "algorithm": "Ed25519" if will_sign else None},
             trust={"status": "unknown" if will_sign else "not_applicable",
-                   "reason": "Publisher trust is evaluated separately from signature validity."},
+                   "reason": "Signer trust is evaluated separately from signature validity."},
         )
         metadata = {
             **canonical,
@@ -415,8 +422,12 @@ class TktBackupManager:
             "property_schema": "org.thekingtermux.artifact-metadata/v1",
         }
         if will_sign:
-            # Windows signing key is generated per user and protected by DPAPI.
-            signing_key = get_or_create_windows_private_key()
+            metadata["signer"] = {
+                "display_name": signing_identity["display_name"],
+                "identity_type": signing_identity["identity_type"],
+                "fingerprint": signing_identity["fingerprint"],
+                "algorithm": "Ed25519",
+            }
             signature = create_signature(metadata, manifest, signing_key)
         with tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024) as spool:
             with zipfile.ZipFile(spool, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
