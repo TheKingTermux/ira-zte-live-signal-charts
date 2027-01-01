@@ -169,6 +169,8 @@ def verify_signature(metadata: dict, manifest: dict, signature: dict | None,
             "valid": True,
             "trusted": trusted,
             "signer_fingerprint": fingerprint,
+            "signer_name": (signer.get("display_name") if isinstance(signer, dict) else None),
+            "identity_type": (signer.get("identity_type") if isinstance(signer, dict) else None),
             "reason": None if trusted else "Signature valid, tetapi public key belum dipercaya.",
         }
     except Exception as exc:
