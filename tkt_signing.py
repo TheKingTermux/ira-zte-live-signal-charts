@@ -221,43 +221,86 @@ def get_or_create_windows_private_key(storage_path=None):
         storage_path = base / "IRA ZTE Live Signal Charts" / "tkt_signing_key.dpapi"
     path = Path(storage_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if path.exists():
-        private_raw = protect(path.read_bytes(), decrypt=True)
-        key = Ed25519PrivateKey.from_private_bytes(private_raw)
-        if public_key_fingerprint(key.public_key()) != OFFICIAL_PUBLISHER_FINGERPRINT:
+    pem_path = Path.home() / "IRA ZTE TKT Signing" / "TheKingTermux-TKT-PRIVATE.pem"
+
+    def _remove_plaintext_pem_after_verified_import():
+        """Best-effort removal only after the protected DPAPI key has been verified."""
+        if not pem_path.exists():
+            return
+        try:
+            if pem_path.is_symlink() or not pem_path.is_file():
+                raise RuntimeError("Sumber PEM bukan file reguler; tidak dihapus otomatis.")
+            pem_path.unlink()
+        except OSError as exc:
+            # Signing can continue because the DPAPI copy is already verified, but
+            # the user must be warned that a plaintext copy remains on disk.
+            import logging
+            logging.getLogger("ira_zte.backup").critical(
+                "TKT plaintext PEM cleanup failed (error_type=%s). "
+                "Remove the local PEM file manually; no key material was logged.",
+                type(exc).__name__,
+            )
+
+    def _load_and_validate(raw):
+        key_obj = Ed25519PrivateKey.from_private_bytes(raw)
+        if public_key_fingerprint(key_obj.public_key()) != OFFICIAL_PUBLISHER_FINGERPRINT:
             raise RuntimeError(
                 "Kunci TKT lokal bukan kunci resmi TheKingTermux. "
                 "Jangan menandatangani backup dengan identitas yang tidak dikenal."
             )
+        return key_obj
+
+    if path.exists():
+        private_raw = protect(path.read_bytes(), decrypt=True)
+        key = _load_and_validate(private_raw)
+        # Also clean up a leftover PEM if a previous run completed DPAPI import
+        # but was interrupted before removing the plaintext source file.
+        _remove_plaintext_pem_after_verified_import()
         return key
 
-    # Import the one-time locally generated PEM into DPAPI on first use.
-    # The PEM is never bundled, copied into app data, or read from GitHub Actions.
-    pem_path = Path.home() / "IRA ZTE TKT Signing" / "TheKingTermux-TKT-PRIVATE.pem"
-    if not pem_path.is_file():
+    # One-time migration of the existing PEM into per-user Windows DPAPI.
+    # Never package the PEM or expose it to an untrusted CI/PR workflow.
+    if not pem_path.is_file() or pem_path.is_symlink():
         raise RuntimeError(
-            "Kunci resmi TheKingTermux belum diimpor. Simpan PEM privat di "
-            + str(pem_path)
-            + " lalu jalankan ekspor backup kembali."
+            "Kunci resmi TheKingTermux belum tersedia untuk impor DPAPI. "
+            "Tidak ada private key plaintext yang dibuat otomatis."
         )
     try:
-        key = serialization.load_pem_private_key(pem_path.read_bytes(), password=None)
+        pem_bytes = pem_path.read_bytes()
+        key = serialization.load_pem_private_key(pem_bytes, password=None)
     except Exception as exc:
         raise RuntimeError("File private key PEM tidak dapat dibaca.") from exc
     if not isinstance(key, Ed25519PrivateKey):
         raise RuntimeError("Private key harus menggunakan algoritma Ed25519.")
     if public_key_fingerprint(key.public_key()) != OFFICIAL_PUBLISHER_FINGERPRINT:
         raise RuntimeError("Fingerprint private key PEM tidak cocok dengan publisher resmi.")
+
     private_raw = key.private_bytes(
         encoding=serialization.Encoding.Raw,
         format=serialization.PrivateFormat.Raw,
         encryption_algorithm=serialization.NoEncryption(),
     )
     protected = protect(private_raw)
-    temp = path.with_suffix(path.suffix + ".tmp")
-    with temp.open("xb") as stream:
-        stream.write(protected)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temp, path)
-    return key
+    temp = path.with_name(path.name + f".{os.getpid()}.{__import__('secrets').token_hex(8)}.tmp")
+    try:
+        # Exclusive creation prevents following/reusing a pre-created temp path.
+        with temp.open("xb") as stream:
+            stream.write(protected)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+
+        # Read back the actual persisted blob and prove DPAPI can recover the
+        # exact official identity before deleting the only plaintext source.
+        persisted_raw = protect(path.read_bytes(), decrypt=True)
+        persisted_key = _load_and_validate(persisted_raw)
+        if _raw_public_bytes(persisted_key.public_key()) != _raw_public_bytes(key.public_key()):
+            raise RuntimeError("Verifikasi pasca-penyimpanan DPAPI tidak cocok.")
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+    _remove_plaintext_pem_after_verified_import()
+    return persisted_key
