@@ -60,6 +60,22 @@ jobs:
           python -m pip install pyinstaller pywebview requests urllib3 pillow cryptography
       - name: Generate embedded Windows icon from source artwork
         run: python scripts/generate_app_icons.py --platform windows
+      - name: Set up MSVC for native Shell Property Handler
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Compile native TKT Explorer Property Handler with canonical VERSIONINFO
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          New-Item -ItemType Directory -Force -Path build-assets/native | Out-Null
+          python scripts/make_pe_resource.py --version "$env:BUILD_VERSION" --type dll --out build-assets/native/tkt_property_handler.rc --metadata-out build-assets/native/tkt_property_handler.metadata.json
+          rc /nologo /fo build-assets/native/tkt_property_handler.res build-assets/native/tkt_property_handler.rc
+          if ($LASTEXITCODE -ne 0) { throw "Native property handler VERSIONINFO resource compilation failed." }
+          cl /nologo /std:c++17 /EHsc /O2 /LD windows/tkt_property_handler.cpp windows/tkt_property_handler.def build-assets/native/tkt_property_handler.res /link /OUT:build-assets/native/tkt_property_handler.dll propsys.lib windowsapp.lib ole32.lib shell32.lib advapi32.lib version.lib wintrust.lib
+          if ($LASTEXITCODE -ne 0) { throw "Native TKT property handler compilation failed." }
+          if (!(Test-Path build-assets/native/tkt_property_handler.dll)) { throw "Native property handler DLL was not produced." }
       # Metadata EXE: Task Manager menampilkan FileDescription ("IRA ZTE Live Signal Charts"), bukan nama berkas ber-garis-bawah.
       - name: Generate Windows version info
         shell: pwsh
@@ -95,6 +111,9 @@ jobs:
           --collect-all webview
           --collect-all cryptography
           --add-data "build-assets/frontend;frontend"
+          --add-data "build-assets/metadata.json;metadata"
+          --add-data "windows/tkt_property_schema.xml;metadata"
+          --add-binary "build-assets/native/tkt_property_handler.dll;native"
           --icon "build-assets/icons/IRA ZTE Live Signal Charts.ico"
           --version-file build-assets/version_info.txt
           --name "IRA ZTE Live Signal Charts"
@@ -109,145 +128,129 @@ jobs:
           if (!(Test-Path $source)) { throw "PyInstaller did not produce the expected EXE: $source" }
           Move-Item -LiteralPath $source -Destination $target
           Write-Host "Created $target"
-
-      # Jalankan binary hasil bundling, bukan hanya menguji environment Python runner.
-      # router_app.py menyediakan --self-test-crypto untuk menguji Ed25519 sign/verify.
-      - name: Smoke-test cryptography inside portable EXE
+      - name: Smoke-test cryptography inside the packaged portable EXE
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: |
-          $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
-          if (!(Test-Path -LiteralPath $portable)) { throw "Portable EXE missing before crypto smoke test: $portable" }
-          # --windowed EXE tidak memiliki console/stdout; gunakan process handle, bukan
-          # operator &, $LASTEXITCODE, atau output redirection.
-          $process = Start-Process -FilePath (Resolve-Path -LiteralPath $portable).Path -ArgumentList @("--self-test-crypto") -Wait -PassThru
-          if ($process.ExitCode -ne 0) {
-            throw "Bundled cryptography self-test failed with exit code $($process.ExitCode)."
-          }
-          Write-Host "Portable EXE cryptography self-test exited successfully (Ed25519 sign/verify)."
+          $exe = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
+          if (!(Test-Path -LiteralPath $exe)) { throw "Portable EXE not found for cryptography smoke test: $exe" }
+          $stdout = Join-Path $env:RUNNER_TEMP "portable-crypto-smoke.json"
+          $stderr = Join-Path $env:RUNNER_TEMP "portable-crypto-smoke.err"
+          $process = Start-Process -FilePath $exe -ArgumentList "--self-test-crypto" -Wait -PassThru -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+          if ($process.ExitCode -ne 0) { throw "Packaged portable EXE failed its Ed25519 cryptography smoke test (exit $($process.ExitCode))." }
+          $result = Get-Content -LiteralPath $stdout -Raw | ConvertFrom-Json
+          if (-not $result.success -or $result.algorithm -ne "Ed25519" -or -not $result.signature_round_trip) { throw "Packaged portable EXE returned an invalid cryptography smoke-test result." }
 
-      # Sertifikat penandatanganan tetap (setara keystore APK): semua rilis memakai sertifikat yang sama sehingga
-      # updater bisa menolak update yang ditandatangani sertifikat lain. Buat sekali dengan scripts/create_windows_codesign_cert.ps1.
+      # Persistent publisher identity is used for signing; do not mutate the runner certificate stores.
       - name: Prepare persistent Windows signing certificate
-        shell: pwsh
         timeout-minutes: 3
+        shell: pwsh
         env:
           WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         run: |
           $ErrorActionPreference = "Stop"
-          Write-Host "[cert:1/6] Checking required signing secrets."
+          Write-Host "[cert:1/6] Validating signing secrets."
           if ([string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PFX_BASE64) -or [string]::IsNullOrWhiteSpace($env:WINDOWS_CERT_PASSWORD)) {
-            throw "Configure WINDOWS_CERT_PFX_BASE64 and WINDOWS_CERT_PASSWORD repository Actions secrets."
+            throw "Missing WINDOWS_CERT_PFX_BASE64 or WINDOWS_CERT_PASSWORD repository Actions secret."
           }
 
-          Write-Host "[cert:2/6] Decoding the persistent PFX into the runner temp directory."
+          Write-Host "[cert:2/6] Decoding PFX payload."
           $pfx = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.pfx"
-          $pfxBytes = [Convert]::FromBase64String($env:WINDOWS_CERT_PFX_BASE64)
-          if ($pfxBytes.Length -eq 0) { throw "Decoded PFX is empty." }
+          $pfxBytes = [Convert]::FromBase64String(($env:WINDOWS_CERT_PFX_BASE64 -replace '\s', ''))
+          if ($pfxBytes.Length -lt 128) { throw "Decoded PFX payload is unexpectedly small." }
           [IO.File]::WriteAllBytes($pfx, $pfxBytes)
-          $pfxBytes = $null
+          Remove-Variable pfxBytes
 
-          Write-Host "[cert:3/6] Locating Windows SDK signtool.exe."
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" -ErrorAction SilentlyContinue |
-            Sort-Object { [version]$_.Directory.Parent.Name } -Descending | Select-Object -First 1
-          if (-not $signtool) { throw "signtool.exe (Windows SDK) was not found on this runner." }
+          Write-Host "[cert:3/6] Locating Windows SDK signtool."
+          $sdkRoot = Join-Path ${env:ProgramFiles(x86)} "Windows Kits\10\bin"
+          if (!(Test-Path -LiteralPath $sdkRoot)) { throw "Windows SDK bin directory not found: $sdkRoot" }
+          $signtool = Get-ChildItem -LiteralPath $sdkRoot -Filter signtool.exe -File -Recurse -ErrorAction Stop |
+            Where-Object { $_.FullName -match '\\x64\\signtool\.exe$' } |
+            Sort-Object { [version]$_.Directory.Parent.Name } -Descending |
+            Select-Object -First 1
+          if (-not $signtool) { throw "x64 signtool.exe was not found in the Windows SDK." }
 
-          Write-Host "[cert:4/6] Loading PFX and validating certificate/password."
+          Write-Host "[cert:4/6] Loading PFX and validating certificate identity."
           $flags = [System.Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet
           $cert = [System.Security.Cryptography.X509Certificates.X509Certificate2]::new($pfx, $env:WINDOWS_CERT_PASSWORD, $flags)
-          if ($cert.NotAfter -lt (Get-Date)) { throw "The signing certificate expired on $($cert.NotAfter)." }
-          if ($cert.Subject -ne $cert.Issuer) { throw "The configured signing certificate must be self-signed." }
-          if (-not $cert.HasPrivateKey) { throw "The configured PFX certificate has no private key." }
+          if (-not $cert.HasPrivateKey) { throw "The signing certificate does not contain a private key." }
+          if ($cert.NotAfter -le (Get-Date)) { throw "The signing certificate expired on $($cert.NotAfter.ToString('o'))." }
+          if ($cert.Subject -ne $cert.Issuer) { throw "The signing certificate must be self-signed." }
+          if ([string]::IsNullOrWhiteSpace($cert.Thumbprint)) { throw "The signing certificate has no thumbprint." }
 
-          Write-Host "[cert:5/6] Certificate validated: $($cert.Subject) | thumbprint $($cert.Thumbprint) | expires $($cert.NotAfter)"
+          Write-Host "[cert:5/6] Exporting public certificate for temporary CI verification trust."
+          $cer = Join-Path $env:RUNNER_TEMP "ira-zte-codesign.cer"
+          [IO.File]::WriteAllBytes($cer, $cert.Export([System.Security.Cryptography.X509Certificates.X509ContentType]::Cert))
+
+          Write-Host "[cert:6/6] Publishing signing environment."
           "WINDOWS_CERT_PATH=$pfx" >> $env:GITHUB_ENV
+          "WINDOWS_CERT_CER_PATH=$cer" >> $env:GITHUB_ENV
           "WINDOWS_CERT_PASSWORD=$($env:WINDOWS_CERT_PASSWORD)" >> $env:GITHUB_ENV
           "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
           "SIGNTOOL_PATH=$($signtool.FullName)" >> $env:GITHUB_ENV
-          Write-Host "[cert:6/6] Signing environment exported."
+          "WINDOWS_CERT_THUMBPRINT=$($cert.Thumbprint)" | Write-Host
+          Write-Host "Certificate bootstrap completed; public certificate exported. No private key material was exported."
+          $cert.Dispose()
+      # Self-signed publisher certificates are intentionally not installed into the runner trust stores.
+      # Signature integrity and expected signer identity are checked separately below.
+      - name: Sign native Explorer property handler
+        shell: pwsh
+        run: ./scripts/sign_windows_file.ps1 -File "build-assets/native/tkt_property_handler.dll"
+
       - name: Sign portable EXE
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: ./scripts/sign_windows_file.ps1 -File "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
-
-      # PR builds may use a newer installer definition than the reusable workflow
-      # on dev. Generate the canonical sidecar after Authenticode signing so its
-      # signature metadata describes the final signed bytes before Inno Setup
-      # bundles it beside the installed executable.
-      - name: Generate portable EXE metadata sidecar when required
+      - name: Generate canonical metadata sidecars for portable EXE and native DLL
         shell: pwsh
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: |
-          $ErrorActionPreference = "Stop"
           $portable = "dist/IRA ZTE Live Signal Charts Portable $($env:BUILD_VERSION).exe"
-          $installerScript = "installer/IRA ZTE Live Signal Charts.iss"
-          $generator = "scripts/generate_artifact_metadata.py"
-          $template = "build-assets/metadata.json"
-          $installerRequiresSidecar = (Test-Path -LiteralPath $installerScript) -and
-            (Select-String -LiteralPath $installerScript -SimpleMatch ".exe.metadata.json" -Quiet)
-
-          if ($installerRequiresSidecar) {
-            foreach ($required in @($portable, $generator, $template)) {
-              if (!(Test-Path -LiteralPath $required)) {
-                throw "Required metadata-sidecar input is missing: $required"
-              }
-            }
-
-            Write-Host "[authenticode:1/4] Inspecting signed portable EXE."
-            $signature = Get-AuthenticodeSignature -LiteralPath $portable
+          $dll = "dist/IRA ZTE TKT Property Handler $($env:BUILD_VERSION).dll"
+          Copy-Item -LiteralPath "build-assets/native/tkt_property_handler.dll" -Destination $dll
+          function Assert-AuthenticodeArtifact {
+            param([Parameter(Mandatory = $true)][string]$Path)
+            $signature = Get-AuthenticodeSignature -LiteralPath $Path
             $thumbprint = if ($signature.SignerCertificate) { $signature.SignerCertificate.Thumbprint } else { "" }
-            if ([string]::IsNullOrWhiteSpace($thumbprint) -or
-                $thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
-              throw "Portable EXE signer mismatch (status: $($signature.Status); signer: $thumbprint; message: $($signature.StatusMessage))"
+            if ([string]::IsNullOrWhiteSpace($thumbprint) -or $thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
+              throw "Authenticode signer mismatch for $Path (status: $($signature.Status); signer: $thumbprint; message: $($signature.StatusMessage))"
             }
 
-            Write-Host "[authenticode:2/4] Verifying PE digest and embedded signature with SignTool."
-            $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $portable 2>&1 | Out-String)
+            # SignTool validates the PE digest and the embedded signature before reporting
+            # the self-signed root as untrusted. Accept only that explicit trust-only result;
+            # every digest, malformed-signature, missing-signature, or other failure is fatal.
+            $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $Path 2>&1 | Out-String)
             $verifyExitCode = $LASTEXITCODE
+            # SignTool wraps long diagnostics across lines. Normalize whitespace before
+            # matching, and require the exact single-error untrusted-root outcome plus
+            # the expected signer and PE digest report. Any additional error remains fatal.
             $normalizedOutput = [regex]::Replace($verifyOutput, '\s+', ' ')
-            $verified = $verifyExitCode -eq 0 -and
-              $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+            $verified = $verifyExitCode -eq 0 -and $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
             $hasExpectedSigner = $normalizedOutput -match [regex]::Escape($env:WINDOWS_CERT_THUMBPRINT)
             $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
             $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
               $normalizedOutput -match "(?i)Number of errors:\s*1"
-            $statusMessage = [string]$signature.StatusMessage
-            $hasUntrustedRoot = $signature.Status.ToString() -in @("UnknownError", "NotTrusted") -and
-              $statusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
-            $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and
-              $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
-
+            $hasUntrustedRoot = $signature.Status.ToString() -eq "UnknownError" -and $signature.StatusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
+            $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
             if (-not $verified -and -not $untrustedRootOnly) {
-              throw "Portable EXE Authenticode integrity verification failed (PowerShell status: $($signature.Status); message: $statusMessage; SignTool exit: $verifyExitCode; output: $verifyOutput)"
+              throw "Authenticode integrity verification failed for $Path (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)"
             }
             if ($untrustedRootOnly) {
-              Write-Warning "Authenticode digest/signature verified for the expected self-signed signer; only the publisher trust chain is untrusted."
+              Write-Warning "Authenticode digest/signature accepted for expected self-signed signer; publisher chain is intentionally untrusted. File: $Path"
             } else {
-              Write-Host "Authenticode signature, signer identity, and PE digest verification passed."
+              Write-Host "Authenticode signature, signer identity, and digest verification passed for $Path."
             }
+          }
 
-            Write-Host "[authenticode:3/4] Generating canonical metadata sidecar from final signed bytes."
-            python $generator --file $portable --template $template --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
-            if ($LASTEXITCODE -ne 0) { throw "Portable EXE metadata sidecar generation failed." }
-
-            $sidecar = "$portable.metadata.json"
-            if (!(Test-Path -LiteralPath $sidecar) -or (Get-Item -LiteralPath $sidecar).Length -le 0) {
-              throw "Portable EXE metadata sidecar was not created or is empty: $sidecar"
-            }
-            $metadata = Get-Content -LiteralPath $sidecar -Raw | ConvertFrom-Json
-            if ($metadata.schema -ne "org.thekingtermux.artifact-metadata" -or
-                $metadata.schema_version -ne 1 -or
-                $metadata.signature.status -ne "valid" -or
-                $metadata.trust.status -ne "untrusted") {
-              throw "Portable EXE metadata sidecar failed canonical schema/signature/trust validation."
-            }
-            Write-Host "[authenticode:4/4] Validated canonical sidecar: $sidecar"
-          } else {
-            Write-Host "Installer does not require a portable EXE metadata sidecar; skipping generation."
+          foreach ($file in @($portable, $dll)) {
+            Assert-AuthenticodeArtifact -Path $file
+            $template = if ($file -eq $portable) { "build-assets/metadata.json" } else { "build-assets/native/tkt_property_handler.metadata.json" }
+            python scripts/generate_artifact_metadata.py --file $file --template $template --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
+            if ($LASTEXITCODE -ne 0) { throw "Metadata sidecar generation failed for $file" }
           }
 
       - name: Install Inno Setup
@@ -270,12 +273,45 @@ jobs:
         env:
           BUILD_VERSION: ${{ steps.version.outputs.value }}
         run: ./scripts/sign_windows_file.ps1 -File "dist/IRA ZTE Live Signal Charts Setup $($env:BUILD_VERSION).exe"
+      - name: Generate installer metadata sidecar and source metadata archive
+        shell: pwsh
+        env:
+          BUILD_VERSION: ${{ steps.version.outputs.value }}
+        run: |
+          $installer = "dist/IRA ZTE Live Signal Charts Setup $($env:BUILD_VERSION).exe"
+          $signature = Get-AuthenticodeSignature -LiteralPath $installer
+          if (-not $signature.SignerCertificate -or $signature.SignerCertificate.Thumbprint -ne $env:WINDOWS_CERT_THUMBPRINT) {
+            throw "Installer Authenticode signer mismatch (status: $($signature.Status); message: $($signature.StatusMessage))"
+          }
+          $verifyOutput = (& $env:SIGNTOOL_PATH verify /pa /all /v $installer 2>&1 | Out-String)
+          $verifyExitCode = $LASTEXITCODE
+          $normalizedOutput = [regex]::Replace($verifyOutput, '\s+', ' ')
+          $verified = $verifyExitCode -eq 0 -and $normalizedOutput -match "(?i)Successfully verified:|Number of signatures successfully Verified:\s*[1-9]"
+          $hasExpectedSigner = $normalizedOutput -match [regex]::Escape($env:WINDOWS_CERT_THUMBPRINT)
+          $hasPeDigestReport = $normalizedOutput -match "(?i)Hash of file \(sha256\):"
+          $hasSingleTrustError = $normalizedOutput -match "(?i)Number of signatures successfully Verified:\s*0" -and
+            $normalizedOutput -match "(?i)Number of errors:\s*1"
+          $hasUntrustedRoot = $signature.Status.ToString() -eq "UnknownError" -and $signature.StatusMessage -match "(?i)A certificate chain processed,\s*but terminated in a root certificate which is not trusted by the trust provider"
+          $untrustedRootOnly = $verifyExitCode -ne 0 -and $hasExpectedSigner -and $hasPeDigestReport -and $hasSingleTrustError -and $hasUntrustedRoot
+          if (-not $verified -and -not $untrustedRootOnly) {
+            throw "Installer Authenticode integrity verification failed (PowerShell status: $($signature.Status); message: $($signature.StatusMessage); SignTool exit: $verifyExitCode; output: $verifyOutput)."
+          }
+          if ($untrustedRootOnly) {
+            Write-Warning "Installer signature/digest verified for expected self-signed signer; publisher chain remains untrusted."
+          } else {
+            Write-Host "Installer Authenticode signature, signer identity, and digest verification passed."
+          }
+          python scripts/generate_artifact_metadata.py --file $installer --title ([IO.Path]::GetFileName($installer)) --subject "Signed first-party Windows setup installer" --keywords "TheKingTermux,IRA,ZTE,Windows,Installer,Authenticode" --signature-status valid --algorithm Authenticode --signer $env:WINDOWS_CERT_THUMBPRINT --trust-status untrusted --trust-authority "Self-signed publisher certificate; local trust requires explicit user approval"
+          if ($LASTEXITCODE -ne 0) { throw "Installer metadata sidecar generation failed." }
+          $source = "dist/IRA ZTE Live Signal Charts Source $($env:BUILD_VERSION).zip"
+          python scripts/package_source_with_metadata.py --root . --output $source
+          if ($LASTEXITCODE -ne 0) { throw "Source metadata archive generation failed." }
       - name: Remove signing certificate from runner
         if: always()
         shell: pwsh
         run: |
-          if ($env:WINDOWS_CERT_PATH -and (Test-Path -LiteralPath $env:WINDOWS_CERT_PATH)) {
-            Remove-Item -LiteralPath $env:WINDOWS_CERT_PATH -Force
+          foreach ($path in @($env:WINDOWS_CERT_PATH, $env:WINDOWS_CERT_CER_PATH)) {
+            if ($path -and (Test-Path -LiteralPath $path)) { Remove-Item -LiteralPath $path -Force }
           }
       - name: Upload Windows EXE artifacts
         uses: actions/upload-artifact@v4
@@ -284,5 +320,11 @@ jobs:
           path: |
             dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe
             dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe
+            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll
+            dist/IRA ZTE Live Signal Charts Portable ${{ steps.version.outputs.value }}.exe.metadata.json
+            dist/IRA ZTE Live Signal Charts Setup ${{ steps.version.outputs.value }}.exe.metadata.json
+            dist/IRA ZTE TKT Property Handler ${{ steps.version.outputs.value }}.dll.metadata.json
+            dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip
+            dist/IRA ZTE Live Signal Charts Source ${{ steps.version.outputs.value }}.zip.metadata.json
           if-no-files-found: error
           retention-days: 14

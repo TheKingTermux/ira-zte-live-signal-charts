@@ -13,15 +13,11 @@ AppVersion={#MyAppVersion}
 ; sebagai nama di Aplikasi Terpasang/Uninstall. Nomor versi tetap tampil di kolom Versi (AppVersion).
 AppVerName={#MyAppName}
 UninstallDisplayName={#MyAppName}
-AppPublisher=TheKingTermux
-; Pasang per-pengguna (tanpa admin) agar updater di dalam aplikasi bisa
-; menimpa EXE sendiri. Folder Program Files butuh hak admin sehingga
-; pembaruan otomatis gagal di sana.
+AppPublisher=TheKingTermux\nAppCopyright=Copyright (c) TheKingTermux\nAppPublisherURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts\nAppSupportURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts/issues\nAppUpdatesURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts/releases\nVersionInfoCompany=TheKingTermux\nVersionInfoDescription=IRA ZTE Live Signal Charts Setup Installer\nVersionInfoProductName=IRA ZTE Live Signal Charts\nVersionInfoCopyright=Copyright (c) TheKingTermux\nVersionInfoTextVersion={#MyAppVersion}
+; Install per-user. TKT metadata is embedded in the archive; no machine-wide
+; Explorer property-handler registration or administrator elevation is needed.
 PrivilegesRequired=lowest
-; Beri pilihan di awal instalasi: "hanya untuk saya" (default, tanpa admin) atau "semua pengguna" (admin).
-; Diperlukan bila folder tujuan di drive lain/Program Files tidak bisa ditulis tanpa hak administrator.
-PrivilegesRequiredOverridesAllowed=dialog
-DefaultDirName={autopf}\IRA ZTE Live Signal Charts
+DefaultDirName={localappdata}\Programs\IRA ZTE Live Signal Charts
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=..\dist
@@ -44,6 +40,7 @@ Name: "startup"; Description: "Jalankan {#MyAppName} saat &Windows dimulai"; Gro
 
 [Files]
 Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
+Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe.metadata.json"; DestDir: "{app}"; DestName: "{#MyAppExeName}.metadata.json"; Flags: ignoreversion
 
 ; Entri startup (Task Manager > Aplikasi startup) ditulis lewat [Code] di bawah (RegisterStartupEntry), bukan [Registry],
 ; agar status Aktif/Nonaktif yang sudah dipilih pengguna tidak tertimpa saat upgrade.
@@ -159,10 +156,19 @@ end;
 // Hapus kedua nilai startup saat uninstall, termasuk jika diaktifkan belakangan dari Pengaturan aplikasi atau
 // Task Manager, agar tidak tersisa entri yang menunjuk ke file yang sudah dihapus.
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  ResultCode: Integer;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     RegDeleteValue(HKCU, StartupRunKey, '{#MyAppName}');
     RegDeleteValue(HKCU, StartupApprovedKey, '{#MyAppName}');
+    // Remove the unattended backup tasks so they cannot keep pointing at an uninstalled EXE.
+    Exec(ExpandConstant('{sys}\schtasks.exe'),
+      '/Delete /TN "IRA ZTE Live Signal Charts Automatic Backup" /F',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    Exec(ExpandConstant('{sys}\schtasks.exe'),
+      '/Delete /TN "IRA ZTE Live Signal Charts Backup Catch-up on Logon" /F',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   end;
 end;

@@ -142,3 +142,39 @@ assert.equal(chartContext.currentChartAnimPhase('usage', true), 0);
 
 process.stdout.write('B2 Pause/Play phase tests passed.\\n');
 
+
+const dailyStart = source.indexOf("const DAILY_UPTIME_KEY=");
+const dailyEnd = source.indexOf("        function updateUI(data)", dailyStart);
+assert.ok(dailyStart >= 0 && dailyEnd > dailyStart, 'Daily Uptime implementation must exist');
+const dailyStorage = new Map();
+const dailyContext = {
+  readLocalHistory: () => [],
+  safeStorage: {
+    getItem: key => dailyStorage.get(key) ?? null,
+    setItem: (key, value) => dailyStorage.set(key, value),
+  },
+  window: { __iraReportStartup: () => {} },
+  historyFileLoaded: false,
+  persistHistoryFile: () => {},
+  setTimeout: () => 1,
+  clearTimeout: () => {},
+};
+vm.runInNewContext(source.slice(dailyStart, dailyEnd) +
+  '\n globalThis.__dailyHistory = dailyUptimeHistory;', dailyContext);
+const localMidnight = new Date(2026, 11, 31, 0, 0, 0, 0).getTime();
+const beforeLocalMidnight = localMidnight - 1000;
+dailyContext.recordDailyUptimeSample(true, true, beforeLocalMidnight);
+dailyContext.recordDailyUptimeSample(true, true, beforeLocalMidnight + 2000);
+let dailyHistory = dailyContext.__dailyHistory;
+assert.equal(dailyHistory.length, 2, 'uptime interval must split at device-local midnight');
+assert.equal(dailyHistory.find(item => item.day === '2026-12-30').up_ms, 1000);
+assert.equal(dailyHistory.find(item => item.day === '2026-12-31').up_ms, 1000);
+dailyContext.recordDailyUptimeSample(false, false, beforeLocalMidnight + 3000);
+dailyHistory = dailyContext.__dailyHistory;
+assert.equal(dailyHistory.find(item => item.day === '2026-12-31').down_ms, 1000);
+dailyContext.recordDailyUptimeSample(true, true, beforeLocalMidnight + 183000);
+dailyHistory = dailyContext.__dailyHistory;
+assert.equal(dailyHistory.find(item => item.day === '2026-12-31').up_ms, 1000,
+  'telemetry gaps longer than two minutes must not be guessed');
+assert.ok(dailyStorage.has('ira_daily_uptime_history_v1'));
+process.stdout.write('Daily Uptime runtime tests passed.\\n');

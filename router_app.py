@@ -26,8 +26,16 @@ import select
 import ssl
 from collections import deque
 from urllib.parse import urlsplit
+from backup_manager import TktBackupManager
+from artifact_metadata import local_display, _timezone_label
+from tkt_signing import (
+    get_default_signing_identity, export_public_identity, import_public_identity,
+    add_trusted_publisher, revoke_trusted_publisher, list_trusted_identities,
+)
+from artifact_shell_handler import register_tkt_property_handler
 
 APP_VERSION = "1.1-dev.3"
+SHELL_HANDLER_STATUS = register_tkt_property_handler()
 SPEED_TEST_ENDPOINT = "https://speed.cloudflare.com"
 DEFAULT_ROUTER_IP = "192.168.0.1"
 GITHUB_REPOSITORY = "TheKingTermux/ira-zte-live-signal-charts"
@@ -550,7 +558,7 @@ Channel: — · Max. Association: —</div></div>
     <div id="settingsModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true" inert>
         <div id="settingsBox" class="bg-slate-900 border border-slate-800 p-5 rounded-2xl max-w-2xl w-full mx-4 max-h-[92vh] overflow-hidden flex flex-col shadow-2xl text-slate-100 transform scale-95">
             <div class="flex justify-between items-center pb-2 border-b border-slate-800">
-                <h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3>
+                <div><h3 class="text-sm font-bold text-cyan-400 flex items-center gap-2">⚙️ Pengaturan & Network Tools</h3><p class="text-[9px] text-slate-500 mt-0.5">Zona waktu: otomatis mengikuti perangkat · WIB sebagai referensi</p></div>
                 <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
             </div>
             
@@ -562,6 +570,7 @@ Channel: — · Max. Association: —</div></div>
                 <button onclick="switchTab('tab-ping')" id="btn-tab-ping" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Ping Tool</button>
                 <button onclick="switchTab('tab-speed')" id="btn-tab-speed" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Speed Test</button>
                 <button onclick="switchTab('tab-about')" id="btn-tab-about" class="flex-1 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">About</button>
+                <button onclick="switchTab('tab-backup')" id="btn-tab-backup" class="flex-1 min-w-max px-3 py-2 font-semibold text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition-all duration-300">Backup &amp; Restore</button>
             </div>
 
             <!-- Tab Contents Container -->
@@ -656,6 +665,18 @@ Channel: — · Max. Association: —</div></div>
                         </div>
                     </div>
 
+                    <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2">
+                        <div class="text-[11px] font-semibold text-slate-200">Diagnostik Penyimpanan</div>
+                        <p class="text-[10px] text-slate-500">Periksa lokasi, ukuran file, dan validitas struktur konfigurasi. Isi file sensitif tidak ditampilkan.</p>
+                        <button onclick="checkStorageDiagnostics()" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">Periksa Penyimpanan</button>
+                        <pre id="storage-diagnostics-status" class="text-[9px] text-slate-400 whitespace-pre-wrap break-all max-h-36 overflow-y-auto">Belum diperiksa.</pre>
+                    </div>
+                    <div class="rounded-xl border border-rose-900/60 bg-rose-950/10 p-3 space-y-2">
+                        <div class="text-[11px] font-semibold text-rose-300">Reset Semua Pengaturan</div>
+                        <p class="text-[10px] text-slate-400">Kembalikan preferensi aplikasi, konfigurasi router, opsi login, dan preferensi grafik ke nilai bawaan. Riwayat sinyal, quality score, penggunaan data, perangkat, log, serta backup .tkt tidak akan dihapus.</p>
+                        <button onclick="resetAllApplicationSettings()" class="w-full bg-rose-700 hover:bg-rose-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Reset Semua Pengaturan</button>
+                        <p id="reset-settings-status" class="text-[10px] text-slate-400 min-h-[14px]"></p>
+                    </div>
                     
                 </div>
                 <!-- Tab: Monitoring -->
@@ -696,10 +717,10 @@ Channel: — · Max. Association: —</div></div>
                         <div id="insight-wan-diagnostic-outage" class="text-slate-300">Belum ada event tercatat.</div>
                     </div>
                 </section>
-                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('quality')" data-pointer-group="quality" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Semua sampel skor ditampilkan; data dari history.json digabung dengan live.</p></div>
+                <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap items-center justify-between gap-2"><h4 class="text-[11px] font-bold text-emerald-300">Quality Score History</h4><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('quality')" data-pointer-group="quality" aria-pressed="false">Detail pointer: ON</button><button id="quality-score-animation-toggle" type="button" onclick="toggleQualityScoreAnimation()" class="rounded border border-emerald-800 px-2 py-1 text-[9px] font-semibold text-emerald-300">Pause animasi</button><select id="quality-score-history-period" onchange="renderNetworkQualityHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000" selected>1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="signal-history-chart-wrap"><canvas id="insight-quality-history-chart" aria-label="Grafik historis Quality Score"></canvas></div><div id="quality-score-history-status" class="text-[9px] text-slate-400">Menunggu metrik sinyal…</div><p class="text-[9px] text-slate-500">Grafik mengikuti periode pilihan; seluruh data tetap tersimpan di history.json.</p></div>
                 <section class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-2"><h4 class="text-[11px] font-bold text-cyan-300">Auto Reconnect &amp; WAN Outage</h4><div id="insight-reconnect-history" class="text-[10px] text-slate-300">Belum ada gangguan tercatat.</div></section>
 
-                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000">1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all" selected>Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
+                <section class="rounded-xl border border-cyan-900/50 bg-slate-950/50 p-3 space-y-2"><div class="flex flex-wrap justify-between items-center gap-2"><h4 class="text-[11px] font-bold text-cyan-300">Signal History &amp; Smart Signal Alert</h4><select id="signal-history-period" onchange="renderSignalHistory()" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 text-[10px]"><option value="3600000" selected>1 jam</option><option value="86400000">24 jam</option><option value="604800000">7 hari</option><option value="all">Semua</option></select></div><div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center"><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRP</div><div id="signal-history-rsrp" class="text-xs font-bold">—</div><div id="signal-history-rsrp-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrp-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrp-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrp-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSSI</div><div id="signal-history-rssi" class="text-xs font-bold">—</div><div id="signal-history-rssi-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rssi-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rssi-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rssi-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">RSRQ</div><div id="signal-history-rsrq" class="text-xs font-bold">—</div><div id="signal-history-rsrq-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-rsrq-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-rsrq-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-rsrq-avg">—</span></div></div></div><div class="bg-slate-900 rounded p-2"><div class="text-[9px] text-slate-500">SNR</div><div id="signal-history-snr" class="text-xs font-bold">—</div><div id="signal-history-snr-stats" class="mt-1 grid grid-cols-3 gap-1 text-[8px] text-slate-400"><div><span class="block text-slate-500">Min</span><span id="signal-history-snr-min">—</span></div><div><span class="block text-slate-500">Max</span><span id="signal-history-snr-max">—</span></div><div><span class="block text-slate-500">Average</span><span id="signal-history-snr-avg">—</span></div></div></div></div><div id="signal-history-visuals" class="signal-history-visuals space-y-2">
                     <div class="flex items-center justify-between gap-2"><span class="text-[9px] text-slate-400">Grafik historis · animasi setiap 3 detik</span><button class="history-pointer-toggle rounded border border-slate-700 px-2 py-1 text-[9px] font-semibold text-slate-300" type="button" onclick="toggleHistoryPointerDetails('signal')" data-pointer-group="signal" aria-pressed="false">Detail pointer: ON</button><button id="signal-history-animation-toggle" type="button" onclick="toggleSignalHistoryAnimation()" class="rounded border border-cyan-800 px-2 py-1 text-[9px] font-semibold text-cyan-300">Pause animasi</button></div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div class="rounded-lg bg-slate-900/80 p-2"><div class="mb-1 text-[9px] font-bold text-cyan-300">RSRP · dBm</div><div class="signal-history-chart-wrap"><canvas id="signal-history-chart-rsrp" aria-label="Grafik historis RSRP"></canvas></div></div>
@@ -809,6 +830,61 @@ Channel: — · Max. Association: —</div></div>
                         <div class="text-[11px] font-bold text-slate-300 mb-2">Grafik Real-time (Mbps / ms)</div>
                         <div class="h-44"><canvas id="speedChart"></canvas></div>
                     </div>
+                </div>
+
+                <!-- Tab: Backup & Restore -->
+                <div id="tab-backup" class="tab-pane absolute inset-0 w-full overflow-y-auto overscroll-contain space-y-3 pt-1 pr-1 opacity-0 scale-[0.985] translate-y-1 pointer-events-none hidden">
+                    <section class="rounded-xl border border-cyan-900/60 bg-slate-950/50 p-3 space-y-3">
+                        <div><h4 class="text-[11px] font-bold text-cyan-300">Universal Backup &amp; Restore (.tkt)</h4><p class="text-[10px] text-slate-400 mt-1">Format ZIP portabel dengan manifest, schema version, dan SHA-256. Backup dibuat dari data aktif; password router dan session token tidak pernah disertakan.</p></div>
+                        <div class="flex items-center gap-2">
+                            <button onclick="selectAllBackupCategories()" class="text-[9px] px-2 py-1 rounded bg-cyan-950/70 text-cyan-200 border border-cyan-900">Full Backup · Pilih Semua</button>
+                            <button onclick="clearBackupCategories()" class="text-[9px] px-2 py-1 rounded bg-slate-900 text-slate-400 border border-slate-800">Kosongkan</button>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 text-[10px] text-slate-300">
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="configuration" checked class="accent-cyan-500"> Konfigurasi</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="preferences" checked class="accent-cyan-500"> Preferensi</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="monitoring" checked class="accent-cyan-500"> Signal &amp; Quality History</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="devices" checked class="accent-cyan-500"> Connected Devices</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="events" checked class="accent-cyan-500"> Restart &amp; Service Events</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="data_usage" checked class="accent-cyan-500"> Data Usage</label>
+                            <label class="flex items-center gap-2"><input data-backup-category type="checkbox" value="wan_diagnostics" checked class="accent-cyan-500"> WAN Diagnostics &amp; Recovery History</label>
+                        </div>
+                        <div class="rounded-lg border border-slate-800 bg-slate-900/70 p-2 space-y-2">
+                            <label class="flex items-center gap-2 text-[10px] text-slate-300"><input id="backup-encrypted" type="checkbox" class="accent-cyan-500"> Encrypted Backup (AES-256-GCM)</label>
+                            <input id="backup-password" type="password" autocomplete="new-password" placeholder="Password backup (minimal 10 karakter)" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
+                            <p class="text-[9px] text-slate-500">Password hanya digunakan di memori untuk enkripsi/dekripsi. Tidak disimpan ke arsip, konfigurasi, maupun log.</p>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="exportTktBackup()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] font-semibold px-3 py-2 rounded-lg">⬇ Export Backup</button>
+                            <button onclick="previewTktBackup()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-lg">📂 Import &amp; Preview</button>
+                        </div>
+                        <pre id="backup-preview" class="hidden whitespace-pre-wrap break-words rounded-lg border border-emerald-900/60 bg-emerald-950/20 p-2 text-[10px] text-emerald-200"></pre>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="backup-restore-mode" class="bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg"><option value="merge">Merge — gabungkan &amp; deduplikasi</option><option value="replace">Replace — ganti kategori terpilih</option></select>
+                            <button id="backup-restore-button" disabled onclick="restoreTktBackup()" class="disabled:opacity-40 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold px-3 py-2 rounded-lg">Pulihkan Backup</button>
+                        </div>
+                        <p id="backup-operation-status" class="text-[10px] text-slate-400 min-h-[18px] break-words">Belum ada operasi backup.</p>
+                    </section>
+                    <section class="rounded-xl border border-emerald-900/50 bg-slate-950/50 p-3 space-y-2">
+                        <div><h4 class="text-[11px] font-bold text-emerald-300">Signing Identity · Ed25519</h4><p class="text-[10px] text-slate-400 mt-1">Setiap pengguna memiliki identitas sendiri. Private key disimpan di secure storage perangkat dan tidak pernah diekspor. Bagikan hanya public identity.</p></div>
+                        <pre id="backup-identity-status" class="whitespace-pre-wrap break-all rounded-lg border border-slate-800 bg-slate-900/70 p-2 text-[9px] text-slate-300">Memuat identitas…</pre>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="exportTktPublicIdentity()" class="bg-emerald-800 hover:bg-emerald-700 text-white text-[10px] font-semibold px-3 py-2 rounded-lg">Ekspor Public Identity</button>
+                            <button onclick="importTktPublicIdentity()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Import &amp; Trust Identity</button>
+                        </div>
+                        <button onclick="revokeTktPublicIdentity()" class="w-full bg-rose-950/60 hover:bg-rose-900 text-rose-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Cabut Trust Identity</button>
+                        <p class="text-[9px] text-slate-500">Trust hanya diberikan setelah fingerprint 64 karakter diverifikasi melalui jalur terpisah. Identitas publisher resmi yang dipin tidak dapat dicabut.</p>
+                    </section>
+                    <section class="rounded-xl border border-violet-900/50 bg-slate-950/50 p-3 space-y-2">
+                        <h4 class="text-[11px] font-bold text-violet-300">Automatic Backup · Retention 7</h4>
+                        <p class="text-[10px] text-slate-400">Windows Task Scheduler menjalankan backup setiap hari pukul 00.00 WIB dan saat user login; backup berikutnya dibuat 24 jam setelah backup otomatis terakhir. Jika perangkat mati atau jadwal terlewat, tugas catch-up berjalan saat login berikutnya atau aplikasi dibuka. Waktu eksekusi tetap mengikuti kebijakan Windows.</p>
+                        <p id="backup-auto-status" class="text-[10px] text-slate-300 break-words">Memeriksa status…</p>
+                        <p id="backup-auto-location" class="text-[9px] text-slate-500 break-all"></p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="openTktBackupFolder()" class="bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Buka Folder Backup</button>
+                            <button onclick="deleteTktAutomaticBackups()" class="bg-rose-950/60 hover:bg-rose-900 text-rose-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Hapus Backup Otomatis</button>
+                        </div>
+                    </section>
                 </div>
 
                 <!-- Tab 4: About & Update Details -->
@@ -945,6 +1021,19 @@ Channel: — · Max. Association: —</div></div>
         </div>
     </div>
 
+    <!-- TKT Backup Warning Modal: styled consistently with the tower-disconnect alert. -->
+    <div id="tktConfirmModal" class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none modal-transition" aria-hidden="true">
+        <div id="tktConfirmBox" role="alertdialog" aria-modal="true" aria-labelledby="tkt-confirm-title" aria-describedby="tkt-confirm-message" class="bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
+            <div id="tkt-confirm-icon" class="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold">⚠️</div>
+            <h3 id="tkt-confirm-title" class="text-lg font-bold text-amber-400 text-center mb-2">PERINGATAN BACKUP</h3>
+            <div id="tkt-confirm-message" class="text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5"></div>
+            <div class="grid grid-cols-2 gap-2">
+                <button id="tkt-confirm-cancel" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95">Batalkan</button>
+                <button id="tkt-confirm-accept" type="button" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95">Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
     <!-- Disconnected Alert Popup Modal (Animated with Recheck Button) -->
     <div id="disconnectModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
         <div id="disconnectBox" class="bg-slate-900 border-2 border-orange-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-orange-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
@@ -1011,6 +1100,7 @@ Channel: — · Max. Association: —</div></div>
     </div>
 
     <script>
+        // Date formatting follows the operating system timezone; WIB is appended by shared formatters.
         window.__iraStartupEvents = window.__iraStartupEvents || [];
         window.__iraReportStartup = function(kind, detail) {
             const item = { kind: String(kind || 'event').slice(0, 80), detail: String(detail || '').slice(0, 1200) };
@@ -1135,6 +1225,20 @@ Channel: — · Max. Association: —</div></div>
                 restore: function(k, v) {
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+                },
+                clearPreferences: function() {
+                    const keys = [
+                        'auto_update_check', 'router_freq', 'router_ping_freq', 'router_theme',
+                        'suppress_internet_popup', 'suppress_tower_popup', 'update_channel',
+                        'update_hidden_series', 'update_skipped_tag', 'signal_history_paused',
+                        'quality_history_paused', 'usage_history_paused', 'history_pointer_details_hidden',
+                        'signal_history_paused_phase', 'quality_history_paused_phase', 'usage_history_paused_phase',
+                        'history_pointer_defaults_v2', 'history_pointer_details_by_section'
+                    ];
+                    keys.forEach(key => {
+                        delete mem[key];
+                        if (ok) { try { window.localStorage.removeItem(key); } catch (e) {} }
+                    });
                 }
             };
         })();
@@ -1318,8 +1422,8 @@ Channel: — · Max. Association: —</div></div>
         }
         let connectionHistory = [];
         // Connection state is debounced so a single timeout does not cause alert/recovery flapping.
-        function readLocalHistory(key){try{const v=JSON.parse(localStorage.getItem(key)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
-        function writeLocalHistory(key,v){try{localStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
+        function readLocalHistory(key){try{const v=JSON.parse(safeStorage.getItem(key)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+        function writeLocalHistory(key,v){try{safeStorage.setItem(key,JSON.stringify(v));}catch(e){console.warn('Gagal menyimpan histori lokal:',e);}}
         function formatDurationMs(ms){const n=Math.max(0,Math.floor(Number(ms)/1000)),d=Math.floor(n/86400),h=Math.floor(n%86400/3600),m=Math.floor(n%3600/60),s=n%60;const parts=[];if(d)parts.push(d+' hari');if(h)parts.push(h+' jam');if(m)parts.push(m+' mnt');if(s||!parts.length)parts.push(s+' dtk');return parts.join(' ');}
         const QUALITY_SCORE_HISTORY_LIMIT=10080,QUALITY_SCORE_SNAPSHOT_INTERVAL=60000,QUALITY_SCORE_DISPLAY_INTERVAL=300000,QUALITY_SCORE_SUDDEN_DELTA=10;
         // Keep the previous local cache available while history.json is being read or recovered.
@@ -1437,7 +1541,7 @@ Channel: — · Max. Association: —</div></div>
         function saveQualityScoreHistory(){
             // history.json is the durable source; localStorage is retained only as a
             // compatibility/recovery cache for installations with older app versions.
-            try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}
+            try{safeStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}
             catch(error){console.warn('Quality score compatibility cache:',error);}
             // Persist each new quality sample immediately; writes are serialized by the file queue.
             persistHistoryFile(true);
@@ -1473,13 +1577,13 @@ Channel: — · Max. Association: —</div></div>
         }
         let wanOutageStartedAt=0,wanOutageReason='',wanRecoveryLoginBusy=false,wanRecoveryLoginTimer=0,wanDiagnosticSequence=0,lastWanDiagnosticStatusSignature='';
         let latestWanDiagnosticRaw={};
-        try{wanOutageStartedAt=Number(localStorage.getItem('ira_wan_outage_started_at_v1'))||0;wanOutageReason=localStorage.getItem('ira_wan_outage_reason_v1')||'';}catch(_){}
+        try{wanOutageStartedAt=Number(safeStorage.getItem('ira_wan_outage_started_at_v1'))||0;wanOutageReason=safeStorage.getItem('ira_wan_outage_reason_v1')||'';}catch(_){}
         function wanDiagnosticSnapshot(extra={}){return Object.assign({},latestWanDiagnosticRaw,{tower_connected:wasConnected===true,wan_connected:wasWanConnected===null?null:wasWanConnected,internet_ok:wasInternetOk===true,connection:document.getElementById('status-conn')?.innerText||'unknown',tower:document.getElementById('tower-status-val')?.innerText||'unknown',internet:document.getElementById('internet-status-val')?.innerText||'unknown',network_type:document.getElementById('info-nettype')?.innerText||'unknown',signalbar:document.getElementById('info-signalbar')?.innerText||'unknown',rsrp:document.getElementById('val-rsrp')?.innerText||'unknown',rsrq:document.getElementById('val-rsrq')?.innerText||'unknown',sinr:document.getElementById('val-sinr')?.innerText||'unknown',pci:document.getElementById('info-pci')?.innerText||'unknown',band:document.getElementById('info-band')?.innerText||'unknown'},extra);}
         function recordWanDiagnosticEvent(event,details={}){const payload=Object.assign({event,timestamp:Date.now(),sequence:++wanDiagnosticSequence,platform:/Android/i.test(navigator.userAgent)?'android':'desktop',app_version:typeof APP_VERSION_JS!=='undefined'?APP_VERSION_JS:'unknown',snapshot:wanDiagnosticSnapshot()},details);try{const raw=JSON.stringify(payload);if(window.pywebview?.api?.append_wan_diagnostic_event){Promise.resolve(window.pywebview.api.append_wan_diagnostic_event(raw)).then(r=>{if(!r?.success)console.error('WAN diagnostics write failed:',r?.error||'unconfirmed');});}else if(window.AndroidBridge?.appendWanDiagnosticEvent){const ok=window.AndroidBridge.appendWanDiagnosticEvent(raw);if(!ok)console.error('WAN diagnostics Android write failed.');}else console.error('WAN diagnostics native storage bridge unavailable.');}catch(error){console.error('WAN diagnostics persistence error:',error?.message||error);}}
         window.onWanRecoveryAutoLoginResult=(id,result)=>{const callbacks=window.__wanRecoveryLoginCallbacks||{};const finish=callbacks[id];if(finish){delete callbacks[id];finish(result);}};
         function autoLoginAfterWanRecovery(){if(wanRecoveryLoginBusy)return;if(routerSessionExpiryAt>Date.now()){recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'session_already_valid',session_state:'valid'});return;}wanRecoveryLoginBusy=true;recordWanDiagnosticEvent('auto_login_triggered',{trigger:'wan_recovery',result:'started',session_state:'expired_or_unknown'});const finish=(result)=>{wanRecoveryLoginBusy=false;const ok=!!result?.success;recordWanDiagnosticEvent(ok?'auto_login_succeeded':(result?.skipped?'auto_login_skipped':'auto_login_failed'),{trigger:'wan_recovery',result:ok?'success':(result?.skipped?'skipped':'failed'),failure:ok?null:String(result?.error||'Authentication failed').slice(0,400),session_state:ok?'valid':'invalid'});if(ok){const timeout=normalizeRouterSessionTimeout(result.timeout);startRouterSessionKeeper(timeout);routerSessionFailureNotified=false;logRouterSessionDebugEvent('auto_login_success',timeout,'auto');playAlertSound('auth_auto_success');}else if(!result?.skipped){logRouterSessionDebugEvent('auto_login_failed',0,'auto');}};try{if(window.pywebview?.api?.auto_login_router){Promise.resolve(window.pywebview.api.auto_login_router()).then(finish,error=>finish({success:false,error:error?.message||String(error)}));}else if(window.AndroidBridge?.autoLoginRouterForRecoveryAsync){const id=Date.now();window.__wanRecoveryLoginCallbacks=window.__wanRecoveryLoginCallbacks||{};window.__wanRecoveryLoginCallbacks[id]=finish;window.AndroidBridge.autoLoginRouterForRecoveryAsync(id);}else finish({success:false,error:'Auto-login bridge unavailable'});}catch(error){finish({success:false,error:error?.message||String(error)});}}
-        function recordWanOutageStart(reason){if(wanOutageStartedAt)return;wanOutageStartedAt=Date.now();wanOutageReason=reason||'WAN tidak tersedia';try{localStorage.setItem('ira_wan_outage_started_at_v1',String(wanOutageStartedAt));localStorage.setItem('ira_wan_outage_reason_v1',wanOutageReason);}catch(_){}recordWanDiagnosticEvent('outage_started',{reason:wanOutageReason,started_at:wanOutageStartedAt,status:'down'});renderAutoReconnectHistory();}
-        function recordWanReconnect(){if(!wanOutageStartedAt)return;const endedAt=Date.now(),startedAt=wanOutageStartedAt,duration=endedAt-startedAt,events=readLocalHistory('ira_auto_reconnect_history_v1');events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:duration,reason:wanOutageReason||'WAN terputus'});writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));recordWanDiagnosticEvent('recovery_confirmed',{reason:wanOutageReason||'WAN terputus',started_at:startedAt,ended_at:endedAt,duration_ms:duration,status:'recovered'});wanOutageStartedAt=0;wanOutageReason='';try{localStorage.removeItem('ira_wan_outage_started_at_v1');localStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}renderAutoReconnectHistory();if(wanRecoveryLoginTimer)clearTimeout(wanRecoveryLoginTimer);wanRecoveryLoginTimer=setTimeout(()=>{wanRecoveryLoginTimer=0;if(wasConnected===true&&wasInternetOk===true&&wasWanConnected!==false)autoLoginAfterWanRecovery();else recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'connection_not_stable',status:'recheck_failed'});},12000);}
+        function recordWanOutageStart(reason){if(wanOutageStartedAt)return;wanOutageStartedAt=Date.now();wanOutageReason=reason||'WAN tidak tersedia';try{safeStorage.setItem('ira_wan_outage_started_at_v1',String(wanOutageStartedAt));safeStorage.setItem('ira_wan_outage_reason_v1',wanOutageReason);}catch(_){}recordWanDiagnosticEvent('outage_started',{reason:wanOutageReason,started_at:wanOutageStartedAt,status:'down'});renderAutoReconnectHistory();}
+        function recordWanReconnect(){if(!wanOutageStartedAt)return;const endedAt=Date.now(),startedAt=wanOutageStartedAt,duration=endedAt-startedAt,events=readLocalHistory('ira_auto_reconnect_history_v1');events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:duration,reason:wanOutageReason||'WAN terputus'});writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));recordWanDiagnosticEvent('recovery_confirmed',{reason:wanOutageReason||'WAN terputus',started_at:startedAt,ended_at:endedAt,duration_ms:duration,status:'recovered'});wanOutageStartedAt=0;wanOutageReason='';try{safeStorage.removeItem('ira_wan_outage_started_at_v1');safeStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}renderAutoReconnectHistory();if(wanRecoveryLoginTimer)clearTimeout(wanRecoveryLoginTimer);wanRecoveryLoginTimer=setTimeout(()=>{wanRecoveryLoginTimer=0;if(wasConnected===true&&wasInternetOk===true&&wasWanConnected!==false)autoLoginAfterWanRecovery();else recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'connection_not_stable',status:'recheck_failed'});},12000);}
         function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\\n')||'Belum ada gangguan WAN yang tercatat.';}
         function saveSpeedBenchmark(status){const r=status?.results||{},num=v=>v===undefined||v===null||!Number.isFinite(Number(v))?null:Number(v),item={timestamp:Date.now(),server:status?.servers?.download||status?.servers?.latency||'',download:num(r.download?.avg),upload:num(r.upload?.avg),latency:num(r.latency?.avg),jitter:num(r.latency?.jitter)};if(![item.download,item.upload,item.latency].some(v=>v!==null))return;const h=readLocalHistory('ira_speed_benchmark_history_v1');h.unshift(item);writeLocalHistory('ira_speed_benchmark_history_v1',h.slice(0,50));renderSpeedBenchmarkHistory();}
         function renderSpeedBenchmarkHistory() {
@@ -1912,6 +2016,80 @@ Channel: — · Max. Association: —</div></div>
             return saveRouterIpSetting();
         }
 
+        async function checkStorageDiagnostics() {
+            const output = document.getElementById('storage-diagnostics-status');
+            if (output) output.textContent = 'Memeriksa file…';
+            try {
+                let result;
+                if (window.pywebview?.api?.get_storage_diagnostics) result = await window.pywebview.api.get_storage_diagnostics();
+                else if (window.AndroidBridge?.getStorageDiagnostics) result = JSON.parse(window.AndroidBridge.getStorageDiagnostics());
+                else throw new Error('Diagnostik penyimpanan tidak tersedia pada versi aplikasi ini.');
+                if (!result?.success || !Array.isArray(result.files)) throw new Error(result?.error || 'Hasil pemeriksaan tidak valid.');
+                const validation = result.configuration;
+                const validationText = validation
+                    ? 'Validasi konfigurasi: ' + (validation.valid ? 'VALID' : 'PERLU PERBAIKAN') +
+                        ((validation.issues || []).length ? '\\n' + validation.issues.join('\\n') : '')
+                    : 'Validasi konfigurasi tidak tersedia.';
+                const fileText = result.files.map(file =>
+                    (file.exists ? '✓ ' : '– ') + file.name + ' · ' +
+                    (file.exists ? Number(file.size_bytes || 0).toLocaleString('id-ID') + ' byte' : 'belum dibuat') +
+                    '\\n' + file.path
+                ).join('\\n\\n') || 'Tidak ada file yang diperiksa.';
+                if (output) output.textContent = validationText + '\\n\\n' + fileText;
+            } catch (error) {
+                if (output) output.textContent = 'Pemeriksaan gagal: ' + (error?.message || String(error));
+            }
+        }
+        let settingsResetConfirmResolver = null;
+        function resolveSettingsResetConfirm(accepted) {
+            const modal = document.getElementById('settingsResetConfirmModal');
+            const box = document.getElementById('settingsResetConfirmBox');
+            if (modal) { modal.classList.add('opacity-0', 'pointer-events-none'); modal.setAttribute('aria-hidden', 'true'); }
+            if (box) box.classList.add('scale-95');
+            if (settingsResetConfirmResolver) {
+                const resolve = settingsResetConfirmResolver;
+                settingsResetConfirmResolver = null;
+                resolve(!!accepted);
+            }
+        }
+        function showSettingsResetConfirm() {
+            if (typeof showTktConfirmModal === 'function') return showTktConfirmModal({
+                title: 'RESET SEMUA PENGATURAN?',
+                message: 'Preferensi aplikasi, alamat router, opsi login, dan preferensi grafik dikembalikan ke nilai bawaan. Riwayat serta backup .tkt tetap aman.',
+                icon: '⚙️', tone: 'danger', acceptLabel: 'Reset Pengaturan', cancelLabel: 'Batalkan'
+            });
+            const modal = document.getElementById('settingsResetConfirmModal');
+            const box = document.getElementById('settingsResetConfirmBox');
+            if (!modal || !box) return Promise.resolve(false);
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.setAttribute('aria-hidden', 'false');
+            box.classList.remove('scale-95');
+            return new Promise(resolve => { settingsResetConfirmResolver = resolve; });
+        }
+        async function resetAllApplicationSettings() {
+            if (!await showSettingsResetConfirm()) return;
+            const status = document.getElementById('reset-settings-status');
+            if (status) status.textContent = 'Mereset pengaturan…';
+            try {
+                let result;
+                if (window.pywebview?.api?.reset_all_settings) result = await window.pywebview.api.reset_all_settings();
+                else if (window.AndroidBridge?.resetAllSettings) result = JSON.parse(window.AndroidBridge.resetAllSettings());
+                else throw new Error('Reset pengaturan tidak tersedia pada versi aplikasi ini.');
+                if (!result?.success) throw new Error(result?.error || 'Reset gagal.');
+                safeStorage.clearPreferences();
+                try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
+                const password = document.getElementById('router-login-password');
+                if (password) password.value = '';
+                if (status) status.textContent = result.warning
+                    ? 'Pengaturan direset, tetapi ada peringatan: ' + result.warning
+                    : 'Pengaturan berhasil direset. Aplikasi akan dimuat ulang…';
+                if (window.pywebview?.api?.reload_application) setTimeout(() => window.pywebview.api.reload_application(), 450);
+                else setTimeout(() => window.location.reload(), 450);
+            } catch (error) {
+                if (status) status.textContent = 'Reset gagal: ' + (error?.message || String(error));
+            }
+        }
+
         function setRouterSetupVisible(visible) {
             const modal = document.getElementById('routerSetupModal');
             const box = document.getElementById('routerSetupBox');
@@ -2157,10 +2335,11 @@ Channel: — · Max. Association: —</div></div>
         }
 
         function switchTab(tabId) {
-            const allTabs = ['tab-general', 'tab-advanced', 'tab-monitoring', 'tab-ping', 'tab-speed', 'tab-about'];
+            const allTabs = ['tab-general', 'tab-advanced', 'tab-monitoring', 'tab-ping', 'tab-speed', 'tab-about', 'tab-backup'];
             if (!allTabs.includes(tabId) || tabId === activeSettingsTab) return;
 
             if(tabId==='tab-monitoring')requestAnimationFrame(()=>renderUsageHistoryCharts());
+            if(tabId==='tab-backup')loadBackupStatus();
             const previousTab = activeSettingsTab;
             activeSettingsTab = tabId;
             const previousPane = document.getElementById(previousTab);
@@ -2200,7 +2379,7 @@ Channel: — · Max. Association: —</div></div>
             }, 250);
             settingsTabTimers.set(previousTab, timer);
 
-            ['general', 'advanced', 'monitoring', 'ping', 'speed', 'about'].forEach(name => {
+            ['general', 'advanced', 'monitoring', 'ping', 'speed', 'about', 'backup'].forEach(name => {
                 const btn = document.getElementById('btn-tab-' + name);
                 const selected = 'tab-' + name === tabId;
                 if (!btn) return;
@@ -2499,6 +2678,535 @@ Channel: — · Max. Association: —</div></div>
             setTimeout(() => btn.style.transform = 'scale(1)', 150);
         }
 
+
+        // ===== Universal .tkt Backup & Restore =======================================================
+        function selectedBackupCategories() {
+            return Array.from(document.querySelectorAll('[data-backup-category]:checked')).map(node => node.value);
+        }
+        function selectAllBackupCategories() {
+            document.querySelectorAll('[data-backup-category]').forEach(node => { node.checked = true; });
+        }
+        function clearBackupCategories() {
+            document.querySelectorAll('[data-backup-category]').forEach(node => { node.checked = false; });
+        }
+        function backupStatusText(text, error = false) {
+            const node = document.getElementById('backup-operation-status');
+            if (!node) return;
+            node.textContent = String(text || '');
+            node.className = 'text-[10px] min-h-[18px] ' + (error ? 'text-rose-300' : 'text-slate-400');
+        }
+        async function loadBackupStatus() {
+            const api = window.pywebview && window.pywebview.api;
+            loadTktIdentityStatus();
+            if (!api || typeof api.backup_status !== 'function') return;
+            const node = document.getElementById('backup-auto-status');
+            if (node) node.textContent = 'Memeriksa status backup otomatis…';
+            try {
+                const status = await api.backup_status();
+                if (!status || !status.success) throw new Error(status?.error || 'Status backup tidak tersedia.');
+                const task = status.task?.success ? 'Terjadwal' : 'Belum terjadwal';
+                const last = status.last_backup_at || 'Belum ada';
+                const next = status.next_due_epoch ? formatWibDateTime(new Date(status.next_due_epoch * 1000)) : 'Menunggu backup pertama';
+                if (node) node.textContent = 'Terakhir: ' + last + ' · Berikutnya: ' + next + ' · Tersimpan: ' + status.automatic_count + '/7 · Task Scheduler: ' + task + (status.task?.error || status.schedule_error ? ' · Jadwal: ' + (status.task?.error || status.schedule_error) : '') + (status.retention_error ? ' · Retensi: ' + status.retention_error : '') + (status.last_error ? ' · Backup error: ' + status.last_error : '');
+                const location = document.getElementById('backup-auto-location');
+                if (location) location.textContent = status.automatic_directory || '';
+            } catch (error) {
+                if (node) node.textContent = 'Status backup otomatis gagal dimuat: ' + (error.message || error);
+            }
+        }
+        async function loadTktIdentityStatus() {
+            const api = window.pywebview && window.pywebview.api;
+            const node = document.getElementById('backup-identity-status');
+            if (!api || !node) return;
+            try {
+                const result = await api.backup_identity_status();
+                if (!result?.success) throw new Error(result?.error || 'Identity belum tersedia.');
+                const identity = result.identity || {};
+                const trusted = result.trusted || [];
+                node.textContent = [
+                    'Identitas aktif: ' + (identity.display_name || 'Personal'),
+                    'Tipe: ' + (identity.identity_type || 'personal'),
+                    'Fingerprint: ' + (identity.fingerprint || '—'),
+                    result.selection_warning_message || '',
+                    '',
+                    'Trusted identities (' + trusted.length + '):',
+                    ...trusted.map(item => (item.display_name || 'Personal') + ' · ' + item.identity_type + '\\n' + item.fingerprint + (item.pinned ? ' · PINNED' : ''))
+                ].join('\\n');
+            } catch (error) {
+                node.textContent = 'Identity status: ' + (error.message || error);
+            }
+        }
+        async function exportTktPublicIdentity() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            try {
+                const result = await api.backup_identity_export_dialog();
+                if (result?.cancelled) return backupStatusText('Ekspor public identity dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Ekspor identity gagal.');
+                backupStatusText('Public identity berhasil diekspor. Private key tidak disertakan.');
+                await loadTktIdentityStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        function showTktFingerprintTrustModal(identity) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('tktConfirmModal');
+                const box = document.getElementById('tktConfirmBox');
+                const heading = document.getElementById('tkt-confirm-title');
+                const body = document.getElementById('tkt-confirm-message');
+                const iconNode = document.getElementById('tkt-confirm-icon');
+                const accept = document.getElementById('tkt-confirm-accept');
+                const cancel = document.getElementById('tkt-confirm-cancel');
+                const fingerprint = String(identity?.fingerprint || '').toLowerCase().replace(/:/g, '').trim();
+                if (!overlay || !box || !heading || !body || !iconNode || !accept || !cancel || !/^[a-f0-9]{64}$/.test(fingerprint)) {
+                    resolve(null);
+                    return;
+                }
+
+                // Match the shared restore-confirmation modal: same shell, spacing,
+                // amber warning treatment, and action-button proportions.
+                heading.className = 'text-lg font-bold text-amber-400 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                cancel.className = 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95';
+                heading.textContent = 'VERIFIKASI FINGERPRINT IDENTITY';
+                iconNode.textContent = '🔐';
+                accept.textContent = 'Verifikasi & Trust';
+                cancel.textContent = 'Batalkan';
+                body.className = 'text-xs text-slate-300 text-left leading-relaxed mb-5';
+                body.replaceChildren();
+
+                const intro = document.createElement('p');
+                intro.className = 'text-center text-xs text-slate-300 leading-relaxed mb-4';
+                intro.textContent = 'Pastikan fingerprint milik ' + (identity.display_name || 'identity') + ' cocok dengan sumber tepercaya melalui jalur terpisah sebelum memberikan trust.';
+
+                const fingerprintCard = document.createElement('div');
+                fingerprintCard.className = 'rounded-xl border border-amber-500/30 bg-slate-950/80 p-3';
+                const fingerprintLabel = document.createElement('div');
+                fingerprintLabel.className = 'flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-2';
+                fingerprintLabel.textContent = 'Fingerprint SHA-256 · 64 karakter';
+
+                const fingerprintView = document.createElement('textarea');
+                fingerprintView.readOnly = true;
+                fingerprintView.rows = 3;
+                fingerprintView.value = fingerprint.match(/.{1,32}/g).join('\\n');
+                fingerprintView.setAttribute('aria-label', 'Fingerprint lengkap untuk disalin');
+                fingerprintView.className = 'w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-[11px] leading-relaxed font-mono text-amber-100 select-text break-all resize-none focus:outline-none focus:ring-2 focus:ring-amber-500/30';
+
+                const copyRow = document.createElement('div');
+                copyRow.className = 'flex flex-wrap items-center justify-between gap-2 mt-3';
+                const copyButton = document.createElement('button');
+                copyButton.type = 'button';
+                copyButton.className = 'inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 rounded-lg px-3 py-2 text-[10px] font-semibold transition-all active:scale-95';
+                copyButton.textContent = '⧉  Copy fingerprint';
+                const copyStatus = document.createElement('span');
+                copyStatus.className = 'text-[10px] text-slate-400';
+                copyRow.append(copyButton, copyStatus);
+                fingerprintCard.append(fingerprintLabel, fingerprintView, copyRow);
+
+                const inputSection = document.createElement('div');
+                inputSection.className = 'mt-4';
+                const inputLabel = document.createElement('label');
+                inputLabel.className = 'block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2';
+                inputLabel.textContent = 'Konfirmasi fingerprint';
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.autocomplete = 'off';
+                input.autocapitalize = 'off';
+                input.spellcheck = false;
+                input.maxLength = 95;
+                input.placeholder = 'Tempel 64 karakter fingerprint di sini';
+                input.setAttribute('aria-label', 'Konfirmasi fingerprint identity');
+                input.className = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-[11px] font-mono text-slate-100 select-text placeholder:text-slate-600 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20';
+                inputLabel.appendChild(input);
+                inputSection.append(inputLabel, input);
+
+                const hint = document.createElement('p');
+                hint.className = 'text-[10px] text-slate-500 leading-relaxed mt-3';
+                hint.textContent = 'Fingerprint yang disalin hanya untuk memudahkan pencocokan. Tetap verifikasi nilainya dari kanal lain; jangan langsung mempercayai fingerprint yang hanya berasal dari file identity ini.';
+                body.append(intro, fingerprintCard, inputSection, hint);
+
+                const copyFingerprint = async () => {
+                    try {
+                        if (navigator.clipboard?.writeText) {
+                            await navigator.clipboard.writeText(fingerprint);
+                        } else {
+                            fingerprintView.value = fingerprint;
+                            fingerprintView.focus();
+                            fingerprintView.select();
+                            if (!document.execCommand('copy')) throw new Error('copy command unavailable');
+                            fingerprintView.value = fingerprint.match(/.{1,32}/g).join('\\n');
+                        }
+                        copyStatus.textContent = 'Fingerprint berhasil disalin.';
+                        copyStatus.className = 'text-[10px] text-emerald-400';
+                    } catch (_) {
+                        fingerprintView.focus();
+                        fingerprintView.select();
+                        copyStatus.textContent = 'Pilih teks fingerprint lalu tekan Ctrl+C.';
+                        copyStatus.className = 'text-[10px] text-amber-300';
+                    }
+                };
+                let settled = false;
+                const finish = value => {
+                    if (settled) return;
+                    settled = true;
+                    accept.removeEventListener('click', onAccept);
+                    cancel.removeEventListener('click', onCancel);
+                    copyButton.removeEventListener('click', copyFingerprint);
+                    overlay.removeEventListener('click', onBackdrop);
+                    document.removeEventListener('keydown', onKey);
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                    body.replaceChildren();
+                    resolve(value);
+                };
+                const onAccept = () => finish(input.value.trim());
+                const onCancel = () => finish(null);
+                const onBackdrop = event => { if (event.target === overlay) finish(null); };
+                const onKey = event => { if (event.key === 'Escape') finish(null); };
+                accept.addEventListener('click', onAccept);
+                cancel.addEventListener('click', onCancel);
+                copyButton.addEventListener('click', copyFingerprint);
+                overlay.addEventListener('click', onBackdrop);
+                document.addEventListener('keydown', onKey);
+                overlay.setAttribute('aria-hidden', 'false');
+                openModal('tktConfirmModal', 'tktConfirmBox');
+                input.focus();
+            });
+        }
+        async function importTktPublicIdentity() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            try {
+                const result = await api.backup_identity_import_dialog();
+                if (result?.cancelled) return backupStatusText('Import public identity dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Import identity gagal.');
+                const identity = result.identity || {};
+
+                // Keep the imported identity pending in the backend. A typo only
+                // returns the user to this same fingerprint dialog; no file re-pick.
+                while (true) {
+                    const entered = await showTktFingerprintTrustModal(identity);
+                    if (!entered) return backupStatusText('Trust identity dibatalkan.');
+                    const trusted = await api.backup_identity_trust_pending(entered);
+                    if (trusted?.success) {
+                        const identityName = String(identity.display_name || identity.name || 'Personal').trim();
+                        if (window.__iraReportStartup) window.__iraReportStartup('tkt_identity_trusted_ui', 'Identity berhasil dipercaya: ' + identityName);
+                        await loadTktIdentityStatus();
+                        await showTktConfirmModal({
+                            title: 'IDENTITY BERHASIL DIPERCAYA',
+                            message: 'Identity "' + identityName + '" sekarang masuk daftar trusted identities pada perangkat ini.',
+                            icon: '✓', tone: 'amber', acceptLabel: 'Selesai', cancelLabel: 'Tutup'
+                        });
+                        backupStatusText('Identity berhasil dipercaya: ' + identityName);
+                        return;
+                    }
+                    const trustError = String(trusted?.error || 'Trust identity gagal.');
+                    if (/fingerprint.*(tidak cocok|tidak sesuai)|konfirmasi.*tidak cocok/i.test(trustError)) {
+                        if (window.__iraReportStartup) window.__iraReportStartup('tkt_identity_fingerprint_mismatch', 'Fingerprint konfirmasi tidak cocok; identitas tetap pending dan dialog verifikasi diulang.');
+                        const retry = await showTktConfirmModal({
+                            title: 'FINGERPRINT TIDAK COCOK',
+                            message: 'Fingerprint yang dimasukkan tidak sama dengan fingerprint identity yang diimpor. Identity belum dipercaya. Periksa kembali fingerprint, lalu coba lagi.',
+                            icon: '⚠️', tone: 'red', acceptLabel: 'Verifikasi Ulang'
+                        });
+                        if (!retry) return backupStatusText('Trust identity dibatalkan.');
+                        continue;
+                    }
+                    throw new Error(trustError);
+                }
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function revokeTktPublicIdentity() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            const fingerprint = window.prompt('Masukkan fingerprint lengkap identity personal yang ingin dicabut:');
+            if (!fingerprint) return;
+            const confirmed = window.prompt('Ketik ulang fingerprint untuk konfirmasi pencabutan:');
+            if (!confirmed) return;
+            try {
+                const result = await api.backup_identity_revoke(fingerprint, confirmed);
+                if (!result?.success) throw new Error(result?.error || 'Pencabutan trust gagal.');
+                backupStatusText(result.revoked ? 'Trust identity berhasil dicabut.' : 'Fingerprint tidak ditemukan.');
+                await loadTktIdentityStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function exportTktBackup() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            const encrypted = document.getElementById('backup-encrypted')?.checked === true;
+            const password = document.getElementById('backup-password')?.value || '';
+            if (encrypted && password.length < 10) return backupStatusText('Password Encrypted Backup minimal 10 karakter.', true);
+            const categories = selectedBackupCategories();
+            if (!categories.length) return backupStatusText('Pilih minimal satu kategori data.', true);
+            backupStatusText('Pilih lokasi penyimpanan backup .tkt…');
+            let polling = true;
+            const pollProgress = async () => {
+                while (polling) {
+                    try {
+                        const progress = await api.backup_operation_status();
+                        if (progress && progress.stage && !progress.done) {
+                            backupStatusText('Ekspor: ' + progress.stage + ' (' + (progress.percent || 0) + '%)…');
+                        }
+                        if (progress?.done && progress?.error) backupStatusText(progress.error, true);
+                    } catch (_) {}
+                    await new Promise(resolve => setTimeout(resolve, 350));
+                }
+            };
+            const progressTask = pollProgress();
+            try {
+                const result = await api.backup_export_dialog(JSON.stringify(categories), encrypted, password);
+                if (result?.cancelled) return backupStatusText('Ekspor dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Ekspor backup gagal.');
+                await loadBackupStatus();
+                backupStatusText('Backup .tkt berhasil dibuat dan diverifikasi.');
+            } catch (error) { backupStatusText(error.message || error, true); }
+            finally { polling = false; await progressTask; }
+        }
+        async function previewTktBackup() {
+            const api = window.pywebview && window.pywebview.api;
+            if (!api) return backupStatusText('Backend belum siap.', true);
+            const password = document.getElementById('backup-password')?.value || '';
+            backupStatusText('Memvalidasi arsip .tkt…');
+            try {
+                const result = await api.backup_import_dialog(password);
+                if (result?.cancelled) return backupStatusText('Pemilihan backup dibatalkan.');
+                if (!result?.success) throw new Error(result?.error || 'Validasi backup gagal.');
+                const preview = result.preview || {};
+                window.__tktBackupPreviewSignatureStatus = preview.signature?.status || 'unknown';
+                const lines = [
+                    'File: ' + result.path,
+                    'Versi aplikasi: ' + (preview.app_version || 'unknown'),
+                    'Platform sumber: ' + (preview.source_platform || 'unknown'),
+                    'Waktu ekspor: ' + (preview.exported_at || 'unknown'),
+                    'Schema: ' + (preview.schema_version || 'unknown'),
+                    'Ukuran: ' + (preview.size_bytes || 0).toLocaleString() + ' byte',
+                    'Enkripsi: ' + (preview.encrypted ? 'AES-256-GCM' : 'Tidak'),
+                    'Signature: ' + ({trusted: 'Valid · Trusted', valid_untrusted: 'Valid · Belum dipercaya', unsigned: 'Unsigned / Legacy', invalid: 'Invalid'}[preview.signature?.status] || 'Tidak diketahui'),
+                    ...(preview.signature?.signer_fingerprint ? ['Fingerprint: ' + preview.signature.signer_fingerprint] : []),
+                    'Pembuat: ' + (preview.metadata?.author || 'Tidak dicantumkan'),
+                    'Deskripsi: ' + (preview.metadata?.description || '—'),
+                    'Archive ID: ' + (preview.metadata?.archive_id || '—'),
+                    'Kategori: ' + (preview.files || []).map(x => x.category + ' (' + x.record_count + ' record)').join(', '),
+                    ...(preview.warnings || []),
+                    ...(preview.missing_optional_files || []).map(x => 'Opsional tidak tersedia: ' + x)
+                ];
+                const pane = document.getElementById('backup-preview');
+                if (pane) { pane.textContent = lines.join('\\n'); pane.classList.remove('hidden'); }
+                const restore = document.getElementById('backup-restore-button');
+                if (restore) restore.disabled = false;
+                backupStatusText('Backup valid. Periksa preview, pilih mode, lalu jalankan restore.');
+            } catch (error) {
+                window.__tktBackupPreviewSignatureStatus = 'unknown';
+                const pane = document.getElementById('backup-preview');
+                if (pane) { pane.textContent = ''; pane.classList.add('hidden'); }
+                const restore = document.getElementById('backup-restore-button');
+                if (restore) restore.disabled = true;
+                backupStatusText(error.message || error, true);
+            }
+        }
+        function showTktConfirmModal({ title, message, icon = '⚠️', tone = 'amber', acceptLabel = 'Lanjutkan', cancelLabel = 'Batalkan' }) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('tktConfirmModal');
+                const box = document.getElementById('tktConfirmBox');
+                const heading = document.getElementById('tkt-confirm-title');
+                const body = document.getElementById('tkt-confirm-message');
+                const iconNode = document.getElementById('tkt-confirm-icon');
+                const accept = document.getElementById('tkt-confirm-accept');
+                const cancel = document.getElementById('tkt-confirm-cancel');
+                if (!overlay || !box || !heading || !body || !iconNode || !accept || !cancel) {
+                    if (window.__iraReportStartup) window.__iraReportStartup('tkt_confirm_modal_unavailable', 'Fallback modal tidak tersedia; konfirmasi ditolak secara aman.');
+                    resolve(false);
+                    return;
+                }
+                const amber = tone !== 'red';
+                heading.className = 'text-lg font-bold text-' + (amber ? 'amber' : 'orange') + '-400 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-' + (amber ? 'amber' : 'orange') + '-500/10 text-' + (amber ? 'amber' : 'orange') + '-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-' + (amber ? 'amber' : 'orange') + '-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-' + (amber ? 'amber' : 'orange') + '-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-' + (amber ? 'amber' : 'orange') + '-600 hover:bg-' + (amber ? 'amber' : 'orange') + '-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                heading.textContent = title;
+                body.className = 'text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5';
+                body.textContent = message;
+                iconNode.textContent = icon;
+                accept.textContent = acceptLabel;
+                cancel.textContent = cancelLabel;
+                let settled = false;
+                const finish = value => {
+                    if (settled) return;
+                    settled = true;
+                    accept.removeEventListener('click', onAccept);
+                    cancel.removeEventListener('click', onCancel);
+                    overlay.removeEventListener('click', onBackdrop);
+                    document.removeEventListener('keydown', onKey);
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                    resolve(value);
+                };
+                const onAccept = () => finish(true);
+                const onCancel = () => finish(false);
+                const onBackdrop = event => { if (event.target === overlay) finish(false); };
+                const onKey = event => { if (event.key === 'Escape') finish(false); };
+                accept.addEventListener('click', onAccept);
+                cancel.addEventListener('click', onCancel);
+                overlay.addEventListener('click', onBackdrop);
+                document.addEventListener('keydown', onKey);
+                overlay.setAttribute('aria-hidden', 'false');
+                openModal('tktConfirmModal', 'tktConfirmBox');
+                cancel.focus();
+                if (window.__iraReportStartup) window.__iraReportStartup('tkt_confirm_modal_opened', 'tone=' + tone + '; title=' + title);
+            });
+        }
+
+        function showTktRestartCountdownModal(api, { title, message, seconds = 5 }) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('tktConfirmModal');
+                const box = document.getElementById('tktConfirmBox');
+                const heading = document.getElementById('tkt-confirm-title');
+                const body = document.getElementById('tkt-confirm-message');
+                const iconNode = document.getElementById('tkt-confirm-icon');
+                const accept = document.getElementById('tkt-confirm-accept');
+                const cancel = document.getElementById('tkt-confirm-cancel');
+                if (!overlay || !box || !heading || !body || !iconNode || !accept || !cancel) {
+                    resolve(false);
+                    return;
+                }
+                heading.className = 'text-lg font-bold text-amber-400 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                cancel.className = 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95';
+                heading.textContent = title;
+                body.className = 'text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5';
+                iconNode.textContent = '↻';
+                accept.textContent = 'Restart Sekarang';
+                cancel.textContent = 'Tutup';
+                let remaining = Math.max(1, Number(seconds) || 5);
+                let settled = false;
+                let intervalId = null;
+                let restarting = false;
+                const render = () => {
+                    body.textContent = message + '\\n\\nAplikasi akan restart dalam ' + remaining + ' detik.';
+                };
+                const detach = () => {
+                    accept.removeEventListener('click', restartNow);
+                    cancel.removeEventListener('click', closeOnly);
+                    overlay.removeEventListener('click', onBackdrop);
+                    document.removeEventListener('keydown', onKey);
+                };
+                const closeOnly = () => {
+                    if (settled) return;
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                };
+                const restartNow = async () => {
+                    if (restarting || settled) return;
+                    restarting = true;
+                    settled = true;
+                    if (intervalId) clearInterval(intervalId);
+                    detach();
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                    try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
+                    try {
+                        if (window.__iraReportStartup) window.__iraReportStartup('restore_restart_requested', 'Countdown selesai setelah restore; meminta reload HTML aplikasi agar data yang dipulihkan dimuat.');
+                        const reloadResult = await api.reload_application();
+                        if (!reloadResult?.success) throw new Error(reloadResult?.error || 'Restart aplikasi gagal.');
+                        resolve(true);
+                    } catch (error) {
+                        backupStatusText('Restore berhasil, tetapi restart aplikasi gagal: ' + (error.message || error), true);
+                        if (window.__iraReportStartup) window.__iraReportStartup('restore_ui_reload_failed', error?.stack || error?.message || error);
+                        resolve(false);
+                    }
+                };
+                const onBackdrop = event => { if (event.target === overlay) closeOnly(); };
+                const onKey = event => { if (event.key === 'Escape') closeOnly(); };
+                accept.addEventListener('click', restartNow);
+                cancel.addEventListener('click', closeOnly);
+                overlay.addEventListener('click', onBackdrop);
+                document.addEventListener('keydown', onKey);
+                overlay.setAttribute('aria-hidden', 'false');
+                openModal('tktConfirmModal', 'tktConfirmBox');
+                render();
+                intervalId = setInterval(() => {
+                    if (settled || restarting) return;
+                    remaining -= 1;
+                    render();
+                    if (remaining <= 0) restartNow();
+                }, 1000);
+                if (window.__iraReportStartup) window.__iraReportStartup('restore_restart_countdown_started', 'seconds=' + remaining);
+            });
+        }
+
+        async function restoreTktBackup() {
+            const api = window.pywebview && window.pywebview.api;
+            const mode = document.getElementById('backup-restore-mode')?.value || 'merge';
+            const categories = selectedBackupCategories();
+            if (!categories.length) return backupStatusText('Pilih minimal satu kategori untuk dipulihkan.', true);
+            const signatureStatus = window.__tktBackupPreviewSignatureStatus || 'unknown';
+            if (signatureStatus === 'unsigned') {
+                const accepted = await showTktConfirmModal({
+                    title: 'BACKUP TANPA SIGNATURE',
+                    message: 'Arsip ini berstatus Unsigned / Legacy. Integritas file tetap diperiksa melalui SHA-256, tetapi identitas pembuat dan keaslian arsip tidak dapat diverifikasi melalui tanda tangan digital.\\n\\nLanjutkan hanya jika Anda mempercayai sumber file ini.',
+                    icon: '⚠️', tone: 'red', acceptLabel: 'Tetap Pulihkan'
+                });
+                if (!accepted) return;
+            } else if (signatureStatus === 'valid_untrusted') {
+                const accepted = await showTktConfirmModal({
+                    title: 'SIGNATURE BELUM DIPERCAYA',
+                    message: 'Tanda tangan Ed25519 valid, tetapi fingerprint public key belum masuk daftar tepercaya. Ini membuktikan konsistensi arsip, bukan identitas pembuatnya. Lanjutkan hanya jika Anda mengenali sumbernya.',
+                    icon: '🔐', tone: 'amber', acceptLabel: 'Saya Percaya, Lanjutkan'
+                });
+                if (!accepted) return;
+            }
+            if (mode === 'replace' && !await showTktConfirmModal({
+                title: 'MODE REPLACE',
+                message: 'Replace akan mengganti kategori data yang dipilih. Backup pemulihan otomatis dibuat terlebih dahulu. Pastikan Anda memahami dampaknya sebelum melanjutkan.',
+                icon: '⚠️', tone: 'red', acceptLabel: 'Lanjutkan Replace'
+            })) return;
+            if (!await showTktConfirmModal({
+                title: 'KONFIRMASI RESTORE',
+                message: 'Pulihkan kategori terpilih menggunakan mode ' + mode.toUpperCase() + '?',
+                icon: '📦', tone: 'amber', acceptLabel: 'Pulihkan Sekarang'
+            })) return;
+            const password = document.getElementById('backup-password')?.value || '';
+            backupStatusText('Memulihkan data secara atomik…');
+            try {
+                const result = await api.backup_restore(mode, JSON.stringify(categories), password);
+                if (!result?.success) throw new Error(result?.error || 'Restore gagal.');
+                const summary = result.summary || {};
+                backupStatusText('Restore berhasil: ' + (result.restored_files || []).join(', ') +
+                    ' · Data ditambahkan: ' + (summary.records_added ?? 0) +
+                    ' · File diperbarui: ' + (summary.files_updated ?? 0) +
+                    ' · File diganti: ' + (summary.files_replaced ?? 0) +
+                    ' · Duplikat dilewati: ' + (summary.duplicates_skipped ?? 0) +
+                    ' · Konflik dipertahankan lokal: ' + (summary.conflicts_preserved_local ?? 0) +
+                    ' · Kategori tidak tersedia: ' + (summary.files_skipped_missing_from_backup ?? 0) +
+                    ' · Gagal: ' + (summary.failed ?? 0) +
+                    (result.recovery_backup ? ' · Recovery: ' + result.recovery_backup : '') +
+                    '. Aplikasi akan memuat ulang dengan splash screen…');
+                await showTktRestartCountdownModal(api, {
+                    title: 'RESTORE BERHASIL',
+                    message: 'Data backup .tkt berhasil dipulihkan. Aplikasi akan restart agar seluruh data terbaru dimuat kembali.',
+                    seconds: 5
+                });
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function openTktBackupFolder() {
+            try {
+                const result = await window.pywebview.api.backup_open_folder();
+                if (!result?.success) throw new Error(result?.error || 'Folder tidak dapat dibuka.');
+                backupStatusText('Folder backup otomatis dibuka.');
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+        async function deleteTktAutomaticBackups() {
+            if (!confirm('Hapus seluruh backup otomatis? Backup manual tidak akan terpengaruh.')) return;
+            try {
+                const result = await window.pywebview.api.backup_delete_automatic();
+                if (!result?.success) throw new Error(result?.error || 'Penghapusan gagal.');
+                backupStatusText('Backup otomatis dihapus: ' + result.deleted + ' file.');
+                await loadBackupStatus();
+            } catch (error) { backupStatusText(error.message || error, true); }
+        }
+
         function loadSettings() {
             const storedTheme = safeStorage.getItem('router_theme');
             const savedTheme = ['dark', 'light', 'system'].includes(storedTheme) ? storedTheme : 'dark';
@@ -2518,6 +3226,7 @@ Channel: — · Max. Association: —</div></div>
             document.getElementById('setting-auto-update-check').checked = safeStorage.getItem('auto_update_check') !== 'false';
             document.getElementById('about-app-version').innerText = APP_VERSION_JS;
             scheduleAutoUpdateChecks();
+            setTimeout(loadBackupStatus, 800);
         }
 
         const APP_VERSION_JS = "__APP_VERSION__";
@@ -2623,7 +3332,7 @@ Channel: — · Max. Association: —</div></div>
         function formatReleaseDate(iso) {
             if (!iso) return '';
             try {
-                return new Date(iso).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', dateStyle: 'medium', timeStyle: 'short' }) + ' WIB';
+                return formatWibDateTime(new Date(iso));
             } catch (error) { return ''; }
         }
 
@@ -3123,9 +3832,9 @@ Channel: — · Max. Association: —</div></div>
         const SIGNAL_HISTORY_KEY='ira_signal_history_v1',SIGNAL_HISTORY_LIMIT=15000;
         let historyFileLoaded=false,historyFileSaveTimer=null,historyFileSaveQueue=Promise.resolve(),historyFileLoadRetryTimer=null;
         let historyFileSavePending=false;
-        function readSignalHistory(){try{const v=JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
-        function readSmartSignalSettings(){try{return JSON.parse(localStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
-        function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(localStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),quality_score_history:persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
+        function readSignalHistory(){try{const v=JSON.parse(safeStorage.getItem(SIGNAL_HISTORY_KEY)||'[]');return Array.isArray(v)?v:[];}catch(_){return[];}}
+        function readSmartSignalSettings(){try{return JSON.parse(safeStorage.getItem('ira_smart_signal_settings_v1')||'{}')||{};}catch(_){return{};}}
+        function currentHistoryFilePayload(){let daily=[];try{daily=JSON.parse(safeStorage.getItem('ira_daily_uptime_history_v1')||'[]');if(!Array.isArray(daily))daily=[];}catch(_){}return {version:1,signal_history:persistedSignalHistory.slice(-SIGNAL_HISTORY_LIMIT),quality_score_history:persistedQualityScoreHistory.slice(-QUALITY_SCORE_HISTORY_LIMIT),smart_signal_settings:readSmartSignalSettings(),daily_uptime_history:daily.slice(0,14)};}
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         let historyFileDirty=false,historyFileRetryTimer=0;
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
@@ -3197,7 +3906,7 @@ Channel: — · Max. Association: —</div></div>
     if(!Number.isFinite(key)||key<=0)return;
     map.set(key,{...v,timestamp:key});
 });
-return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}loadPhase='restore_optional_caches';if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object'){try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));}catch(cacheError){if(window.__iraReportStartup)window.__iraReportStartup('history_cache_restore_failed','cache=smart_signal_settings; error='+(cacheError?.stack||cacheError?.message||cacheError));}}if(Array.isArray(stored.daily_uptime_history)){try{localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));}catch(cacheError){if(window.__iraReportStartup)window.__iraReportStartup('history_cache_restore_failed','cache=daily_uptime_history; error='+(cacheError?.stack||cacheError?.message||cacheError));}}// Merge the durable file, the legacy cache, and observations made while the file was loading.
+return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);if(timestamp>0&&timestamp<1e12)timestamp*=1000;timestamp=Math.round(timestamp);if(!(Number.isFinite(timestamp)&&timestamp>0))return null;const rsrp=Number(item?.rsrp);if(!Number.isFinite(rsrp))return null;return {timestamp,rsrp,rssi:item?.rssi!=null&&Number.isFinite(Number(item.rssi))?Number(item.rssi):null,rsrq:item?.rsrq!=null&&Number.isFinite(Number(item.rsrq))?Number(item.rsrq):null,sinr:item?.sinr!=null&&Number.isFinite(Number(item.sinr))?Number(item.sinr):null,pci:item?.pci!=null?String(item.pci).slice(0,40):null};});try{safeStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache penuh; data file tetap dipakai di memori:',e);}loadPhase='restore_optional_caches';if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object'){try{safeStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));}catch(cacheError){if(window.__iraReportStartup)window.__iraReportStartup('history_cache_restore_failed','cache=smart_signal_settings; error='+(cacheError?.stack||cacheError?.message||cacheError));}}if(Array.isArray(stored.daily_uptime_history)){dailyUptimeHistory=stored.daily_uptime_history.filter(item=>item&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.day||''))).slice(-DAILY_UPTIME_DAYS);try{safeStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(dailyUptimeHistory));}catch(cacheError){if(window.__iraReportStartup)window.__iraReportStartup('history_cache_restore_failed','cache=daily_uptime_history; error='+(cacheError?.stack||cacheError?.message||cacheError));}}// Merge the durable file, the legacy cache, and observations made while the file was loading.
 // history.json wins on duplicate timestamps; queued live samples are retained if file loading was delayed.
 loadPhase='merge_quality_history';const rawQualityRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];
 const qualityFileRecords=Array.isArray(rawQualityRecords)?rawQualityRecords:
@@ -3230,7 +3939,7 @@ if(window.__iraReportStartup)window.__iraReportStartup('quality_history_loaded',
     '; first_timestamp='+(persistedQualityScoreHistory[0]?.timestamp||'none')+
     '; last_timestamp='+(persistedQualityScoreHistory[persistedQualityScoreHistory.length-1]?.timestamp||'none')
 );
-try{localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
+try{safeStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));}catch(error){console.warn('Quality Score cache:',error);}
 loadPhase='mark_loaded';historyFileLoaded=true;
 if(window.__iraReportStartup)window.__iraReportStartup('history_file_load_completed','signal_records='+persistedSignalHistory.length+'; quality_records='+persistedQualityScoreHistory.length+'; pending_live='+pendingQualityScoreHistory.length);
 if(historyFileLoadRetryTimer){clearTimeout(historyFileLoadRetryTimer);historyFileLoadRetryTimer=null;}
@@ -3241,10 +3950,21 @@ if(window.__iraReportStartup)window.__iraReportStartup('history_file_save_queued
     'reason=initial_load_complete; signal_records='+persistedSignalHistory.length+
     '; quality_records='+persistedQualityScoreHistory.length);
 persistHistoryFile(true);
-loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();}catch(error){historyFileLoaded=false;if(window.__iraReportStartup)window.__iraReportStartup('history_file_load_failed','phase='+loadPhase+'; error='+(error?.stack||error?.message||error));console.warn('Gagal memuat history.json pada fase '+loadPhase+'; histori lama tidak akan ditimpa:',error);if(!historyFileLoadRetryTimer){historyFileLoadRetryTimer=setTimeout(()=>{historyFileLoadRetryTimer=null;loadPersistentHistoryFile();},30000);}}}
-        function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
+ // Keep renderer failures separate from durable file loading. A missing optional
+ // renderer must never mark a successfully read history.json as unavailable.
+ const renderHistoryStep=(name,renderer)=>{try{renderer();}catch(renderError){
+     if(window.__iraReportStartup)window.__iraReportStartup('history_file_render_failed',
+         'renderer='+name+'; error='+(renderError?.stack||renderError?.message||renderError));
+     console.warn('Gagal merender histori '+name+':',renderError);
+ }};
+ renderHistoryStep('smart_signal_settings',loadSmartSignalSettings);
+ renderHistoryStep('signal',renderSignalHistory);
+ if(typeof renderDailyUptimeHistory==='function')renderHistoryStep('daily_uptime',renderDailyUptimeHistory);
+ renderHistoryStep('quality',renderNetworkQualityHistory);
+ }catch(error){historyFileLoaded=false;if(window.__iraReportStartup)window.__iraReportStartup('history_file_load_failed','phase='+loadPhase+'; error='+(error?.stack||error?.message||error));console.warn('Gagal memuat history.json pada fase '+loadPhase+'; histori lama tidak akan ditimpa:',error);if(!historyFileLoadRetryTimer){historyFileLoadRetryTimer=setTimeout(()=>{historyFileLoadRetryTimer=null;loadPersistentHistoryFile();},30000);}}}
+        function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{safeStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
-        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
+        function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{safeStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
         function loadSmartSignalSettings(){const v=readSmartSignalSettings();for(const [id,value] of [['smart-signal-enabled',v.enabled??true],['smart-rsrp-threshold',v.rsrp??-110],['smart-rsrq-threshold',v.rsrq??-18],['smart-snr-threshold',v.snr??3]]){const e=document.getElementById(id);if(e)e.type==='checkbox'?e.checked=!!value:e.value=String(value);}}
         function evaluateSmartSignal(s){const enabled=document.getElementById('smart-signal-enabled')?.checked??true;if(!enabled){smartSignalStreak=0;return;}const r=Number(s.rsrp),q=Number(s.rsrq),n=Number(s.sinr),bad=(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))||(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))||(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3));smartSignalStreak=bad?smartSignalStreak+1:0;const status=document.getElementById('smart-signal-status');if(status)status.textContent=bad?'Sinyal di bawah ambang ('+smartSignalStreak+'/3 sampel).':'Sinyal berada di atas ambang.';if(smartSignalStreak>=3&&Date.now()-lastSmartSignalAlertAt>=600000){lastSmartSignalAlertAt=Date.now();const details=[];if(Number.isFinite(r)&&r<Number(document.getElementById('smart-rsrp-threshold')?.value??-110))details.push('RSRP '+r+' dBm');if(Number.isFinite(q)&&q<Number(document.getElementById('smart-rsrq-threshold')?.value??-18))details.push('RSRQ '+q+' dB');if(Number.isFinite(n)&&n<Number(document.getElementById('smart-snr-threshold')?.value??3))details.push('SNR '+n+' dB');showConnectionNotice('issue','⚠️ Smart Signal Alert: '+details.join(', ')+'. Terdeteksi selama 3 sampel.');}}
         let signalHistoryCharts = {};
@@ -3511,7 +4231,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
                 const pcis = new Set(signalHistory.map(x => x.pci).filter(Boolean));
                 if (pcis.size > 1) score.handover += 2;
             }
-            const hour = new Date().getHours();
+            const hour = Number(new Intl.DateTimeFormat('en-US', {hour:'2-digit', hourCycle:'h23'}).format(new Date()));
             if (hour < 5) score.maintenance += 2;
             if (hour >= 11 && hour < 16) score.overheat += 1;
             return rankCauses(TOWER_CAUSES, score, summary, note);
@@ -4227,8 +4947,8 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
             if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
             return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
         }
-        // Persistent usage archive v3: calendar boundaries and timestamps use WIB (Asia/Jakarta).
-        let dataUsageState={version:3,timezone:'Asia/Jakarta',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
+        // Persistent usage archive v3: calendar boundaries follow the device timezone.
+        let dataUsageState={version:3,timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||'local',locale:'id-ID',updated_at:null,last_snapshot:null,counter_offsets:{day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}},daily:{latest:null,last:null},monthly:{latest:null,last:null},total:{latest:null,last:null},rollover:{day:null,month:null},unallocated:[],recovery:{last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false},history:{speed:[],daily:[],monthly:[],total:[]}};
         let dataUsageFileLoaded=false,dataUsageSaveTimer=0,pendingUsageSnapshot=null;
         const usageAnimations={day:null,month:null},usageRenderers={};
         const USAGE_HISTORY_LIMITS={speed:30,daily:10080,monthly:24,total:10080},usageHistoryCharts={};
@@ -4363,7 +5083,7 @@ loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();rende
         function isUsageValueVisible(el){if(!el||!el.isConnected||document.visibilityState==='hidden')return false;const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}
         function animateUsageRollover(period){const roll=dataUsageState.rollover[period],renderer=usageRenderers[period];if(!roll?.pending||!renderer||!isUsageValueVisible(renderer.el)||usageAnimations[period])return;const anim={from:Math.max(0,Number(roll.from_total)||0),target:Math.max(0,Number(roll.target_total)||0),startedAt:0};usageAnimations[period]=anim;const tick=ts=>{if(!isUsageValueVisible(renderer.el)){usageAnimations[period]=null;return;}if(!anim.startedAt)anim.startedAt=ts;const p=Math.min(1,(ts-anim.startedAt)/3000),e=.5-Math.cos(Math.PI*p)/2;renderer.el.textContent=renderer.format(anim.from+(anim.target-anim.from)*e);if(p<1)requestAnimationFrame(tick);else{renderer.el.textContent=renderer.format(anim.target);dataUsageState.rollover[period].pending=false;usageAnimations[period]=null;saveDataUsageFile();}};renderer.el.textContent=renderer.format(anim.from);requestAnimationFrame(tick);}
         function renderUsagePeriodValue(period,el,total,fmt){if(!el)return;usageRenderers[period]={el,format:fmt};const roll=dataUsageState.rollover[period],target=Math.max(0,Number(total)||0);if(roll?.pending){roll.target_total=target;if(usageAnimations[period])usageAnimations[period].target=target;else animateUsageRollover(period);if(!usageAnimations[period])el.textContent=fmt(target);saveDataUsageFile();}else el.textContent=fmt(target);}
-        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(localStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.counter_offsets||typeof dataUsageState.counter_offsets!=='object')dataUsageState.counter_offsets={day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}};for(const group of ['day','month','total']){if(!dataUsageState.counter_offsets[group]||typeof dataUsageState.counter_offsets[group]!=='object')dataUsageState.counter_offsets[group]={rx:0,tx:0};for(const direction of ['rx','tx']){const n=Number(dataUsageState.counter_offsets[group][direction]);dataUsageState.counter_offsets[group][direction]=Number.isFinite(n)&&n>=0?n:0;}}if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{localStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
+        async function loadDataUsageFile(){if(dataUsageFileLoaded)return;try{let stored={};if(window.pywebview?.api?.get_data_usage_json){const r=await window.pywebview.api.get_data_usage_json();if(!r?.success){const status=document.getElementById('usage-history-status');if(status)status.textContent='data_usage.json gagal dibaca; arsip lama dipertahankan.';console.warn('data_usage.json tidak dapat dibaca; arsip lama dipertahankan dan penulisan ditunda:',r?.error||'unknown error');return;}stored=r.data||{};}else if(window.AndroidBridge?.getDataUsageJson){stored=JSON.parse(window.AndroidBridge.getDataUsageJson()||'{}');}if(stored&&typeof stored==='object')dataUsageState={...dataUsageState,...stored,daily:{...dataUsageState.daily,...(stored.daily||{})},monthly:{...dataUsageState.monthly,...(stored.monthly||{})},total:{...dataUsageState.total,...(stored.total||{})},rollover:{...dataUsageState.rollover,...(stored.rollover||{})},recovery:{...dataUsageState.recovery,...(stored.recovery||{})},history:{...dataUsageState.history,...(stored.history||{}),speed:Array.isArray(stored.history?.speed)?stored.history.speed:[],daily:Array.isArray(stored.history?.daily)?stored.history.daily:[],monthly:Array.isArray(stored.history?.monthly)?stored.history.monthly:[],total:Array.isArray(stored.history?.total)?stored.history.total:[]}};if(!dataUsageState.daily.latest){const old=JSON.parse(safeStorage.getItem('ira_daily_usage_rollover_v1')||'null');if(old?.date&&Number.isFinite(Number(old.total)))dataUsageState.daily.latest={date:old.date,timestamp:Date.now(),download_bytes:0,upload_bytes:0,total_bytes:Number(old.total)};}}catch(e){const status=document.getElementById('usage-history-status');if(status)status.textContent='Gagal membaca data_usage.json; penulisan ditunda.';console.warn('Gagal memuat data_usage.json; penulisan ditunda agar arsip tidak tertimpa:',e);return;}if(!dataUsageState.history)dataUsageState.history={speed:[],daily:[],monthly:[],total:[]};if(!dataUsageState.unallocated)dataUsageState.unallocated=[];if(!dataUsageState.recovery)dataUsageState.recovery={last_sync:null,missed_days:0,missed_months:0,counter_reset:false,data_gap:false};if(!dataUsageState.counter_offsets||typeof dataUsageState.counter_offsets!=='object')dataUsageState.counter_offsets={day:{rx:0,tx:0},month:{rx:0,tx:0},total:{rx:0,tx:0}};for(const group of ['day','month','total']){if(!dataUsageState.counter_offsets[group]||typeof dataUsageState.counter_offsets[group]!=='object')dataUsageState.counter_offsets[group]={rx:0,tx:0};for(const direction of ['rx','tx']){const n=Number(dataUsageState.counter_offsets[group][direction]);dataUsageState.counter_offsets[group][direction]=Number.isFinite(n)&&n>=0?n:0;}}if(!dataUsageState.last_snapshot&&dataUsageState.total.latest&&dataUsageState.daily.latest&&dataUsageState.monthly.latest){const d=dataUsageState.daily.latest,m=dataUsageState.monthly.latest,t=dataUsageState.total.latest;dataUsageState.last_snapshot={timestamp:Number(t.timestamp)||Date.now(),iso:usageIsoWib(Number(t.timestamp)||Date.now()),dayKey:d.date,monthKey:m.date,day:{rx:Number(d.download_bytes)||0,tx:Number(d.upload_bytes)||0},month:{rx:Number(m.download_bytes)||0,tx:Number(m.upload_bytes)||0},total:{rx:Number(t.download_bytes)||0,tx:Number(t.upload_bytes)||0}};}const seed=(kind,items,key)=>{const list=dataUsageState.history[kind];items.filter(Boolean).forEach(item=>{const id=key(item);if(!list.some(x=>key(x)===id))list.push(item);});};seed('monthly',[dataUsageState.monthly.last,dataUsageState.monthly.latest].map(x=>x?{...x,month:x.date}:null),x=>x.month);seed('daily',[dataUsageState.daily.latest],x=>String(x.timestamp));seed('total',[dataUsageState.total.latest],x=>String(x.timestamp));dataUsageState.history.monthly.sort((a,b)=>String(a.month).localeCompare(String(b.month)));dataUsageState.version=3;dataUsageState.timezone='Asia/Jakarta';dataUsageState.locale='id-ID';dataUsageFileLoaded=true;if(pendingUsageSnapshot){const queued=pendingUsageSnapshot;pendingUsageSnapshot=null;reconcileUsageCounters(queued);}try{safeStorage.removeItem('ira_daily_usage_rollover_v1');}catch(_){}if('IntersectionObserver'in window){const observer=new IntersectionObserver(entries=>entries.forEach(e=>{if(e.isIntersecting)animateUsageRollover(e.target.id==='extra-day-usage'?'day':'month');}),{threshold:.25});['extra-day-usage','extra-month-usage'].forEach(id=>{const el=document.getElementById(id);if(el)observer.observe(el);});}saveDataUsageFile();}
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function renderRouterAdditionalData(data) {
             const loginNotice = document.getElementById('router-additional-login');
@@ -4676,7 +5396,7 @@ reconcileUsageCounters({
                 return mac?'mac:'+mac:ip?'ip:'+ip:name?'host:'+name:'';
             };
             const storageKey='ira_router_connected_device_history_v1';let history={...persistedDeviceHistory};
-            try{const legacy=JSON.parse(localStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
+            try{const legacy=JSON.parse(safeStorage.getItem(storageKey)||'{}');if(legacy&&typeof legacy==='object'&&!Array.isArray(legacy))history={...legacy,...history};}catch(_){}
             // Migrate legacy IP/hostname keys to stable MAC keys and merge duplicate records.
             const normalizedHistory={};
             for(const [oldId,old] of Object.entries(history)){
@@ -4766,7 +5486,7 @@ reconcileUsageCounters({
             }
             persistedDeviceHistory=history;
             if(lan.length)persistedLanDevices=lan.slice(0,128);
-            try{localStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
+            try{safeStorage.setItem(storageKey,JSON.stringify(history));}catch(_){}
             saveMonitoringFile('device',{version:2,devices:history,lan_devices:persistedLanDevices});
             const entries=Object.entries(history).map(([id,v])=>({id,...v})).sort((a,b)=>(a.status==='online'?-1:0)-(b.status==='online'?-1:0)||(b.last_seen||'').localeCompare(a.last_seen||''));
             const lines=entries.slice(0,64).map(v=>{
@@ -4818,15 +5538,62 @@ reconcileUsageCounters({
             return null;
         }
 
+        // Daily Uptime is accumulated only across consecutive, successful telemetry polls.
+        // Gaps over two minutes are left unclassified instead of being guessed as uptime/downtime.
+        const DAILY_UPTIME_KEY='ira_daily_uptime_history_v1',DAILY_UPTIME_DAYS=14,DAILY_UPTIME_MAX_GAP_MS=120000;
+        let dailyUptimeLastSampleAt=0;
+        let dailyUptimeHistory=readLocalHistory(DAILY_UPTIME_KEY).filter(item=>item&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.day||''))).slice(0,DAILY_UPTIME_DAYS);
+        let dailyUptimeSaveTimer=0;
+        function dailyUptimeDateParts(timestamp){
+            const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(timestamp));
+            const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+            return {key:values.year+'-'+values.month+'-'+values.day,
+                nextMidnight:new Date(Number(values.year),Number(values.month)-1,Number(values.day)+1).getTime()};
+        }
+        function recordDailyUptimeSample(towerConnected,internetConnected,now=Date.now()){
+            if(typeof towerConnected!=='boolean'||typeof internetConnected!=='boolean'||!Number.isFinite(now))return;
+            if(!dailyUptimeLastSampleAt){dailyUptimeLastSampleAt=now;return;}
+            const elapsed=now-dailyUptimeLastSampleAt;
+            const start=dailyUptimeLastSampleAt;
+            dailyUptimeLastSampleAt=now;
+            if(elapsed<=0||elapsed>DAILY_UPTIME_MAX_GAP_MS)return;
+            const isUp=towerConnected&&internetConnected;
+            let cursor=start;
+            while(cursor<now){
+                const day=dailyUptimeDateParts(cursor);
+                const segment=Math.max(0,Math.min(now,day.nextMidnight)-cursor);
+                if(!segment)break;
+                let record=dailyUptimeHistory.find(item=>item.day===day.key);
+                if(!record){record={day:day.key,up_ms:0,down_ms:0,samples:0};dailyUptimeHistory.push(record);}
+                record[isUp?'up_ms':'down_ms']+=segment;
+                record.samples++;
+                cursor+=segment;
+            }
+            dailyUptimeHistory.sort((a,b)=>a.day.localeCompare(b.day));
+            dailyUptimeHistory=dailyUptimeHistory.slice(-DAILY_UPTIME_DAYS);
+            try{safeStorage.setItem(DAILY_UPTIME_KEY,JSON.stringify(dailyUptimeHistory));}catch(error){
+                if(window.__iraReportStartup)window.__iraReportStartup('daily_uptime_cache_write_failed','error='+(error?.message||error));
+            }
+            if(!dailyUptimeSaveTimer)dailyUptimeSaveTimer=setTimeout(()=>{
+                dailyUptimeSaveTimer=0;
+                if(historyFileLoaded)persistHistoryFile();
+            },60000);
+            if(window.__iraReportStartup)window.__iraReportStartup('daily_uptime_sampled',
+                'day='+dailyUptimeDateParts(now).key+'; state='+(isUp?'up':'down')+
+                '; interval_ms='+elapsed+'; days='+dailyUptimeHistory.length);
+        }
+
         function updateUI(data) {
             const wanSafeRawKeys=['current_wan_status','wan_active_band','wan_active_channel','wan_active_cell','mwan_wanlan1_wan_ifname','mwan_wanlan1_wan_ipaddr','mwan_wanlan1_wan_netmask','mwan_wanlan1_wan_gateway','mwan_wanlan1_prefer_dns_auto','mwan_wanlan1_standby_dns_auto','mwan_wanlan1_status','mwan_wanlan1_link_mode','network_type','signalbar','nr5g_rsrp','nr5g_rssi','nr5g_rsrq','nr5g_snr','nr5g_pci','nr5g_cell_id'];
             latestWanDiagnosticRaw={};
             for(const key of wanSafeRawKeys){const value=data?.[key];if(['string','number','boolean'].includes(typeof value))latestWanDiagnosticRaw[key]=typeof value==='string'?value.slice(0,180):value;}
             const now = new Date();
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            const seconds = String(now.getSeconds()).padStart(2, '0');
-            const nowTime = `${hours}:${minutes}:${seconds}`;
+            const clockParts = new Intl.DateTimeFormat('en-GB', {
+                hour: '2-digit', minute: '2-digit',
+                second: '2-digit', hourCycle: 'h23'
+            }).formatToParts(now);
+            const clock = Object.fromEntries(clockParts.map(part => [part.type, part.value]));
+            const nowTime = `${clock.hour}:${clock.minute}:${clock.second}`;
 
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
             const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
@@ -4959,6 +5726,7 @@ reconcileUsageCounters({
             // Keep the visible state tied to the debounced state, not one transient request.
             const isConnected = wasConnected === true;
             const internetOk = isConnected && wasInternetOk === true;
+            recordDailyUptimeSample(wasConnected===null?null:isConnected,wasConnected===null?null:internetOk);
             const wanStatusSignature=JSON.stringify([isConnected,wasWanConnected,internetOk]);
             if(wanStatusSignature!==lastWanDiagnosticStatusSignature){lastWanDiagnosticStatusSignature=wanStatusSignature;recordWanDiagnosticEvent('status_changed',{status:wanStatusSignature,reason:'debounced_telemetry_transition'});}
 
@@ -5064,10 +5832,23 @@ reconcileUsageCounters({
         function formatWibDateTime(value = new Date()) {
             const date = value instanceof Date ? value : new Date(value);
             if (Number.isNaN(date.getTime())) return '';
-            return new Intl.DateTimeFormat('id-ID', {
-                timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric',
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+            const localParts = new Intl.DateTimeFormat('id-ID', {
+                day:'2-digit', month:'short', year:'numeric', hour:'2-digit',
+                minute:'2-digit', second:'2-digit', hourCycle:'h23'
+            }).format(date).replace(',', '');
+            let label = zone;
+            if (zone === 'Asia/Jakarta') label = 'WIB';
+            else if (zone === 'Asia/Makassar' || zone === 'Asia/Ujung_Pandang') label = 'WITA';
+            else if (zone === 'Asia/Jayapura') label = 'WIT';
+            else label = new Intl.DateTimeFormat('en-US', {timeZoneName:'short'}).formatToParts(date).find(x => x.type === 'timeZoneName')?.value || zone;
+            const local = localParts + ' ' + label;
+            if (label === 'WIB') return local;
+            const wib = new Intl.DateTimeFormat('id-ID', {
+                timeZone:'Asia/Jakarta', day:'2-digit', month:'short', year:'numeric',
+                hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
             }).format(date).replace(',', '') + ' WIB';
+            return local + ' | ' + wib;
         }
 
         const diagnosticErrors = [];
@@ -5192,7 +5973,7 @@ reconcileUsageCounters({
                 const url = URL.createObjectURL(blob);
                 const link = document.createElement('a');
                 link.href = url;
-                link.download = 'ira-zte-diagnostic-' + new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Jakarta' }).replace(/[ :]/g, '-') + '-WIB.json';
+                link.download = 'ira-zte-diagnostic-' + new Date().toLocaleString('sv-SE').replace(/[ :]/g, '-') + '.json';
                 link.click();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
             } catch (error) {
@@ -5393,7 +6174,7 @@ def _write_startup_log(event, detail=""):
         log_path.parent.mkdir(parents=True, exist_ok=True)
         safe_detail = str(detail or "").replace("\r", " ").replace("\n", " | ")[:1800]
         with log_path.open("a", encoding="utf-8") as stream:
-            stream.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\n")
+            stream.write(f"{datetime.now(timezone(timedelta(hours=7))).isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\n")
     except Exception:
         pass
 
@@ -5453,14 +6234,8 @@ def _user_config_dir():
 
 
 def _format_wib_datetime(value=None):
-    """Format timestamps with Indonesian calendar conventions in WIB (UTC+7)."""
-    value = value or datetime.now(timezone.utc)
-    if value.tzinfo is None:
-        value = value.replace(tzinfo=timezone.utc)
-    local = value.astimezone(timezone(timedelta(hours=7)))
-    months = ("Januari", "Februari", "Maret", "April", "Mei", "Juni",
-              "Juli", "Agustus", "September", "Oktober", "November", "Desember")
-    return f"{local.day:02d} {months[local.month - 1]} {local.year} {local:%H:%M:%S} WIB"
+    """Legacy name: format local time and append WIB outside the WIB zone."""
+    return local_display(value)
 
 
 class ErrorLog:
@@ -6354,6 +7129,19 @@ class SpeedTestEngine:
         })
 
 
+def _classify_ubus_method_error(error):
+    """Classify stable firmware capability/auth errors so polling does not spam retries."""
+    if not isinstance(error, dict):
+        return None
+    code = error.get("code")
+    message = str(error.get("message") or "").strip().lower()
+    if code == -32601 or (code == -32000 and ("object not found" in message or "method not found" in message)):
+        return "unsupported"
+    if code == -32002 and any(term in message for term in ("access denied", "permission denied", "not permitted")):
+        return "denied"
+    return None
+
+
 class Api:
     def __init__(self):
         self._update_progress = {
@@ -6382,6 +7170,9 @@ class Api:
         self._device_file = self._config_file.with_name("device.json")
         self._keylog_file = self._config_file.with_name("keylog.json")
         self._data_usage_file = self._config_file.with_name("data_usage.json")
+        self._backup_manager = TktBackupManager(_user_config_dir(), app_version=APP_VERSION)
+        self._pending_backup_import = None
+        self._pending_tkt_public_identity = None
         self._wan_diagnostics_file = self._config_file.with_name("wan_diagnostics.json")
         self._wan_diagnostics_lock = threading.RLock()
         self._history_lock = threading.Lock()
@@ -6390,6 +7181,13 @@ class Api:
         self._config_lock = threading.Lock()
         self._config_write_lock = threading.Lock()   # menyerialkan baca-ubah-tulis berkas konfigurasi antar-thread
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
+        if os.name == "nt":
+            handler_ok = bool(SHELL_HANDLER_STATUS.get("registered"))
+            handler_disabled = SHELL_HANDLER_STATUS.get("reason") == "disabled_internal_metadata_only"
+            self._errors.add("artifact_metadata", "windows_shell_handler_registration",
+                "Windows Explorer integration intentionally disabled; TKT metadata remains embedded." if handler_disabled else ("Windows Explorer property handler registered." if handler_ok else "Windows Explorer property handler registration unavailable."),
+                level="info" if handler_ok or handler_disabled else "warning", **SHELL_HANDLER_STATUS)
+        self._backup_manager.event_logger = self._log_backup_event
         # Catat lokasi absolut file persisten sejak startup agar folder aktif EXE jelas.
         self._log_storage_file_locations()
         # Router login state is memory-only: never persisted to config or diagnostic files.
@@ -6405,9 +7203,317 @@ class Api:
         self._router_webtoken_lock = threading.Lock()
         self._last_icmp = None
         self._speed_engine = SpeedTestEngine(error_log=self._errors)
+        threading.Thread(target=self._backup_startup_maintenance, name="tkt-backup-startup", daemon=True).start()
+
+
+    # --- Universal .tkt backup & restore (Windows-first) --------------------------------------------
+    def _log_backup_event(self, source, operation, message, level="info", **details):
+        """Route backup lifecycle events into the same sanitized ErrorLog exported as debug JSON."""
+        self._errors.add(source, operation, message,
+                         level=level, **details)
+
+    def _backup_startup_maintenance(self):
+        try:
+            schedule = self._backup_manager.ensure_windows_task()
+            if schedule.get("success"):
+                self._backup_manager._write_state(schedule_error=None)
+            elif schedule.get("supported"):
+                self._backup_manager._write_state(schedule_error=schedule.get("error", "Penjadwalan tidak tersedia."))
+                _write_startup_log("backup_schedule_warning", schedule.get("error", "Penjadwalan tidak tersedia."))
+            result = self._backup_manager.run_auto_backup()
+            _write_startup_log("backup_startup_check", json.dumps(result, ensure_ascii=False))
+            # Keep a low-frequency in-process check as a permission-independent fallback.
+            def periodic_backup_check():
+                while True:
+                    time.sleep(3600)
+                    try:
+                        outcome = self._backup_manager.run_auto_backup()
+                        _write_startup_log("backup_periodic_check", json.dumps(outcome, ensure_ascii=False))
+                    except Exception:
+                        _write_startup_log("backup_periodic_check_error", traceback.format_exc())
+            threading.Thread(target=periodic_backup_check, name="tkt-backup-periodic", daemon=True).start()
+        except Exception:
+            _write_startup_log("backup_startup_error", traceback.format_exc())
+
+    @staticmethod
+    def _backup_categories(payload):
+        try:
+            values = json.loads(payload) if isinstance(payload, str) else payload
+            if not isinstance(values, list):
+                raise ValueError
+            allowed = {"configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics"}
+            selected = {str(value) for value in values if str(value) in allowed}
+            if not selected:
+                raise ValueError
+            return selected
+        except Exception:
+            raise ValueError("Kategori backup tidak valid atau belum dipilih.")
+
+    def backup_export_dialog(self, categories_json="[]", encrypted=False, password=""):
+        try:
+            categories = self._backup_categories(categories_json)
+            filename = "IRA-ZTE-Backup-" + datetime.now().astimezone().strftime("%Y-%m-%d-%H%M%S") + "-" + _timezone_label(datetime.now().astimezone()) + ".tkt"
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            dialog_type = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()), save_filename=filename,
+                file_types=("IRA ZTE Backup (*.tkt)", "Semua file (*.*)"),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0])
+            if chosen.suffix.lower() != ".tkt":
+                chosen = chosen.with_suffix(".tkt")
+            outcome = self._backup_manager.export(chosen, categories=categories,
+                                                   password=str(password) if encrypted else None)
+            return outcome
+        except Exception as exc:
+            self._errors.add("backup", "export_dialog_failed", f"{type(exc).__name__}: {exc}",
+                             level="error", encrypted=bool(encrypted))
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_import_dialog(self, password=""):
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            dialog_type = webview.FileDialog.OPEN if hasattr(webview, "FileDialog") else webview.OPEN_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()),
+                file_types=("IRA ZTE Backup (*.tkt)",),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0]).resolve()
+            preview = self._backup_manager.inspect(chosen, password=str(password or "") or None)
+            self._pending_backup_import = str(chosen)
+            return {"success": True, "path": chosen.name, "preview": preview}
+        except Exception as exc:
+            self._pending_backup_import = None
+            self._errors.add("backup", "import_dialog_failed", f"{type(exc).__name__}: {exc}",
+                             level="error", encrypted=bool(password))
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_restore(self, mode="merge", categories_json="[]", password=""):
+        try:
+            if not self._pending_backup_import:
+                return {"success": False, "error": "Pilih dan validasi file backup terlebih dahulu."}
+            categories = self._backup_categories(categories_json)
+            # Freeze all active JSON writers while the staged restore/rollback runs.
+            with self._history_lock, self._aux_json_lock, self._config_write_lock:
+                result = self._backup_manager.restore(
+                    self._pending_backup_import, mode=str(mode),
+                    categories=categories, password=str(password or "") or None,
+                )
+                if result.get("success"):
+                    with self._config_lock:
+                        self._config = None
+                    self._load_config()
+            self._pending_backup_import = None
+            return result
+        except Exception as exc:
+            self._errors.add("backup", "restore_api_failed", f"{type(exc).__name__}: {exc}",
+                             level="error", mode=str(mode))
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def reload_application(self):
+        """Reload the embedded HTML through pywebview, preserving the native window."""
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                raise RuntimeError("Jendela WebView tidak tersedia untuk memuat ulang aplikasi.")
+
+            window = windows[0]
+
+            def reload_window():
+                try:
+                    window.load_html(HTML_CONTENT)
+                    self._errors.add(
+                        "backup", "restore_ui_reload_scheduled",
+                        "HTML aplikasi dimuat ulang melalui WebView setelah restore.",
+                        level="info",
+                    )
+                    _write_startup_log("restore_ui_reload", "HTML_CONTENT dimuat ulang melalui Window.load_html.")
+                except Exception as exc:
+                    self._errors.add(
+                        "backup", "restore_ui_reload_failed",
+                        f"{type(exc).__name__}: {exc}", level="error",
+                    )
+                    _write_startup_log("restore_ui_reload_failed", traceback.format_exc())
+
+            # Jangan mengganti dokumen sebelum bridge API sempat mengirim respons ke JavaScript.
+            timer = threading.Timer(0.35, reload_window)
+            timer.daemon = True
+            timer.start()
+            self._errors.add(
+                "backup", "restore_ui_reload_requested",
+                "Permintaan reload aplikasi dijadwalkan melalui pywebview Window.load_html.",
+                level="info",
+            )
+            return {"success": True, "scheduled": True}
+        except Exception as exc:
+            self._errors.add("backup", "restore_ui_reload_request_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_status(self):
+        try:
+            return self._backup_manager.status()
+        except Exception as exc:
+            self._errors.add("backup", "status_failed", f"{type(exc).__name__}: {exc}", level="warning")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_status(self):
+        """Return the current public identity and trusted-key list, never private material."""
+        try:
+            _, identity = get_default_signing_identity()
+            trusted = list_trusted_identities()
+            warning = identity.get("_selection_warning")
+            if warning:
+                self._errors.add("backup_identity", "official_identity_unavailable_personal_selected",
+                                 "Kunci official tidak tersedia atau fingerprint tidak cocok; identitas personal sedang aktif.",
+                                 level="warning", identity_type=identity.get("identity_type"),
+                                 fingerprint=identity.get("fingerprint"), reason=warning)
+            self._errors.add("backup_identity", "identity_status_loaded",
+                             "Status signing identity berhasil dibaca.",
+                             level="info", identity_type=identity.get("identity_type"),
+                             fingerprint=identity.get("fingerprint"),
+                             trusted_count=len(trusted), selection_warning=bool(warning))
+            return {"success": True, "identity": export_public_identity(identity), "trusted": trusted,
+                    "selection_warning": warning,
+                    "selection_warning_message": (
+                        "Kunci official TheKingTermux tidak tersedia atau tidak cocok. Backup akan ditandatangani dengan identitas personal; periksa fingerprint sebelum melanjutkan."
+                        if warning else None
+                    )}
+        except Exception as exc:
+            self._errors.add("backup_identity", "identity_status_failed",
+                             f"{type(exc).__name__}: {exc}", level="warning")
+            try:
+                trusted = list_trusted_identities()
+            except Exception:
+                trusted = []
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}",
+                    "trusted": trusted}
+
+    def backup_identity_export_dialog(self):
+        try:
+            _, identity = get_default_signing_identity()
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            filename = "IRA-ZTE-Identity-" + str(identity.get("fingerprint", "")[:12]) + ".tkt-identity.json"
+            dialog_type = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()), save_filename=filename,
+                file_types=("TKT Public Identity (*.json)",),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0])
+            if chosen.suffix.lower() != ".json":
+                chosen = chosen.with_suffix(".tkt-identity.json")
+            export_public_identity(identity, chosen)
+            self._errors.add("backup_identity", "public_identity_exported",
+                             "Public identity berhasil diekspor; private key tidak disertakan.",
+                             level="success", fingerprint=identity.get("fingerprint"))
+            return {"success": True, "path": str(chosen), "fingerprint": identity.get("fingerprint")}
+        except Exception as exc:
+            self._errors.add("backup_identity", "public_identity_export_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_import_dialog(self):
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            dialog_type = webview.FileDialog.OPEN if hasattr(webview, "FileDialog") else webview.OPEN_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()),
+                file_types=("TKT Public Identity (*.json)",),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0]).resolve()
+            identity = import_public_identity(chosen)
+            self._pending_tkt_public_identity = identity
+            self._errors.add("backup_identity", "public_identity_import_preview",
+                             "Public identity dibaca; belum dipercaya sampai fingerprint dikonfirmasi.",
+                             level="info", fingerprint=identity.get("fingerprint"))
+            return {"success": True, "identity": identity,
+                    "message": "Identity belum dipercaya. Cocokkan fingerprint melalui jalur terpisah."}
+        except Exception as exc:
+            self._pending_tkt_public_identity = None
+            self._errors.add("backup_identity", "public_identity_import_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_trust_pending(self, confirmed_fingerprint=""):
+        try:
+            identity = self._pending_tkt_public_identity
+            if not identity:
+                return {"success": False, "error": "Impor public identity terlebih dahulu."}
+            expected = str(identity.get("fingerprint") or "").lower()
+            supplied = str(confirmed_fingerprint or "").lower().replace(":", "").strip()
+            if not supplied or supplied != expected:
+                return {"success": False, "error": "Fingerprint konfirmasi tidak cocok."}
+            add_trusted_publisher(expected, identity.get("display_name") or "Personal")
+            self._pending_tkt_public_identity = None
+            self._errors.add("backup_identity", "personal_identity_trusted",
+                             "Personal identity dipercaya setelah fingerprint dikonfirmasi.",
+                             level="success", fingerprint=expected)
+            return {"success": True, "trusted": list_trusted_identities()}
+        except Exception as exc:
+            self._errors.add("backup_identity", "personal_identity_trust_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_revoke(self, fingerprint="", confirmed_fingerprint=""):
+        try:
+            target = str(fingerprint or "").lower().replace(":", "").strip()
+            confirmed = str(confirmed_fingerprint or "").lower().replace(":", "").strip()
+            if not target or target != confirmed:
+                return {"success": False, "error": "Ketik fingerprint lengkap untuk mengonfirmasi pencabutan."}
+            changed = revoke_trusted_publisher(target)
+            self._errors.add("backup_identity", "personal_identity_revoked",
+                             "Trust personal identity dicabut." if changed else "Fingerprint tidak ditemukan di trust store.",
+                             level="warning", fingerprint=target, changed=changed)
+            return {"success": True, "revoked": changed, "trusted": list_trusted_identities()}
+        except Exception as exc:
+            self._errors.add("backup_identity", "personal_identity_revoke_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_operation_status(self):
+        try:
+            return self._backup_manager.operation_status()
+        except Exception as exc:
+            return {"stage": "Gagal membaca progres", "percent": 0, "done": True,
+                    "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_open_folder(self):
+        try:
+            folder = self._backup_manager.auto_dir
+            folder.mkdir(parents=True, exist_ok=True)
+            if os.name == "nt":
+                os.startfile(str(folder))
+            else:
+                import webbrowser
+                webbrowser.open(folder.as_uri())
+            return {"success": True, "path": str(folder)}
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_delete_automatic(self):
+        try:
+            return self._backup_manager.delete_automatic()
+        except Exception as exc:
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def _storage_file_paths(self):
-        return {
+        paths = {
             "config.json": str(self._config_file.resolve()),
             "history.json": str(self._history_file.resolve()),
             "device.json": str(self._device_file.resolve()),
@@ -6416,6 +7522,12 @@ class Api:
             "wan_diagnostics.json": str(self._wan_diagnostics_file.resolve()),
             "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
         }
+        identity_root = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "IRA ZTE Live Signal Charts"
+        paths["tkt_signing_key.dpapi"] = str((identity_root / "tkt_signing_key.dpapi").resolve())
+        paths["tkt_personal_identity.dpapi"] = str((identity_root / "tkt_personal_identity.dpapi").resolve())
+        paths["tkt_personal_identity.json"] = str((identity_root / "tkt_personal_identity.json").resolve())
+        paths["trusted_publishers.json"] = str((identity_root / "trusted_publishers.json").resolve())
+        return paths
 
     def _log_storage_file_locations(self):
         paths = self._storage_file_paths()
@@ -6425,7 +7537,7 @@ class Api:
                 exists = path.is_file()
                 stat = path.stat() if exists else None
                 size = stat.st_size if stat else None
-                modified = datetime.fromtimestamp(stat.st_mtime, timezone.utc).astimezone().isoformat(timespec="seconds") if stat else None
+                modified = datetime.fromtimestamp(stat.st_mtime, timezone(timedelta(hours=7))).isoformat(timespec="seconds") if stat else None
             except OSError:
                 exists, size, modified = False, None, None
             self._errors.add(
@@ -6653,7 +7765,7 @@ class Api:
                 size_bytes = stat.st_size
                 modified_at = datetime.fromtimestamp(
                     stat.st_mtime, timezone.utc
-                ).astimezone().isoformat(timespec="seconds")
+                ).astimezone(timezone(timedelta(hours=7))).isoformat(timespec="seconds")
                 verified_quality_count = len(verified_data.get("quality_score_history", []))
                 verified_signal_count = len(verified_data.get("signal_history", []))
 
@@ -7071,6 +8183,95 @@ class Api:
             return {"success": False, "error": "Nama pengaturan tidak valid."}
         return self._update_ui_settings(lambda settings: settings.pop(key, None))
 
+    @_record_failures("storage")
+    def get_storage_diagnostics(self):
+        """Return file metadata and validate config structure without exposing secrets."""
+        files = []
+        for name, path in (
+            ("config.json", self._config_file),
+            ("history.json", self._history_file),
+            ("data_usage.json", self._data_usage_file),
+            ("device.json", self._device_file),
+            ("keylog.json", self._keylog_file),
+            ("wan_diagnostics.json", self._wan_diagnostics_file),
+        ):
+            try:
+                file_path = Path(path)
+                exists = file_path.is_file()
+                size = file_path.stat().st_size if exists else 0
+                files.append({"name": name, "path": str(file_path.resolve()), "exists": exists, "size_bytes": size})
+                self._record_json_io(path, "stat", "available" if exists else "missing",
+                                     size_bytes=size, metadata_only=True)
+            except OSError as exc:
+                files.append({"name": name, "path": str(path), "exists": False, "size_bytes": 0,
+                              "error": type(exc).__name__})
+                self._record_json_io(path, "stat", "error", error=exc, metadata_only=True)
+        config_issues = []
+        try:
+            if self._config_file.is_file():
+                raw_config = json.loads(self._config_file.read_text(encoding="utf-8"))
+                if not isinstance(raw_config, dict):
+                    config_issues.append("Root config.json bukan objek JSON.")
+                else:
+                    _, ip_error = self._normalize_router_ip(raw_config.get("router_ip") or DEFAULT_ROUTER_IP)
+                    if ip_error:
+                        config_issues.append("Alamat IP router tidak valid.")
+                    if "ui_settings" in raw_config and not isinstance(raw_config.get("ui_settings"), dict):
+                        config_issues.append("Struktur ui_settings tidak valid.")
+                    protected = raw_config.get("router_password_protected")
+                    remember = bool(raw_config.get("router_remember_password", False))
+                    auto_login = bool(raw_config.get("router_auto_login", False))
+                    if remember and not isinstance(protected, str):
+                        config_issues.append("Remember Password tidak memiliki kredensial terenkripsi.")
+                    if auto_login and not remember:
+                        config_issues.append("Auto Login aktif tanpa Remember Password.")
+        except (OSError, ValueError, TypeError):
+            config_issues.append("config.json tidak dapat dibaca atau JSON-nya rusak.")
+        configuration = {"valid": not config_issues, "issues": config_issues}
+        self._errors.add("settings", "configuration_validation", "Validasi struktur konfigurasi selesai.",
+                         level="success" if not config_issues else "warning",
+                         valid=not config_issues, issue_count=len(config_issues))
+        return {"success": True, "files": files, "configuration": configuration}
+
+    @_record_failures("settings")
+    def reset_all_settings(self):
+        """Restore preferences and router credentials without touching user history or backups."""
+        with self._config_write_lock:
+            error = self._save_config(
+                router_ip=DEFAULT_ROUTER_IP,
+                router_ip_confirmed=False,
+                ui_settings={},
+                router_password_protected=None,
+                router_remember_password=False,
+                router_auto_login=False,
+            )
+        if error:
+            self._errors.add("settings", "reset_all_failed", "Reset pengaturan gagal disimpan.",
+                             level="error", error=error)
+            return {"success": False, "error": error}
+        startup_warning = None
+        if os.name == "nt" and self._installed_exe_path() is not None:
+            startup_result = self.set_startup(False)
+            if not startup_result.get("success"):
+                startup_warning = startup_result.get("error") or "Status startup Windows tidak dapat direset."
+        with self._router_session_lock:
+            self._router_session_token = None
+            self._router_session_expiry = 0.0
+            self._router_refresh_password = None
+        with self._router_method_lock:
+            self._unsupported_router_methods.clear()
+        with self._router_webtoken_lock:
+            self._router_webtoken = None
+        self._errors.add("settings", "reset_all_succeeded",
+                         "Preferensi dan konfigurasi router dikembalikan ke nilai bawaan; data historis dan backup dipertahankan.",
+                         level="success", startup_reset=not bool(startup_warning),
+                         preserved_files=["history.json", "data_usage.json", "device.json",
+                         "keylog.json", "wan_diagnostics.json", "backups"])
+        result = {"success": True, "router_ip": DEFAULT_ROUTER_IP, "preserved": True}
+        if startup_warning:
+            result["warning"] = startup_warning
+        return result
+
     def get_router_config(self):
         config = self._load_config()
         return {"ip": config["router_ip"], "configured": config["router_ip_confirmed"], "default": DEFAULT_ROUTER_IP}
@@ -7431,18 +8632,24 @@ class Api:
                 elif "error" in item:
                     error = item.get("error")
                     responses[label] = {"_error": error}
-                    if isinstance(error, dict):
-                        error_message = str(error.get("message", "")).lower()
-                        if (error.get("code") in (-32000, -32601) and
-                                ("object not found" in error_message or "method not found" in error_message or error.get("code") == -32601)):
-                            with self._router_method_lock:
-                                self._unsupported_router_methods.add(label)
-                        if self._is_invalid_router_session_error(error):
-                            with self._router_session_lock:
-                                self._router_session_token = None
-                                self._router_session_expiry = 0.0
-                    self._errors.add("router", "ubus_method_error", f"{label}: {error}",
-                        dedupe_key=("router", "ubus_method_error", label, str(error)[:100]), router_ip=ip)
+                    capability = _classify_ubus_method_error(error)
+                    if capability in ("unsupported", "denied"):
+                        with self._router_method_lock:
+                            self._unsupported_router_methods.add(label)
+                        operation = "ubus_method_unavailable"
+                        level = "warning"
+                        message = f"{label} ditandai tidak tersedia untuk sesi router ini ({capability})."
+                    else:
+                        operation = "ubus_method_error"
+                        level = "error"
+                        message = f"{label}: {error}"
+                    if isinstance(error, dict) and self._is_invalid_router_session_error(error):
+                        with self._router_session_lock:
+                            self._router_session_token = None
+                            self._router_session_expiry = 0.0
+                    self._errors.add("router", operation, message, level=level,
+                        dedupe_key=("router", operation, label, str(error)[:100]), router_ip=ip,
+                        error_code=error.get("code") if isinstance(error, dict) else None)
 
         public_calls = {
             1: ("zwrt_router.api", "router_get_status_no_auth"),
@@ -8443,6 +9650,38 @@ class Api:
 
 
 if __name__ == '__main__':
+    if "--self-test-crypto" in sys.argv:
+        try:
+            import cryptography
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+            probe = Ed25519PrivateKey.generate()
+            payload = b"IRA-ZTE-TKT-PORTABLE-CRYPTO-SMOKE-TEST"
+            signature = probe.sign(payload)
+            probe.public_key().verify(signature, payload)
+            result = {"success": True, "cryptography_version": cryptography.__version__,
+                      "algorithm": "Ed25519", "signature_round_trip": True}
+            # PyInstaller --windowed sets sys.stdout to None; never let reporting fail the crypto test.
+            if sys.stdout is not None:
+                print(json.dumps(result, ensure_ascii=False))
+            _write_startup_log("crypto_runtime_self_test_succeeded", json.dumps(result, ensure_ascii=False))
+            raise SystemExit(0)
+        except SystemExit:
+            raise
+        except BaseException:
+            _write_startup_log("crypto_runtime_self_test_failed", traceback.format_exc())
+            raise SystemExit(1)
+    if "--auto-backup" in sys.argv:
+        try:
+            _write_startup_log("auto_backup_entry", f"frozen={bool(getattr(sys, 'frozen', False))}; executable={sys.executable}")
+            manager = TktBackupManager(_user_config_dir(), app_version=APP_VERSION)
+            result = manager.run_auto_backup()
+            _write_startup_log("auto_backup_result", json.dumps(result, ensure_ascii=False))
+            raise SystemExit(0 if result.get("success") else 1)
+        except SystemExit:
+            raise
+        except BaseException:
+            _write_startup_log("auto_backup_fatal", traceback.format_exc())
+            raise SystemExit(1)
     try:
         _write_startup_log('python_entry', f'frozen={bool(getattr(sys, "frozen", False))}; executable={sys.executable}')
         api = Api()

@@ -70,8 +70,8 @@ Data dasar yang tersedia secara publik tetap dapat dipantau tanpa login. Data ta
 ### 2. Diagnostik koneksi dan riwayat
 
 - **Signal History persisten:** sampel RSRP, RSSI, RSRQ, dan SINR/SNR disimpan dan ditampilkan pada grafik historis.
-- **Penyimpanan lokal terpisah:** `history.json` untuk riwayat sinyal (termasuk RSSI), Quality Score History, pengaturan Smart Signal Alert, dan ringkasan uptime; `device.json` untuk histori perangkat Wi-Fi/LAN; `keylog.json` untuk Restart & Service Events; serta `data_usage.json` untuk snapshot pemakaian data harian, bulanan, dan total (download/upload); `api_monitor.json` untuk histori health endpoint API router (status, latency, HTTP/ubus code, dan frekuensi kegagalan) tanpa kredensial. File data usage menyimpan snapshot `latest` dan `last` untuk periode harian/bulanan serta status rollover agar animasi pergantian periode dapat dilanjutkan ketika panel Data Router Tambahan dibuka.
-- Seluruh berkas (`config.json`, `history.json`, `device.json`, `keylog.json`, `data_usage.json`, `api_monitor.json`, dan `logs`) disimpan dalam satu folder data aplikasi. Pada Windows folder tunggal menggunakan `%LOCALAPPDATA%\IRA ZTE Live Signal Charts`; data lama dari `%APPDATA%` dimigrasikan otomatis tanpa menimpa file yang sudah ada. Data Android berada di penyimpanan privat aplikasi dan dibaca kembali otomatis ketika aplikasi dibuka.
+- **Penyimpanan lokal terpisah:** `history.json` untuk riwayat sinyal (termasuk RSSI), Quality Score History, pengaturan Smart Signal Alert, dan ringkasan uptime; `device.json` untuk histori perangkat Wi-Fi/LAN; `keylog.json` untuk Restart & Service Events; serta `data_usage.json` untuk snapshot pemakaian data harian, bulanan, dan total (download/upload); `wan_diagnostics.json` untuk histori transisi status tower/WAN/internet, outage, pemulihan, snapshot telemetry, dan hasil auto-login recovery; `api_monitor.json` untuk histori health endpoint API router (status, latency, HTTP/ubus code, dan frekuensi kegagalan) tanpa kredensial. File data usage menyimpan snapshot `latest` dan `last` untuk periode harian/bulanan serta status rollover agar animasi pergantian periode dapat dilanjutkan ketika panel Data Router Tambahan dibuka.
+- Seluruh berkas (`config.json`, `history.json`, `device.json`, `keylog.json`, `data_usage.json`, `wan_diagnostics.json`, `api_monitor.json`, dan `logs`) disimpan dalam satu folder data aplikasi. Pada Windows folder tunggal menggunakan `%LOCALAPPDATA%\IRA ZTE Live Signal Charts`; data lama dari `%APPDATA%` dimigrasikan otomatis tanpa menimpa file yang sudah ada. Data Android berada di penyimpanan privat aplikasi dan dibaca kembali otomatis ketika aplikasi dibuka.
 - **Router Insights (Settings → Monitoring):** WAN Connection Uptime, Network Quality Score, riwayat kualitas, Auto Reconnect/WAN Outage, Signal History, perangkat Wi-Fi/LAN, serta Restart & Service Events. Seluruh panel ditampilkan langsung tanpa dropdown. Network Quality Score adalah **estimasi internal aplikasi** dari telemetry yang tersedia, bukan metrik resmi operator dan bukan jaminan kualitas internet end-to-end; skor dapat berubah sesuai kelengkapan data router.
 - `history.json` dibatasi hingga **15.000 sampel sinyal** dan maksimum **8 MB**; sampel tertua dipangkas ketika batas jumlah tercapai.
 - **Riwayat koneksi** untuk mencatat perubahan status koneksi menara seluler dan internet selama sesi aplikasi.
@@ -162,6 +162,34 @@ Perilaku ekspor:
 - **Android:** membagikan laporan melalui Android Share Sheet.
 
 Laporan diagnostik dirancang untuk **tidak menyertakan password, cookie, token, maupun kredensial router**. Meski demikian, periksa isi laporan sebelum membagikannya.
+
+### 7.1 Backup & Restore (.tkt) — Windows-first
+
+Settings menyediakan **Backup & Restore** dengan arsip .tkt berbasis ZIP dan manifest berversi. Spesifikasi lintas platform tersedia di [docs/TKT_BACKUP_FORMAT.md](docs/TKT_BACKUP_FORMAT.md).
+
+- Ekspor Full Backup atau pilih kategori konfigurasi, preferensi, histori monitoring, perangkat, event, Data Usage, dan WAN Diagnostics & Recovery History.
+- Import menampilkan preview versi aplikasi, platform sumber, waktu ekspor, ukuran, kategori, dan jumlah record sebelum restore.
+- **Merge** menggabungkan data dan menghindari duplikasi record berdasarkan identitas/waktu yang tersedia.
+- **Replace** mengganti kategori terpilih setelah konfirmasi dan membuat backup pemulihan terlebih dahulu.
+- Arsip memvalidasi struktur, schema, ukuran, JSON, serta SHA-256; path traversal, entri duplikat, symlink, dan rasio kompresi berbahaya ditolak.
+- Format memisahkan preferensi portabel dari konfigurasi perangkat. IP router dan kredensial DPAPI lokal dipertahankan pada perangkat tujuan.
+- Password router, cookie, session token, dan ciphertext DPAPI/Keystore tidak pernah disertakan. Gunakan Encrypted Backup untuk mengenkripsi keseluruhan arsip dengan AES-256-GCM dan PBKDF2-HMAC-SHA256.
+- Backup otomatis Windows dijalankan melalui Task Scheduler dengan trigger harian pukul 00.00 dan catch-up saat user login; guard internal membuat backup baru setelah genap 24 jam sejak backup otomatis terakhir. Maksimum **7 backup otomatis**; backup manual tidak ikut dirotasi. `wan_diagnostics.json` ikut disertakan dalam Full Backup dan setiap backup otomatis, serta dapat dipilih terpisah pada Custom Backup.
+- Jika Windows mati atau tugas terlewat, catch-up berjalan saat login berikutnya atau aplikasi dibuka. Task Scheduler tidak menjamin backup berjalan ketika perangkat mati atau pengguna tidak masuk.
+
+
+### 7.2 Metadata Universal & Signature
+
+Seluruh artefak first-party memakai kontrak metadata yang sama: **Author, Owner, Title, Subject, Created, Modified, Keywords, Copyright, Archive ID, Signature Status, dan Trust Status**. Implementasi dan adapter format dijelaskan di [docs/UNIVERSAL_ARTIFACT_METADATA.md](docs/UNIVERSAL_ARTIFACT_METADATA.md).
+
+- `.tkt` menyimpan metadata kanonis dan detached Ed25519 signature; Encrypted Backup mengekspos metadata publik non-rahasia melalui header AES-GCM.
+- EXE/DLL menyimpan metadata pada PE VERSIONINFO dan diperiksa dengan Authenticode/WinVerifyTrust.
+- APK menyertakan `assets/artifact-metadata.json`; Android memverifikasi fingerprint signer APK saat runtime.
+- Source scripts dan installer memperoleh sidecar `.metadata.json` dalam paket distribusi.
+- Windows Explorer memakai native Shell Property Handler untuk menampilkan properti standar dan properti TKT khusus. Signature validity dan publisher trust ditampilkan terpisah; status `valid` tidak otomatis berarti `trusted`.
+- Jika suatu verifier belum dapat memeriksa signature, status wajib `present-unverified`, bukan `valid`.
+
+**Catatan platform:** implementasi dan validasi saat ini difokuskan pada Python/Windows EXE. Format .tkt dirancang lintas platform, tetapi fitur Android dan uji pertukaran Windows↔Android belum termasuk tahap ini. Untuk menjalankan dari source Python dan memakai Encrypted Backup, pasang dependensi dengan `python -m pip install cryptography`; paket EXE akan membundelnya melalui workflow build.
 
 ### 8. Aplikasi Android
 

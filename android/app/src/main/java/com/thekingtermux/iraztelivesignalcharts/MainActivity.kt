@@ -49,6 +49,23 @@ import javax.crypto.spec.GCMParameterSpec
  * (hitungan "count"); nilai panjang dipotong dan nama berisi authorization/cookie/token/password/secret
  * disamarkan.
  */
+private fun formatLocalAndWib(date: Date): String {
+    val zone = java.util.TimeZone.getDefault()
+    val offset = zone.getOffset(date.time)
+    val local = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale("id", "ID")).format(date)
+    val label = when (offset) {
+        7 * 60 * 60 * 1000 -> "WIB"
+        8 * 60 * 60 * 1000 -> "WITA"
+        9 * 60 * 60 * 1000 -> "WIT"
+        else -> zone.getDisplayName(zone.inDaylightTime(date), java.util.TimeZone.SHORT, Locale.US)
+    }
+    if (label == "WIB") return "$local WIB"
+    val wib = SimpleDateFormat("dd MMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID")).apply {
+        timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+    }.format(date)
+    return "$local $label | $wib"
+}
+
 class ErrorLog(private val maxEntries: Int = 200) {
     private val entries = ArrayList<JSONObject>()
     private val index = HashMap<String, JSONObject>()
@@ -77,9 +94,7 @@ class ErrorLog(private val maxEntries: Int = 200) {
         source: String, operation: String, message: String, details: Map<String, Any?> = emptyMap(),
         dedupeKey: String? = null, level: String = "error",
     ) {
-        val formatter = SimpleDateFormat("dd MMMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
-        formatter.timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
-        val now = formatter.format(Date())
+        val now = formatLocalAndWib(Date())
         if (dedupeKey != null) {
             val existing = index[dedupeKey]
             if (existing != null) {
@@ -133,6 +148,27 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(RouterBridge(), "AndroidBridge")
         setContentView(webView)
+        // Verify the installed APK against its embedded canonical metadata and include
+        // only safe publisher fields in the exported Debug Log.
+        val artifactMetadata = ArtifactMetadataInspector.inspect(this)
+        val artifactSignatureStatus = artifactMetadata.optString("signature_status", "unknown")
+        val artifactTrustStatus = artifactMetadata.optString("trust_status", "unknown")
+        errorLog.add(
+            source = "artifact_metadata",
+            operation = "android_apk_signature_inspection",
+            message = "Installed APK metadata and signer fingerprint inspected.",
+            details = mapOf(
+                "title" to artifactMetadata.optString("title"),
+                "author" to artifactMetadata.optString("author"),
+                "owner" to artifactMetadata.optString("owner"),
+                "archive_id" to artifactMetadata.optString("archive_id"),
+                "signature_status" to artifactSignatureStatus,
+                "trust_status" to artifactTrustStatus,
+                "signer_sha256" to artifactMetadata.optString("signer_sha256")
+            ),
+            dedupeKey = "artifact_metadata:apk:$artifactSignatureStatus:$artifactTrustStatus",
+            level = when (artifactSignatureStatus) { "valid" -> "success"; "invalid" -> "error"; else -> "warning" }
+        )
         // Muat halaman hanya bila belum ada state yang bisa dipulihkan (mis. setelah proses dibunuh sistem).
         if (savedInstanceState == null || webView.restoreState(savedInstanceState) == null) {
             webView.loadUrl("file:///android_asset/index.html")
@@ -1296,9 +1332,7 @@ class MainActivity : Activity() {
                 val timeout = timeoutSeconds.coerceIn(0, 86400)
                 if (timeout > 0) {
                     details["timeout_seconds"] = timeout
-                    val formatter = SimpleDateFormat("dd MMMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
-                    formatter.timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
-                    details["expires_at"] = formatter.format(Date(System.currentTimeMillis() + timeout * 1000L))
+                    details["expires_at"] = formatLocalAndWib(Date(System.currentTimeMillis() + timeout * 1000L))
                 }
             }
             if (trigger in setOf("manual", "auto", "active")) details["trigger"] = trigger
@@ -1316,6 +1350,61 @@ class MainActivity : Activity() {
 
         private fun routerIp(): String =
             normalizeRouterIp(settings.getString("router_ip", null) ?: defaultRouterIp) ?: defaultRouterIp
+
+        @JavascriptInterface
+        fun getStorageDiagnostics(): String {
+            val names = listOf("history.json", "data_usage.json", "device.json", "keylog.json",
+                "wan_diagnostics.json")
+            val files = JSONArray()
+            names.forEach { name ->
+                val file = File(filesDir, name)
+                files.put(JSONObject().put("name", name).put("path", file.absolutePath)
+                    .put("exists", file.isFile).put("size_bytes", if (file.isFile) file.length() else 0L))
+            }
+            val preferencesFile = File(applicationInfo.dataDir, "shared_prefs/ira_settings.xml")
+            files.put(JSONObject().put("name", "ira_settings.xml").put("path", preferencesFile.absolutePath)
+                .put("exists", preferencesFile.isFile)
+                .put("size_bytes", if (preferencesFile.isFile) preferencesFile.length() else 0L))
+            val issues = JSONArray()
+            val rawIp = settings.getString("router_ip", null)
+            val remember = settings.getBoolean("router_remember_password", false)
+            val autoLogin = settings.getBoolean("router_auto_login", false)
+            val hasEncryptedPassword = !settings.getString("router_password_ciphertext", null).isNullOrEmpty()
+            if (rawIp != null && normalizeRouterIp(rawIp) == null) issues.put("Alamat IP router tidak valid.")
+            if (remember && !hasEncryptedPassword) issues.put("Remember Password tidak memiliki kredensial terenkripsi.")
+            if (autoLogin && !remember) issues.put("Auto Login aktif tanpa Remember Password.")
+            val configuration = JSONObject().put("valid", issues.length() == 0).put("issues", issues)
+            errorLog.add("storage", "diagnostics_completed",
+                "Metadata penyimpanan dan struktur preferensi diperiksa.",
+                mapOf("file_count" to files.length(), "configuration_valid" to (issues.length() == 0),
+                    "configuration_issue_count" to issues.length()),
+                level = if (issues.length() == 0) "info" else "warning")
+            return JSONObject().put("success", true).put("files", files)
+                .put("configuration", configuration).toString()
+        }
+
+        @JavascriptInterface
+        fun resetAllSettings(): String {
+            return try {
+                routerRefreshPassword = null
+                routerSessionToken = null
+                routerSessionExpiry = 0L
+                routerWebToken = null
+                unsupportedRouterMethods.clear()
+                if (!settings.edit().clear().commit()) throw IllegalStateException("Penyimpanan preferensi gagal diperbarui.")
+                val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+                if (store.containsAlias(routerKeyAlias)) store.deleteEntry(routerKeyAlias)
+                errorLog.add("settings", "reset_all_succeeded",
+                    "Preferensi, konfigurasi router, dan kredensial tersimpan direset; data historis dan backup dipertahankan.",
+                    mapOf("preserved_files" to listOf("history.json", "data_usage.json", "device.json",
+                        "keylog.json", "wan_diagnostics.json", "backups")), level = "success")
+                JSONObject().put("success", true).put("router_ip", defaultRouterIp).put("preserved", true).toString()
+            } catch (e: Exception) {
+                logError("settings", "reset_all_failed", e)
+                JSONObject().put("success", false)
+                    .put("error", "Reset pengaturan gagal: ${e.javaClass.simpleName}").toString()
+            }
+        }
 
         @JavascriptInterface
         fun getRouterConfig(): String = JSONObject()
