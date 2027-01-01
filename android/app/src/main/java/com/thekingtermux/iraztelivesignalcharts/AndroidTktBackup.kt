@@ -63,9 +63,9 @@ internal object AndroidTktBackup {
         } ?: zip
         // The writer's output must pass the same reader before it is offered to the user.
         if (encrypted.firstBytesAreEncrypted()) {
-            TktArchive.inspect(TktEncryption.decrypt(encrypted, requireNotNull(password).toCharArray()), TktIdentity.loadTrustedFingerprints(context))
+            TktArchive.inspect(TktEncryption.decrypt(encrypted, requireNotNull(password).toCharArray()), TktIdentity.loadTrustedFingerprints(context), context)
         } else {
-            TktArchive.inspect(encrypted, TktIdentity.loadTrustedFingerprints(context))
+            TktArchive.inspect(encrypted, TktIdentity.loadTrustedFingerprints(context), context)
         }
         return encrypted
     }
@@ -115,7 +115,7 @@ internal object AndroidTktBackup {
             require(!password.isNullOrEmpty()) { "Backup terenkripsi. Masukkan password backup." }
             TktEncryption.decrypt(raw, password.toCharArray())
         } else raw
-        val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context))
+        val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context), context)
         val files = JSONArray()
         inspection.files.forEach { (name, bytes) ->
             val category = categoryByFile[name] ?: return@forEach
@@ -197,7 +197,7 @@ internal object AndroidTktBackup {
                 recoveryPayloads, "Android recovery", "Pre-restore recovery snapshot",
                 signingIdentity = TktIdentity.loadOrCreate(context)
             )
-            TktArchive.inspect(recoveryZip)
+            TktArchive.inspect(recoveryZip, diagnosticsContext = context)
             FileOutputStream(File(recoveryDir, "IRA-ZTE-Recovery-$stamp.tkt")).use { stream ->
                 stream.write(recoveryZip)
                 stream.fd.sync()
