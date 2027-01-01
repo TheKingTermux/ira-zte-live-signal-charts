@@ -10,7 +10,7 @@ All five workstreams stay together in PR #90:
 - **D2 — Compact Mode:** denser dashboard and monitoring panels without sacrificing readability; persist the preference.
 - **D3 — Fullscreen:** enter/exit controls, correct viewport/chart resize, usable navigation/modals/settings, and safe fallback.
 - **D4 — Notification Center:** categorized notifications, timestamps/details/read state/source, read-all/delete actions, persistent local history, deduplication, and category filters.
-- **D5 — Changelog Center & Build History:** published Stable/Beta releases, categorized release notes, artifact names/links, and /build beta /build stable CI history with pagination and safe rendering.
+- **D5 — Changelog Center & Build History:** published GitHub Releases starting at **version 1.0.0**, categorized release notes, artifact names/links, and /build beta /build stable CI history with pagination and safe rendering.
 
 ## Windows-first implementation rules
 
@@ -39,6 +39,8 @@ Preferences for D1–D4 are persisted in the existing `config.json` under the `u
 
 These are initial Windows-first implementations and still require real Windows EXE interaction testing, including persistence across restart, DPI/window sizing, fullscreen behavior, and notification lifecycle coverage.
 
-## Changelog feed
+## Changelog feed and GitHub Releases
 
-The Changelog Center reads public GitHub Release metadata and the .github/workflows/release-command.yml workflow history. It paginates in batches of 100 (up to 2,000 entries per feed), shows release notes even if Actions history is unavailable, and renders remote metadata as text rather than executable HTML. The feed contains public repository metadata only.
+The Changelog Center includes the repository's **published GitHub Releases from version 1.0.0 onward**. Version 1.0.0 is the lower bound for the release feed: releases older than 1.0.0 are not included. The feed uses the GitHub Release tag/version, release title, publication date, release notes, prerelease/draft status where provided, and downloadable asset names/URLs when available. Releases are presented newest first; stable releases and published prereleases are identified distinctly rather than silently treating a prerelease as stable.
+
+The feed also reads the `.github/workflows/release-command.yml` workflow history for /build beta and /build stable activity. It paginates GitHub API results in batches of 100 (up to 2,000 entries per feed), and release notes remain available even if Actions history is unavailable. Remote metadata and release notes are rendered as text rather than executable HTML. Only public repository metadata and public asset links are displayed; credentials, tokens, and other secrets are never included.
