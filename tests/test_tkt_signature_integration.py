@@ -8,7 +8,8 @@ from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from backup_manager import TktBackupManager\nfrom tkt_signing import public_key_fingerprint, _raw_public_bytes
+from backup_manager import TktBackupManager
+from tkt_signing import public_key_fingerprint, _raw_public_bytes
 
 
 class TktSignedArchiveIntegrationTests(unittest.TestCase):
