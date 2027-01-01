@@ -6169,7 +6169,7 @@ reconcileUsageCounters({
    document.getElementById('dashboard-main').classList.toggle('ux-compact',!!uxState.compact);
  }
  function setAccordionState(key,expanded,persist=true){
-   const config={routerAdditional:{content:'router-additional-content',toggle:'router-additional-toggle',arrow:'router-additional-arrow'},signalCriteria:{content:'accordion-content',toggle:'accordion-toggle',arrow:'accordion-arrow'}}[key];
+   const config={routerAdditional:{content:'router-additional-content',toggle:'router-additional-toggle',arrow:'router-additional-arrow'},signalCriteria:{content:'accordion-content',toggle:'signal-criteria-toggle',arrow:'accordion-arrow'}}[key];
    if(!config)return;
    uxState.accordions[key]=!!expanded;
    const content=document.getElementById(config.content),toggle=document.getElementById(config.toggle),arrow=document.getElementById(config.arrow);
@@ -6244,10 +6244,11 @@ reconcileUsageCounters({
    if(!ok||!accordionOk)alert('Layout diterapkan untuk sesi ini, tetapi sebagian pengaturan gagal disimpan permanen. Periksa Debug Log.');
  }
  function resetDashboard(){
-   uxState.widgets=[];widgetNodes().forEach(el=>el.dataset.uxHidden='0');
+   uxState.widgets=[];uxState.accordions={...DEFAULTS.accordions};widgetNodes().forEach(el=>el.dataset.uxHidden='0');
+   applyAccordionLayout();
    const root=document.getElementById('dashboard-main');
    if(root)Array.from(root.children).filter(el=>el.nodeType===1&&!el.matches('[data-pr-d-ui]')).sort((a,b)=>Number(a.dataset.prDUxOriginal||0)-Number(b.dataset.prDUxOriginal||0)).forEach(el=>root.appendChild(el));
-   saveUx('pr_d_dashboard_layout',[]);openDashboardEditor();logUx('dashboard_reset','Layout default dipulihkan.');
+   saveUx('pr_d_dashboard_layout',[]);saveUx('pr_d_dashboard_accordions',uxState.accordions);openDashboardEditor();logUx('dashboard_reset','Layout default dipulihkan.');
  }
  async function toggleCompact(){
    uxState.compact=!uxState.compact;
@@ -6340,7 +6341,7 @@ reconcileUsageCounters({
    if(root)Array.from(root.children).forEach((el,i)=>{if(!el.dataset.prDUxId){el.dataset.prDUxId='widget-'+i;el.dataset.prDUxOriginal=String(i);}});
    installControls();applyLayout();applyAccordionLayout();
    const routerToggle=document.getElementById('router-additional-toggle');if(routerToggle){routerToggle.removeAttribute('onclick');routerToggle.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
-   const criteriaToggle=document.getElementById('accordion-toggle');if(criteriaToggle){criteriaToggle.removeAttribute('onclick');criteriaToggle.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));}
+   const criteriaToggle=document.querySelector('button[onclick="toggleAccordion()"]');if(criteriaToggle){criteriaToggle.id='signal-criteria-toggle';criteriaToggle.setAttribute('aria-controls','accordion-content');criteriaToggle.removeAttribute('onclick');criteriaToggle.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));}
    updateNoticeBadge();
    logUx('initialized','D1–D4 Windows UX controls initialized.');
    if(window.pywebview&&window.pywebview.api)hydrateUxFromBridge().catch(e=>logUx('hydrate_failed',String(e&&e.message||e)));
