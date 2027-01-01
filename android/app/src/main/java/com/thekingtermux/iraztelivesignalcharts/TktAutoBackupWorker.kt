@@ -86,6 +86,8 @@ internal class TktAutoBackupWorker(
             stream.fd.sync()
         }
         require(temporary.renameTo(target)) { "Could not atomically publish verified automatic backup." }
+        // Re-open the published file and verify it from disk before touching older backups.
+        TktArchive.inspect(target.readBytes())
         // Retention is applied only after the new archive has been written and verified.
         backupDir.listFiles { file -> file.isFile && file.name.startsWith("IRA-ZTE-Auto-") && file.extension == "tkt" }
             .orEmpty()
