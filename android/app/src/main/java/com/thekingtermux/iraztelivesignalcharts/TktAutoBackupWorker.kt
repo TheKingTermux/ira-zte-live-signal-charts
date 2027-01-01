@@ -40,42 +40,9 @@ internal class TktAutoBackupWorker(
             return Result.success()
         }
 
-        val payloads = linkedMapOf<String, ByteArray>()
-        val filesDir = applicationContext.filesDir
-        for (name in DATA_FILES) {
-            val source = File(filesDir, name)
-            if (!source.isFile) continue
-            require(source.length() <= TktArchive.MAX_FILE_BYTES) { "$name exceeds backup size limit." }
-            val bytes = source.readBytes()
-            // Validate JSON before including it; never silently back up malformed state.
-            JSONObject(bytes.toString(Charsets.UTF_8))
-            payloads[name] = bytes
-        }
+        // Use the same category-aware, secret-redacting archive builder as manual exports.
+        val archive = AndroidTktBackup.create(applicationContext)
 
-        val settings = applicationContext.getSharedPreferences("ira_settings", Context.MODE_PRIVATE)
-        val portablePreferences = JSONObject()
-        settings.all.entries
-            .filter { it.key.startsWith("chart_pref_") && it.value is String }
-            .sortedBy { it.key }
-            .forEach { portablePreferences.put(it.key.removePrefix("chart_pref_"), it.value as String) }
-        if (portablePreferences.length() > 0) {
-            payloads["preferences.json"] = portablePreferences.toString(2).toByteArray(Charsets.UTF_8)
-        }
-        require(payloads.isNotEmpty()) { "No application data is available for automatic backup." }
-
-        val exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date(now))
-        val archive = TktArchive.build(
-            metadata = JSONObject(),
-            appVersion = runCatching {
-                applicationContext.packageManager.getPackageInfo(applicationContext.packageName, 0).versionName
-            }.getOrNull() ?: "unknown",
-            sourcePlatform = "android",
-            exportedAt = exportedAt,
-            payloads = payloads,
-            author = "Android user",
-            description = "Automatic local application backup",
-            signingIdentity = TktIdentity.loadOrCreate(applicationContext)
-        )
         // Verify the complete archive before it becomes part of the retention set.
         TktArchive.inspect(archive, TktIdentity.loadTrustedFingerprints(applicationContext))
 
