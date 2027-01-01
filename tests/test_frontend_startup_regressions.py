@@ -99,7 +99,10 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("Copy fingerprint", self.source)
         self.assertIn("navigator.clipboard?.writeText(fingerprint)", self.source)
         self.assertIn("document.execCommand('copy')", self.source)
-        self.assertIn("Tempel fingerprint yang sudah diverifikasi", self.source)
+        self.assertIn("Fingerprint SHA-256 · 64 karakter", self.source)
+        self.assertIn("border-2 border-amber-500/80 p-6 rounded-2xl max-w-md", self.source)
+        self.assertIn("bg-amber-600 hover:bg-amber-500", self.source)
+        self.assertIn("Konfirmasi fingerprint", self.source)
         self.assertIn("backup_identity_trust_pending(entered)", self.source)
         identity_flow = self.source.split("async function importTktPublicIdentity()", 1)[1].split("async function revokeTktPublicIdentity()", 1)[0]
         self.assertNotIn("window.prompt(", identity_flow)
