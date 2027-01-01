@@ -2996,7 +2996,8 @@ Channel: — · Max. Association: —</div></div>
                 groups.forEach(([group,paused,chart])=>{
                     const key=group+'_history_paused_phase';
                     const saved=Number(safeStorage.getItem(key)||0);
-                    const phase=paused?saved:(chart?.$signalHistoryStartedAt?((performance.now()-chart.$signalHistoryStartedAt)%CHART_ANIMATION_CYCLE):saved);
+                    const startedAt=chart?.$signalHistoryStartedAt??chart?.$usageStartedAt;
+                    const phase=paused?saved:(Number.isFinite(startedAt)?((performance.now()-startedAt)%CHART_ANIMATION_CYCLE):saved);
                     safeStorage.setItem(key,String(phase));
                     bridge.setChartPreference?.(key,String(phase));
                 });
