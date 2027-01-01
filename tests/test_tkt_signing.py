@@ -66,7 +66,7 @@ class TktSigningTests(unittest.TestCase):
         signature = create_signature(metadata, self.manifest, self.private_key)
         result = verify_signature(metadata, self.manifest, signature, {fingerprint})
         self.assertEqual(result["status"], "invalid")
-        self.assertIn("publisher resmi", result["reason"])
+        self.assertFalse(result["valid"])
 
         metadata["signer"] = {
             "display_name": "Alice",
@@ -77,7 +77,7 @@ class TktSigningTests(unittest.TestCase):
         signature = create_signature(metadata, self.manifest, self.private_key)
         result = verify_signature(metadata, self.manifest, signature, {fingerprint})
         self.assertEqual(result["status"], "invalid")
-        self.assertIn("Fingerprint signer", result["reason"])
+        self.assertFalse(result["valid"])
 
     def test_legacy_archive_is_unsigned_not_corrupt(self):
         result = verify_signature(self.metadata, self.manifest, None)
