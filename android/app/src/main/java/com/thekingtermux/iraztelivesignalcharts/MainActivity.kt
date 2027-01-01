@@ -700,6 +700,7 @@ class MainActivity : Activity() {
                             val batch=payload.optJSONArray("workflow_runs")?:JSONArray()
                             for(i in 0 until batch.length()){
                                 val run=batch.optJSONObject(i)?:continue
+                                if(run.optString("conclusion")=="skipped")continue
                                 val conclusion=run.optString("conclusion").takeIf{it.isNotBlank() && it!="null"}
                                 output.getJSONArray("builds").put(JSONObject().put("name",run.optString("name")).put("display_title",run.optString("display_title",run.optString("name")))
                                     .put("run_number",run.optInt("run_number")).put("event",run.optString("event")).put("status",run.optString("status"))
