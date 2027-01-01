@@ -256,7 +256,7 @@ HTML_CONTENT = """
 #dashboard-main.ux-compact .card-bg{padding:.3rem .55rem!important;border-radius:.55rem!important}
 #dashboard-main.ux-compact .chart-container{height:2.1rem!important}
 #dashboard-main.ux-compact .space-y-4>*+*{margin-top:.45rem!important}
-#dashboard-main [data-ux-hidden="1"]{display:none!important}
+#dashboard-main [data-ux-hidden="1"]:not(.ux-widget-leave){display:none!important}
 .ux-toolbar-btn{background:#0f172a;border:1px solid #334155;border-radius:.65rem;padding:.45rem .6rem;color:#cbd5e1;font-size:11px;white-space:nowrap;transition:background 160ms,border-color 160ms,color 160ms,transform 160ms}
 .ux-toolbar-btn:hover{border-color:#06b6d4;color:#67e8f9}
 #pr-d-dashboard-panel,#pr-d-notification-panel{position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,.82);display:flex;align-items:center;justify-content:center;padding:1rem;opacity:0;transition:opacity 220ms cubic-bezier(.2,.75,.25,1)}
@@ -280,7 +280,7 @@ HTML_CONTENT = """
 #dashboard-main.ux-compact{transition:gap 260ms,padding 260ms}
 #dashboard-main.ux-compact .card-bg{transition:all 260ms cubic-bezier(.2,.75,.25,1)}
 .ux-notice-row{animation:prDUxFadeIn 220ms ease both}
-body.ux-fullscreen #app-body{padding:0!important}
+body#app-body.ux-fullscreen{padding:0!important}
 body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
 #pr-d-notification-list{overflow:auto;max-height:58vh}
 #pr-d-notification-panel select{background:#020617;border:1px solid #334155;border-radius:.5rem;padding:.4rem;color:#e2e8f0;font-size:12px}
@@ -6155,7 +6155,7 @@ reconcileUsageCounters({
      const saved=stored.find(x=>x.id===el.dataset.prDUxId);
      const shouldHide=!!(saved&&saved.visible===false);
      el.dataset.uxHidden='0';
-     if(shouldHide){el.classList.add('ux-widget-leave');setTimeout(()=>{el.dataset.uxHidden='1';el.classList.remove('ux-widget-leave');},180);}
+     if(shouldHide){el.dataset.uxHidden='1';el.classList.add('ux-widget-leave');setTimeout(()=>{el.classList.remove('ux-widget-leave');},180);}
      else{el.dataset.uxHidden='0';el.classList.remove('ux-widget-leave');el.classList.add('ux-widget-enter');setTimeout(()=>el.classList.remove('ux-widget-enter'),280);}
    });
    document.getElementById('dashboard-main').classList.toggle('ux-compact',!!uxState.compact);
@@ -6173,7 +6173,7 @@ reconcileUsageCounters({
      check.addEventListener('change',()=>{
        const el=widgetNodes().find(n=>n.dataset.prDUxId===item.id);if(!el)return;
        if(check.checked){el.dataset.uxHidden='0';el.classList.remove('ux-widget-leave');el.classList.add('ux-widget-enter');setTimeout(()=>el.classList.remove('ux-widget-enter'),280);}
-       else{el.classList.remove('ux-widget-enter');el.classList.add('ux-widget-leave');setTimeout(()=>{el.dataset.uxHidden='1';el.classList.remove('ux-widget-leave');},180);}
+       else{el.dataset.uxHidden='1';el.classList.remove('ux-widget-enter');el.classList.add('ux-widget-leave');setTimeout(()=>{el.classList.remove('ux-widget-leave');},180);}
      });
      const label=document.createElement('label');label.textContent=item.label;
      const up=document.createElement('button');up.className='ux-action';up.textContent='↑';up.disabled=index===0;up.title='Pindah ke atas';
