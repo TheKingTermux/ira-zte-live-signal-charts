@@ -94,6 +94,16 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("Valid · Trusted", self.source)
         self.assertIn("Unsigned / Legacy", self.source)
 
+    def test_tkt_identity_trust_uses_copyable_custom_fingerprint_modal(self):
+        self.assertIn("function showTktFingerprintTrustModal(identity)", self.source)
+        self.assertIn("Copy fingerprint", self.source)
+        self.assertIn("navigator.clipboard?.writeText(fingerprint)", self.source)
+        self.assertIn("document.execCommand('copy')", self.source)
+        self.assertIn("Tempel fingerprint yang sudah diverifikasi", self.source)
+        self.assertIn("backup_identity_trust_pending(entered)", self.source)
+        identity_flow = self.source.split("async function importTktPublicIdentity()", 1)[1].split("async function revokeTktPublicIdentity()", 1)[0]
+        self.assertNotIn("window.prompt(", identity_flow)
+
 
     def test_signal_history_defaults_to_one_hour_but_keeps_all_option(self):
         start = self.source.index('<select id="signal-history-period"')
