@@ -53,14 +53,18 @@ internal object TktIdentity {
 
     fun exportPublicIdentity(context: Context): JSONObject {
         val identity = loadOrCreate(context)
-        return JSONObject()
-            .put("schema", "org.thekingtermux.tkt-personal-identity")
-            .put("version", 1)
-            .put("display_name", identity.displayName.take(120))
-            .put("identity_type", "personal")
-            .put("algorithm", "Ed25519")
-            .put("fingerprint", identity.fingerprint)
-            .put("public_key", identity.publicKey.toHex())
+        return try {
+            JSONObject()
+                .put("schema", "org.thekingtermux.tkt-personal-identity")
+                .put("version", 1)
+                .put("display_name", identity.displayName.take(120))
+                .put("identity_type", "personal")
+                .put("algorithm", "Ed25519")
+                .put("fingerprint", identity.fingerprint)
+                .put("public_key", identity.publicKey.toHex())
+        } finally {
+            identity.privateKey.fill(0)
+        }
     }
 
     fun loadTrustedFingerprints(context: Context): Set<String> {
@@ -144,25 +148,29 @@ internal object TktIdentity {
 
     fun identityStatus(context: Context): JSONObject {
         val identity = loadOrCreate(context)
-        val identities = org.json.JSONArray()
-            .put(JSONObject().put("display_name", "TheKingTermux").put("identity_type", "official")
-                .put("fingerprint", TktSignature.OFFICIAL_FINGERPRINT).put("pinned", true))
-            .put(JSONObject().put("display_name", identity.displayName).put("identity_type", "personal")
-                .put("fingerprint", identity.fingerprint).put("self", true).put("pinned", false))
-        val file = File(context.filesDir, "trusted_publishers.json")
-        if (file.isFile) {
-            val publishers = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("publishers") ?: org.json.JSONArray()
-            for (index in 0 until publishers.length()) {
-                val item = publishers.optJSONObject(index) ?: continue
-                identities.put(JSONObject().put("display_name", item.optString("label", "Personal"))
-                    .put("identity_type", "personal").put("fingerprint", item.optString("fingerprint"))
-                    .put("pinned", false).put("self", item.optString("fingerprint") == identity.fingerprint))
+        try {
+            val identities = org.json.JSONArray()
+                .put(JSONObject().put("display_name", "TheKingTermux").put("identity_type", "official")
+                    .put("fingerprint", TktSignature.OFFICIAL_FINGERPRINT).put("pinned", true))
+                .put(JSONObject().put("display_name", identity.displayName).put("identity_type", "personal")
+                    .put("fingerprint", identity.fingerprint).put("self", true).put("pinned", false))
+            val file = File(context.filesDir, "trusted_publishers.json")
+            if (file.isFile) {
+                val publishers = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("publishers") ?: org.json.JSONArray()
+                for (index in 0 until publishers.length()) {
+                    val item = publishers.optJSONObject(index) ?: continue
+                    identities.put(JSONObject().put("display_name", item.optString("label", "Personal"))
+                        .put("identity_type", "personal").put("fingerprint", item.optString("fingerprint"))
+                        .put("pinned", false).put("self", item.optString("fingerprint") == identity.fingerprint))
+                }
             }
+            return JSONObject().put("identity", JSONObject().put("display_name", identity.displayName)
+                .put("identity_type", "personal").put("fingerprint", identity.fingerprint)
+                .put("algorithm", "Ed25519"))
+                .put("trusted_publishers", identities)
+        } finally {
+            identity.privateKey.fill(0)
         }
-        return JSONObject().put("identity", JSONObject().put("display_name", identity.displayName)
-            .put("identity_type", "personal").put("fingerprint", identity.fingerprint)
-            .put("algorithm", "Ed25519"))
-            .put("trusted_publishers", identities)
     }
 
     private fun writeAtomic(file: File, bytes: ByteArray) {
