@@ -4910,6 +4910,11 @@ reconcileUsageCounters({
         }
 
         window.addEventListener('DOMContentLoaded', function() {
+            [['signal-criteria-dropdown','signal_criteria_dropdown_open'],['ping-chart-dropdown','ping_chart_dropdown_open']].forEach(([id,key])=>{
+                const dropdown=document.getElementById(id);if(!dropdown)return;
+                const saved=safeStorage.getItem(key);if(saved!==null)dropdown.open=saved==='true';
+                dropdown.addEventListener('toggle',()=>safeStorage.setItem(key,String(dropdown.open)));
+            });
             try { loadChartPreferences(); } catch(error) { console.warn('Preferensi grafik:',error); }
             try { loadSettings(); } catch (error) { console.error('Gagal memuat pengaturan:', error); }
             try { bindBackdropDismiss(); } catch (error) { console.error('Gagal memasang penutup dialog:', error); }
