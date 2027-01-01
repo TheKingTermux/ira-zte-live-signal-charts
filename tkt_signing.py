@@ -508,6 +508,12 @@ def get_default_signing_identity():
             ):
                 raise
             personal_key, personal_identity = get_or_create_personal_identity()
+            # Avoid presenting a personal key under the same visible name as
+            # the pinned publisher. This is a display-only label; the stored
+            # identity descriptor and private key are left untouched.
+            personal_identity = dict(personal_identity)
+            if str(personal_identity.get("display_name") or "").casefold() == OFFICIAL_PUBLISHER.casefold():
+                personal_identity["display_name"] = OFFICIAL_PUBLISHER + " (Personal)"
             return personal_key, {
                 **personal_identity,
                 "_selection_warning": "legacy_key_not_official_personal_identity_selected",
