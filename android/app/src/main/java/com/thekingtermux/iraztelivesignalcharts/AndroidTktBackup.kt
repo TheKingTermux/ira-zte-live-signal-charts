@@ -127,16 +127,26 @@ internal object AndroidTktBackup {
         val applicable = inspection.files.filterKeys {
             categoryByFile[it] in categories && it in dataFiles
         }
-        require(applicable.isNotEmpty() || ("preferences" in categories && inspection.files.containsKey("preferences.json"))) {
+        val configIncoming = inspection.files["config.json"]?.takeIf { "configuration" in categories }
+        val preferencesIncoming = inspection.files["preferences.json"]?.takeIf { "preferences" in categories }
+        require(applicable.isNotEmpty() || configIncoming != null || preferencesIncoming != null) {
             "Backup tidak memiliki data yang dapat dipulihkan."
         }
 
         val root = context.filesDir
+        val settings = context.getSharedPreferences("ira_settings", Context.MODE_PRIVATE)
+        val oldSettings = settings.all
         val recoveryDir = File(root, "auto-backups").apply { if (!exists() && !mkdirs()) error("Tidak dapat membuat direktori recovery.") }
         val current = linkedMapOf<String, ByteArray>()
         applicable.keys.forEach { name ->
             val file = File(root, name)
             if (file.isFile) current[name] = file.readBytes()
+        }
+        if (configIncoming != null) {
+            val localConfig = JSONObject()
+            settings.getString("router_ip", null)?.let { localConfig.put("router_ip", it) }
+            if (settings.contains("router_ip_confirmed")) localConfig.put("router_ip_confirmed", settings.getBoolean("router_ip_confirmed", false))
+            if (localConfig.length() > 0) current["config.json"] = localConfig.toString().toByteArray(Charsets.UTF_8)
         }
         if (current.isNotEmpty()) {
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
@@ -144,7 +154,8 @@ internal object AndroidTktBackup {
             val recoveryZip = TktArchive.build(
                 JSONObject(), "android", "android",
                 SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date()),
-                recoveryPayloads, "Android recovery", "Pre-restore recovery snapshot"
+                recoveryPayloads, "Android recovery", "Pre-restore recovery snapshot",
+                signingIdentity = TktIdentity.loadOrCreate(context)
             )
             TktArchive.inspect(recoveryZip)
             FileOutputStream(File(recoveryDir, "IRA-ZTE-Recovery-$stamp.tkt")).use { stream ->
@@ -155,8 +166,6 @@ internal object AndroidTktBackup {
 
         val staged = linkedMapOf<String, File>()
         val oldBytes = linkedMapOf<String, ByteArray?>()
-        val settings = context.getSharedPreferences("ira_settings", Context.MODE_PRIVATE)
-        val oldPreferences = settings.all.filterKeys { it.startsWith("chart_pref_") }
         try {
             applicable.forEach { (name, incoming) ->
                 val destination = File(root, name)
@@ -172,25 +181,34 @@ internal object AndroidTktBackup {
                 oldBytes[name] = destination.takeIf { it.isFile }?.readBytes()
             }
 
-            // Config is deliberately not applied: destination router identity and credentials are device-bound.
             staged.forEach { (name, temp) ->
                 val destination = File(root, name)
                 if (destination.exists()) require(destination.delete()) { "Tidak dapat menyiapkan $name untuk restore." }
                 require(temp.renameTo(destination)) { "Tidak dapat menerapkan $name." }
             }
 
-            inspection.files["preferences.json"]?.takeIf { "preferences" in categories }?.let { bytes ->
+            val editor = settings.edit()
+            preferencesIncoming?.let { bytes ->
                 val prefs = JSONObject(bytes.toString(Charsets.UTF_8))
-                val editor = settings.edit()
                 val iterator = prefs.keys()
                 while (iterator.hasNext()) {
                     val key = iterator.next()
                     if (key.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) {
-                        editor.putString("chart_pref_$key", prefs.optString(key))
+                        val prefKey = "chart_pref_$key"
+                        if (mode == "replace" || !settings.contains(prefKey)) editor.putString(prefKey, prefs.optString(key))
                     }
                 }
-                require(editor.commit()) { "Tidak dapat menyimpan preferensi hasil restore." }
             }
+            configIncoming?.let { bytes ->
+                val config = JSONObject(bytes.toString(Charsets.UTF_8))
+                val archivedIp = config.optString("router_ip").trim()
+                if (archivedIp.isNotEmpty() && (mode == "replace" || !settings.contains("router_ip"))) {
+                    require(isSafeRouterIp(archivedIp)) { "Alamat router pada backup tidak valid." }
+                    editor.putString("router_ip", archivedIp)
+                    editor.putBoolean("router_ip_confirmed", config.optBoolean("router_ip_confirmed", false))
+                }
+            }
+            require(editor.commit()) { "Tidak dapat menyimpan pengaturan hasil restore." }
         } catch (error: Exception) {
             staged.values.forEach { it.delete() }
             oldBytes.forEach { (name, bytes) ->
@@ -204,13 +222,14 @@ internal object AndroidTktBackup {
             }
             val editor = settings.edit()
             editor.clear()
-            oldPreferences.forEach { (key, value) ->
+            oldSettings.forEach { (key, value) ->
                 when (value) {
                     is String -> editor.putString(key, value)
                     is Boolean -> editor.putBoolean(key, value)
                     is Int -> editor.putInt(key, value)
                     is Long -> editor.putLong(key, value)
                     is Float -> editor.putFloat(key, value)
+                    is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
                 }
             }
             editor.commit()
@@ -220,11 +239,20 @@ internal object AndroidTktBackup {
             .put("success", true)
             .put("mode", mode)
             .put("restored_files", JSONArray(applicable.keys.toList()))
-            .put("preserved_device_settings", true)
+            .put("credentials_preserved", true)
             .put("archive_id", inspection.metadata.optString("archive_id"))
             .put("signature_status", inspection.signatureStatus.status)
             .put("signature_trusted", inspection.signatureStatus.trusted)
             .put("signer_fingerprint", inspection.signatureStatus.fingerprint ?: JSONObject.NULL)
+    }
+
+    private fun isSafeRouterIp(value: String): Boolean {
+        if (value.length !in 7..253 || value.any { it.isWhitespace() }) return false
+        val parts = value.split(".")
+        return parts.size == 4 && parts.all { part ->
+            part.isNotEmpty() && part.length <= 3 && part.all(Char::isDigit) &&
+                part.toIntOrNull()?.let { it in 0..255 } == true
+        }
     }
 
     private fun mergeJson(local: JSONObject, incoming: JSONObject): JSONObject {
