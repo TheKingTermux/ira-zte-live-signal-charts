@@ -487,6 +487,21 @@ def get_or_create_personal_identity(display_name: str | None = None):
     return private_key, identity
 
 
+def _select_personal_signing_identity(warning):
+    """Return a display-safe personal identity without mutating its persisted descriptor."""
+    personal_key, personal_identity = get_or_create_personal_identity()
+    personal_identity = dict(personal_identity)
+    fallback_name = str(personal_identity.get("display_name") or "").strip()
+    if fallback_name.casefold() == OFFICIAL_PUBLISHER.casefold():
+        fallback_name = OFFICIAL_PUBLISHER + " (Personal)"
+    return personal_key, {
+        **personal_identity,
+        "display_name": fallback_name or "Personal",
+        "identity_type": "personal",
+        "_selection_warning": warning,
+    }
+
+
 def get_default_signing_identity():
     """Use the pinned official key only when its fingerprint is exact; otherwise use a personal key."""
     if os.name != "nt":
@@ -507,19 +522,10 @@ def get_default_signing_identity():
                 "Fingerprint private key PEM tidak cocok" not in message
             ):
                 raise
-            personal_key, personal_identity = get_or_create_personal_identity()
-            # Keep the fallback's presentation unambiguously separate from the
-            # pinned publisher, without mutating the persisted identity file.
-            personal_identity = dict(personal_identity)
-            fallback_name = str(personal_identity.get("display_name") or "").strip()
-            if fallback_name.casefold() == OFFICIAL_PUBLISHER.casefold():
-                fallback_name = OFFICIAL_PUBLISHER + " (Personal)"
-            return personal_key, {
-                **personal_identity,
-                "display_name": fallback_name or "Personal",
-                "identity_type": "personal",
-                "_selection_warning": "legacy_key_not_official_personal_identity_selected",
-            }
+            # Never present a legacy non-official key as the pinned publisher.
+            return _select_personal_signing_identity(
+                "legacy_key_not_official_personal_identity_selected"
+            )
         return key, {
             "schema": PERSONAL_IDENTITY_SCHEMA,
             "version": PERSONAL_IDENTITY_VERSION,
@@ -529,7 +535,10 @@ def get_default_signing_identity():
             "fingerprint": public_key_fingerprint(key.public_key()),
             "public_key": _raw_public_bytes(key.public_key()).hex(),
         }
-    return get_or_create_personal_identity()
+    # No official publisher key is provisioned: make the personal nature explicit.
+    return _select_personal_signing_identity(
+        "official_publisher_key_unavailable_personal_identity_selected"
+    )
 
 
 def export_public_identity(identity=None, path=None):
