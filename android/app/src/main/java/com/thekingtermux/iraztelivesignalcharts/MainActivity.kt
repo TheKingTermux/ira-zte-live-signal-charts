@@ -791,6 +791,22 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun getAutomaticTktBackupStatus(): String = try {
+            AndroidTktBackup.automaticBackupStatus(this@MainActivity).toString()
+        } catch (error: Exception) {
+            logError("backup", "auto_backup_status", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Status backup tidak tersedia.").toString()
+        }
+
+        @JavascriptInterface
+        fun deleteAutomaticTktBackups(): String = try {
+            AndroidTktBackup.deleteAutomaticBackups(this@MainActivity).toString()
+        } catch (error: Exception) {
+            logError("backup", "auto_backup_delete", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Gagal menghapus backup otomatis.").toString()
+        }
+
+        @JavascriptInterface
         fun restoreLatestAutomaticTktBackup(mode: String?) {
             val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
             Thread {
