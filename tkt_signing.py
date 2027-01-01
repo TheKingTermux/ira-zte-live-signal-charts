@@ -470,7 +470,11 @@ def get_default_signing_identity():
                 "Fingerprint private key PEM tidak cocok" not in message
             ):
                 raise
-            return get_or_create_personal_identity()
+            personal_key, personal_identity = get_or_create_personal_identity()
+            return personal_key, {
+                **personal_identity,
+                "_selection_warning": "legacy_key_not_official_personal_identity_selected",
+            }
         return key, {
             "schema": PERSONAL_IDENTITY_SCHEMA,
             "version": PERSONAL_IDENTITY_VERSION,
