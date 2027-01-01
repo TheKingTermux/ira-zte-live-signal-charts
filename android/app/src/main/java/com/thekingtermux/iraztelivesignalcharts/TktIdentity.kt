@@ -71,20 +71,30 @@ internal object TktIdentity {
 
     fun loadTrustedFingerprints(context: Context): Set<String> {
         val file = File(context.filesDir, "trusted_publishers.json")
-        return try {
-            val publishers = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("publishers") ?: return emptySet()
-            buildSet {
+        val trusted = mutableSetOf(TktSignature.OFFICIAL_FINGERPRINT)
+        try {
+            if (file.isFile) {
+                val publishers = JSONObject(file.readText(Charsets.UTF_8)).optJSONArray("publishers")
+                    ?: throw IllegalArgumentException("Daftar publisher pada trust store tidak valid.")
                 for (index in 0 until publishers.length()) {
                     val item = publishers.optJSONObject(index) ?: continue
                     val fingerprint = item.optString("fingerprint").lowercase().replace(":", "")
-                    if (fingerprint.matches(Regex("[0-9a-f]{64}"))) add(fingerprint)
+                    if (fingerprint.matches(Regex("[0-9a-f]{64}"))) trusted.add(fingerprint)
                 }
             }
-        } catch (_: java.io.FileNotFoundException) {
-            emptySet()
         } catch (error: Exception) {
             throw IllegalArgumentException("Trust store rusak; identitas tidak akan dipercaya.", error)
         }
+        // The current installation's own identity is trusted locally, matching the
+        // Windows include_local_identity behavior. Other personal publishers still
+        // require an explicit fingerprint trust action.
+        val local = loadOrCreate(context)
+        try {
+            trusted.add(local.fingerprint)
+        } finally {
+            local.privateKey.fill(0)
+        }
+        return trusted
     }
 
     fun trustPublicIdentity(context: Context, raw: String): JSONObject {
