@@ -15,16 +15,20 @@ internal object TktSignature {
     data class SigningIdentity(val displayName: String, val fingerprint: String, val publicKey: ByteArray, val privateKey: ByteArray)
 
     fun create(metadata: JSONObject, manifest: JSONObject, identity: SigningIdentity): JSONObject {
-        val signer = Ed25519Signer()
-        signer.init(true, org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters(identity.privateKey, 0))
-        val payload = signaturePayload(metadata, manifest)
-        signer.update(payload, 0, payload.size)
-        return JSONObject()
-            .put("format", FORMAT)
-            .put("algorithm", "Ed25519")
-            .put("signer_fingerprint", identity.fingerprint)
-            .put("public_key", identity.publicKey.hex())
-            .put("signature", signer.generateSignature().hex())
+        try {
+            val signer = Ed25519Signer()
+            signer.init(true, org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters(identity.privateKey, 0))
+            val payload = signaturePayload(metadata, manifest)
+            signer.update(payload, 0, payload.size)
+            return JSONObject()
+                .put("format", FORMAT)
+                .put("algorithm", "Ed25519")
+                .put("signer_fingerprint", identity.fingerprint)
+                .put("public_key", identity.publicKey.hex())
+                .put("signature", signer.generateSignature().hex())
+        } finally {
+            identity.privateKey.fill(0)
+        }
     }
 
     fun verify(metadata: JSONObject, manifest: JSONObject, signature: JSONObject?, trustedFingerprints: Set<String> = emptySet()): Result {
