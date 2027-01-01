@@ -5,7 +5,7 @@ meaning of canonical fields. Trust is deliberately separate from signature valid
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import getpass
 import json
 import uuid
@@ -17,7 +17,13 @@ TRUST_STATES = {"trusted", "untrusted", "unknown", "not_applicable"}
 
 
 def utc_now() -> str:
+    """Return an explicit UTC timestamp for protocols that require UTC."""
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def wib_now() -> str:
+    """Return an ISO-8601 timestamp with the WIB (+07:00) offset."""
+    return datetime.now(timezone(timedelta(hours=7), name="WIB")).isoformat(timespec="seconds")
 
 
 def canonical_metadata(*, title: str, subject: str = "", author: str | None = None,
@@ -26,7 +32,7 @@ def canonical_metadata(*, title: str, subject: str = "", author: str | None = No
                        copyright: str = "Copyright (c) TheKingTermux",
                        archive_id: str | None = None, signature=None, trust=None) -> dict:
     """Build a validated, deterministic-shape metadata object with safe defaults."""
-    now = utc_now()
+    now = wib_now()
     account = getpass.getuser() or "unknown"
     signature = dict(signature or {})
     trust = dict(trust or {})
