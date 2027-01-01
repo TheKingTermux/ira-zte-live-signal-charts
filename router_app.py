@@ -9146,6 +9146,8 @@ class Api:
         headers = {"Accept": "application/vnd.github+json", "User-Agent": "IRA-ZTE-Live-Signal-Charts"}
         result = {"success": True, "releases": [], "builds": [], "builds_error": None,
                   "actions_url": f"https://github.com/{GITHUB_REPOSITORY}/actions"}
+        self._errors.add("changelog", "load_release_history_started", "Memulai pemuatan riwayat release dan build.",
+                         dedupe_key=("changelog", "load_release_history_started"), level="info")
         try:
             for page in range(1, 21):
                 response = requests.get(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases?per_page=100&page={page}", headers=headers, timeout=(3, 10))
@@ -9180,10 +9182,21 @@ class Api:
                     if len(batch) < 100: break
                 except Exception as error:
                     result["builds_error"] = f"{type(error).__name__}: {error}"
+                    self._errors.add("changelog", "load_build_history_failed", result["builds_error"],
+                                     dedupe_key=("changelog", "load_build_history_failed", type(error).__name__),
+                                     level="warning", release_count=len(result["releases"]))
                     break
         except Exception as error:
-            return {"success": False, "error": f"{type(error).__name__}: {error}"}
+            message = f"{type(error).__name__}: {error}"
+            self._errors.add("changelog", "load_release_history_failed", message,
+                             dedupe_key=("changelog", "load_release_history_failed", type(error).__name__),
+                             level="error")
+            return {"success": False, "error": message}
         result["total"] = len(result["releases"])
+        self._errors.add("changelog", "load_release_history_succeeded", "Riwayat release dan build berhasil dimuat.",
+                         dedupe_key=("changelog", "load_release_history_succeeded", result["total"], len(result["builds"])),
+                         level="info", release_count=result["total"], build_count=len(result["builds"]),
+                         build_history_warning=bool(result["builds_error"]))
         return result
 
     @staticmethod
