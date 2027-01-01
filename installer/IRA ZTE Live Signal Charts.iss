@@ -54,6 +54,10 @@ Root: HKLM; Subkey: "SOFTWARE\\Classes\\CLSID\\{8D56B2A1-74F3-4C1A-9B81-5D42910A
 Root: HKLM; Subkey: "SOFTWARE\\Classes\\CLSID\\{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}\\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
 Root: HKLM; Subkey: "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt"; ValueType: string; ValueName: ""; ValueData: "{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}"; Flags: uninsdeletekey
 
+[UninstallRun]
+; Remove per-user COM/ShellEx registration created when the application was launched.
+Filename: "{sys}\\regsvr32.exe"; Parameters: "/u /s ""{app}\\tkt_property_handler.dll"""; Flags: runhidden waituntilterminated; StatusMsg: "Removing TKT Explorer metadata handler..."
+
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
