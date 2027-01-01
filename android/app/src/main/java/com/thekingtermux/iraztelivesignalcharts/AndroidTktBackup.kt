@@ -162,7 +162,7 @@ internal object AndroidTktBackup {
             require(!password.isNullOrEmpty()) { "Backup terenkripsi. Masukkan password backup." }
             TktEncryption.decrypt(raw, password.toCharArray())
         } else raw
-        val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context))
+        val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context), context)
         require(categories.isNotEmpty() && categories.all { it in allCategories }) { "Kategori backup tidak valid atau belum dipilih." }
         val applicable = inspection.files.filterKeys {
             categoryByFile[it]?.let { category -> category in categories } == true && it in dataFiles
