@@ -2747,6 +2747,113 @@ Channel: — · Max. Association: —</div></div>
                 await loadTktIdentityStatus();
             } catch (error) { backupStatusText(error.message || error, true); }
         }
+        function showTktFingerprintTrustModal(identity) {
+            return new Promise(resolve => {
+                const overlay = document.getElementById('tktConfirmModal');
+                const box = document.getElementById('tktConfirmBox');
+                const heading = document.getElementById('tkt-confirm-title');
+                const body = document.getElementById('tkt-confirm-message');
+                const iconNode = document.getElementById('tkt-confirm-icon');
+                const accept = document.getElementById('tkt-confirm-accept');
+                const cancel = document.getElementById('tkt-confirm-cancel');
+                const fingerprint = String(identity?.fingerprint || '').toLowerCase().replace(/:/g, '').trim();
+                if (!overlay || !box || !heading || !body || !iconNode || !accept || !cancel || !/^[a-f0-9]{64}$/.test(fingerprint)) {
+                    resolve(null);
+                    return;
+                }
+                heading.className = 'text-lg font-bold text-violet-300 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-violet-500/10 text-violet-300 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-violet-500/80 p-5 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-violet-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-violet-600 hover:bg-violet-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                heading.textContent = 'VERIFIKASI FINGERPRINT IDENTITY';
+                iconNode.textContent = '🔐';
+                accept.textContent = 'Verifikasi & Trust';
+                cancel.textContent = 'Batalkan';
+                body.replaceChildren();
+
+                const intro = document.createElement('span');
+                intro.textContent = 'Cocokkan fingerprint ' + (identity.display_name || 'identity') + ' melalui jalur terpisah sebelum mempercayainya.';
+                const fingerprintLabel = document.createElement('span');
+                fingerprintLabel.className = 'block text-left text-[10px] text-slate-400 mt-4 mb-1';
+                fingerprintLabel.textContent = 'Fingerprint SHA-256 (64 karakter)';
+                const fingerprintView = document.createElement('textarea');
+                fingerprintView.readOnly = true;
+                fingerprintView.rows = 3;
+                fingerprintView.value = fingerprint.match(/.{1,32}/g).join('\\n');
+                fingerprintView.setAttribute('aria-label', 'Fingerprint lengkap untuk disalin');
+                fingerprintView.className = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-[11px] leading-relaxed font-mono text-violet-200 select-text break-all resize-none';
+                const copyRow = document.createElement('div');
+                copyRow.className = 'flex items-center justify-between gap-2 mt-2';
+                const copyButton = document.createElement('button');
+                copyButton.type = 'button';
+                copyButton.className = 'bg-slate-700 hover:bg-slate-600 text-white rounded-lg px-3 py-2 text-[10px] font-semibold';
+                copyButton.textContent = 'Copy fingerprint';
+                const copyStatus = document.createElement('span');
+                copyStatus.className = 'text-[10px] text-slate-400';
+                copyRow.append(copyButton, copyStatus);
+                const inputLabel = document.createElement('label');
+                inputLabel.className = 'block text-left text-[10px] text-slate-400 mt-4 mb-1';
+                inputLabel.textContent = 'Tempel fingerprint yang sudah diverifikasi';
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.autocomplete = 'off';
+                input.autocapitalize = 'off';
+                input.spellcheck = false;
+                input.maxLength = 95;
+                input.placeholder = 'Paste 64 karakter fingerprint di sini';
+                input.setAttribute('aria-label', 'Konfirmasi fingerprint identity');
+                input.className = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-[11px] font-mono text-slate-100 select-text';
+                inputLabel.appendChild(input);
+                body.append(intro, fingerprintLabel, fingerprintView, copyRow, inputLabel, input);
+
+                const copyFingerprint = async () => {
+                    try {
+                        if (navigator.clipboard?.writeText) {
+                            await navigator.clipboard.writeText(fingerprint);
+                        } else {
+                            fingerprintView.value = fingerprint;
+                            fingerprintView.focus();
+                            fingerprintView.select();
+                            if (!document.execCommand('copy')) throw new Error('copy command unavailable');
+                            fingerprintView.value = fingerprint.match(/.{1,32}/g).join('\\n');
+                        }
+                        copyStatus.textContent = 'Fingerprint berhasil disalin.';
+                        copyStatus.className = 'text-[10px] text-emerald-400';
+                    } catch (_) {
+                        fingerprintView.focus();
+                        fingerprintView.select();
+                        copyStatus.textContent = 'Pilih teks fingerprint lalu tekan Ctrl+C.';
+                        copyStatus.className = 'text-[10px] text-amber-300';
+                    }
+                };
+                let settled = false;
+                const finish = value => {
+                    if (settled) return;
+                    settled = true;
+                    accept.removeEventListener('click', onAccept);
+                    cancel.removeEventListener('click', onCancel);
+                    copyButton.removeEventListener('click', copyFingerprint);
+                    overlay.removeEventListener('click', onBackdrop);
+                    document.removeEventListener('keydown', onKey);
+                    closeModal('tktConfirmModal', 'tktConfirmBox');
+                    overlay.setAttribute('aria-hidden', 'true');
+                    body.replaceChildren();
+                    resolve(value);
+                };
+                const onAccept = () => finish(input.value.trim());
+                const onCancel = () => finish(null);
+                const onBackdrop = event => { if (event.target === overlay) finish(null); };
+                const onKey = event => { if (event.key === 'Escape') finish(null); };
+                accept.addEventListener('click', onAccept);
+                cancel.addEventListener('click', onCancel);
+                copyButton.addEventListener('click', copyFingerprint);
+                overlay.addEventListener('click', onBackdrop);
+                document.addEventListener('keydown', onKey);
+                overlay.setAttribute('aria-hidden', 'false');
+                openModal('tktConfirmModal', 'tktConfirmBox');
+                input.focus();
+            });
+        }
         async function importTktPublicIdentity() {
             const api = window.pywebview && window.pywebview.api;
             if (!api) return backupStatusText('Backend belum siap.', true);
@@ -2755,11 +2862,7 @@ Channel: — · Max. Association: —</div></div>
                 if (result?.cancelled) return backupStatusText('Import public identity dibatalkan.');
                 if (!result?.success) throw new Error(result?.error || 'Import identity gagal.');
                 const identity = result.identity || {};
-                const fingerprint = identity.fingerprint || '';
-                const entered = window.prompt(
-                    'Verifikasi fingerprint melalui jalur terpisah, lalu ketik fingerprint lengkap untuk mempercayai ' +
-                    (identity.display_name || 'identity') + ':\\n\\n' + fingerprint
-                );
+                const entered = await showTktFingerprintTrustModal(identity);
                 if (!entered) return backupStatusText('Trust identity dibatalkan.');
                 const trusted = await api.backup_identity_trust_pending(entered);
                 if (!trusted?.success) throw new Error(trusted?.error || 'Trust identity gagal.');
