@@ -36,6 +36,7 @@ internal class TktAutoBackupWorker(
         val last = state.getLong(KEY_LAST_SUCCESS, 0L)
         if (now - last < DAY_MS) {
             Log.i(TAG, "Automatic backup skipped; next run is not due yet.")
+            PersistentAndroidDiagnostics.append(applicationContext, "backup", "auto_backup_skipped_interval", "Automatic backup is not due yet.", "info")
             return Result.success()
         }
 
@@ -97,9 +98,11 @@ internal class TktAutoBackupWorker(
 
         state.edit().putLong(KEY_LAST_SUCCESS, now).putString(KEY_LAST_FILE, target.name).apply()
         Log.i(TAG, "Automatic backup completed and verified: ${target.name}")
+        PersistentAndroidDiagnostics.append(applicationContext, "backup", "auto_backup_succeeded", "Automatic backup was written and verified.", "success", mapOf("file_name" to target.name, "size_bytes" to target.length(), "retained_count" to backupDir.listFiles { file -> file.isFile && file.name.startsWith("IRA-ZTE-Auto-") && file.extension == "tkt" }?.size))
         Result.success()
     } catch (error: Exception) {
         Log.e(TAG, "Automatic backup failed.", error)
+        PersistentAndroidDiagnostics.append(applicationContext, "backup", "auto_backup_failed", error.javaClass.simpleName + ": " + (error.message ?: "unknown error"), "error", mapOf("attempt" to runAttemptCount))
         if (runAttemptCount < 3) Result.retry() else Result.failure()
         }
     }
