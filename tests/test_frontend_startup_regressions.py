@@ -112,16 +112,22 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("IDENTITY BERHASIL DIPERCAYA", identity_flow)
         self.assertIn("identityName", identity_flow)
 
-    def test_tkt_backup_export_shows_restart_countdown_after_verified_export(self):
+    def test_tkt_backup_export_does_not_restart_application(self):
         export_flow = self.source.split("async function exportTktBackup()", 1)[1].split("async function previewTktBackup()", 1)[0]
-        self.assertIn("BACKUP BERHASIL DIBUAT", export_flow)
-        self.assertIn("showTktRestartCountdownModal", export_flow)
-        self.assertIn("seconds: 10", export_flow)
+        self.assertIn("Backup .tkt berhasil dibuat dan diverifikasi.", export_flow)
+        self.assertNotIn("showTktRestartCountdownModal", export_flow)
+
+    def test_tkt_restore_shows_five_second_restart_countdown_after_success(self):
+        restore_flow = self.source.split("async function restoreTktBackup()", 1)[1].split("async function openTktBackupFolder()", 1)[0]
+        self.assertIn("showTktRestartCountdownModal(api", restore_flow)
+        self.assertIn("title: 'RESTORE BERHASIL'", restore_flow)
+        self.assertIn("seconds: 5", restore_flow)
         countdown = self.source.split("function showTktRestartCountdownModal", 1)[1].split("async function restoreTktBackup()", 1)[0]
+        self.assertIn("seconds = 5", countdown)
         self.assertIn("Aplikasi akan restart dalam ", countdown)
         self.assertIn("setInterval(", countdown)
         self.assertIn("api.reload_application()", countdown)
-        self.assertIn("backup_restart_countdown_started", countdown)
+        self.assertIn("restore_restart_countdown_started", countdown)
 
 
     def test_signal_history_defaults_to_one_hour_but_keeps_all_option(self):
