@@ -71,6 +71,17 @@ class TktBackupManagerTests(unittest.TestCase):
         self.assertEqual(len(history["signal_history"]), 1)
         self.assertEqual(len(history["quality_score_history"]), 1)
 
+    def test_backup_manifest_and_metadata_timestamps_use_wib(self):
+        target = self.root / "wib-export.tkt"
+        self.manager.export(target)
+        with zipfile.ZipFile(target) as archive:
+            manifest = json.loads(archive.read("manifest.json"))
+            metadata = json.loads(archive.read("metadata.json"))
+        from datetime import datetime, timedelta
+        for value in (manifest["exported_at"], metadata["created"], metadata["modified"]):
+            self.assertEqual(datetime.fromisoformat(value).utcoffset(), timedelta(hours=7))
+        self.assertIn("+07:00", manifest["exported_at"])
+
     def test_custom_backup_author_does_not_replace_owner_account(self):
         target = self.root / "author-owner.tkt"
         self.manager.export(target, author="Backup Operator")
