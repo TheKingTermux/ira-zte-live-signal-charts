@@ -7172,7 +7172,7 @@ class Api:
             dialog_type = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
             result = windows[0].create_file_dialog(
                 dialog_type, directory=str(self._default_export_dir()), save_filename=filename,
-                file_types=("*.tkt-identity.json",),
+                file_types=("TKT Public Identity (*.json)",),
             )
             if not result:
                 return {"success": False, "cancelled": True}
@@ -7197,7 +7197,7 @@ class Api:
             dialog_type = webview.FileDialog.OPEN if hasattr(webview, "FileDialog") else webview.OPEN_DIALOG
             result = windows[0].create_file_dialog(
                 dialog_type, directory=str(self._default_export_dir()),
-                file_types=("*.tkt-identity.json",),
+                file_types=("TKT Public Identity (*.json)",),
             )
             if not result:
                 return {"success": False, "cancelled": True}
