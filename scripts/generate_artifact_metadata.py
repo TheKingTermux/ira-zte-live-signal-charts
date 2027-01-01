@@ -7,13 +7,11 @@ import json
 import os
 from pathlib import Path
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from artifact_metadata import canonical_metadata, to_json_bytes, validate_metadata
-
-WIB = timezone(timedelta(hours=7), name="WIB")
+from artifact_metadata import canonical_metadata, to_json_bytes, validate_metadata, local_now
 
 
 def main():
@@ -41,15 +39,15 @@ def main():
     if not artifact.is_file():
         parser.error(f"artifact does not exist: {artifact}")
     stat = artifact.stat()
-    created = args.created or datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, WIB).isoformat(timespec="seconds")
-    modified = args.modified or datetime.fromtimestamp(stat.st_mtime, WIB).isoformat(timespec="seconds")
+    created = args.created or datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime).astimezone().isoformat(timespec="seconds")
+    modified = args.modified or datetime.fromtimestamp(stat.st_mtime).astimezone().isoformat(timespec="seconds")
     if args.signature_status != "valid" and args.trust_status == "trusted":
         parser.error("A signature that is not verified cannot be marked trusted.")
     if args.template:
         metadata = json.loads(Path(args.template).read_text(encoding="utf-8"))
         validate_metadata(metadata)
         metadata = dict(metadata)
-        now = datetime.now(WIB).isoformat(timespec="seconds")
+        now = local_now()
         metadata["archive_id"] = args.archive_id or metadata["archive_id"]
         metadata["created"] = args.created or metadata["created"]
         metadata["modified"] = args.modified or metadata["modified"]
