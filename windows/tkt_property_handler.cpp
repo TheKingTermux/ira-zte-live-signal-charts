@@ -432,8 +432,24 @@ STDAPI DllRegisterServer() {
     const wchar_t* scriptExtensions[] = {L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml", L".gradle", L".yml", L".yaml", L".toml", L".ini", L".cfg", L".properties", L".iss", L".def", L".rc", L".md", L".html", L".css", L".java", L".go", L".rs", L".rb", L".php", L".sql", L".swift", L".lua", L".dart", L".vue", L".svelte", L".jsx", L".tsx", L".json", L".patch", L".diff", L".lock"};
     auto registerExtensions = [&](const wchar_t** extensions, size_t count, const std::wstring& clsid) -> HRESULT {
         for (size_t i=0;i<count;i++) {
-            std::wstring key=L"Software\\Classes\\"+std::wstring(extensions[i])+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-            HRESULT result=set_reg_if_empty(HKEY_CURRENT_USER,key,clsid); if(FAILED(result))return result;
+            const std::wstring extension = extensions[i];
+            // Property System's documented per-user association. ShellEx alone
+            // does not guarantee that Explorer's Property System activates the handler.
+            std::wstring propertyKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\"+extension;
+            HRESULT result=set_reg(HKEY_CURRENT_USER,propertyKey,L"",clsid);
+            if (FAILED(result)) return result;
+            // Keep the legacy ShellEx association for Shell clients that consult it.
+            std::wstring shellKey=L"Software\\Classes\\"+extension+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
+            result=set_reg(HKEY_CURRENT_USER,shellKey,L"",clsid);
+            if (FAILED(result)) return result;
+            HKEY verify=nullptr;
+            if (RegOpenKeyExW(HKEY_CURRENT_USER,propertyKey.c_str(),0,KEY_QUERY_VALUE,&verify)!=ERROR_SUCCESS)
+                return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
+            wchar_t actual[128]{}; DWORD bytes=sizeof(actual), type=0;
+            LONG query=RegQueryValueExW(verify,nullptr,nullptr,&type,(BYTE*)actual,&bytes);
+            RegCloseKey(verify);
+            if (query!=ERROR_SUCCESS || type!=REG_SZ || _wcsicmp(actual,clsid.c_str())!=0)
+                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         }
         return S_OK;
     };
@@ -449,9 +465,12 @@ STDAPI DllUnregisterServer() {
     RegDeleteTreeW(HKEY_CURRENT_USER,(L"Software\\Classes\\CLSID\\"+scriptClsid).c_str());
     const wchar_t* extensions[] = {L".tkt", L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml", L".gradle", L".yml", L".yaml", L".toml", L".ini", L".cfg", L".properties", L".iss", L".def", L".rc", L".md", L".html", L".css", L".java", L".go", L".rs", L".rb", L".php", L".sql", L".swift", L".lua", L".dart", L".vue", L".svelte", L".jsx", L".tsx", L".json", L".patch", L".diff", L".lock"};
     for (const auto* extension : extensions) {
-        std::wstring key=L"Software\\Classes\\"+std::wstring(extension)+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-        const std::wstring owner = (std::wstring(extension) == L".tkt") ? tktClsid : scriptClsid;
-        delete_reg_if_matches(HKEY_CURRENT_USER,key,owner);
+        const std::wstring suffix=extension;
+        const std::wstring owner = (suffix == L".tkt") ? tktClsid : scriptClsid;
+        std::wstring propertyKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\"+suffix;
+        delete_reg_if_matches(HKEY_CURRENT_USER,propertyKey,owner);
+        std::wstring shellKey=L"Software\\Classes\\"+suffix+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
+        delete_reg_if_matches(HKEY_CURRENT_USER,shellKey,owner);
     }
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
