@@ -6234,7 +6234,7 @@ reconcileUsageCounters({
  }
  function closeNoticeCenter(){document.getElementById('pr-d-notification-panel').hidden=true;}
  function installControls(){
-   const header=document.querySelector('header .flex.items-center.gap-2');if(!header)return;
+   const header=document.querySelector('header > div:last-child');if(!header)return;
    const make=(id,label,title,fn)=>{const b=document.createElement('button');b.id=id;b.className='ux-toolbar-btn';b.textContent=label;b.title=title;b.addEventListener('click',fn);return b;};
    header.insertBefore(make('pr-d-dashboard','▦ Layout','Atur widget dashboard',openDashboardEditor),header.firstChild);
    header.insertBefore(make('pr-d-compact',uxState.compact?'↔ Normal':'▤ Compact','Compact Mode',toggleCompact),header.firstChild);
