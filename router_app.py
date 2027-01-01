@@ -6196,7 +6196,7 @@ reconcileUsageCounters({
      logUx('fullscreen_api_fallback',String(e&&e.message||e));
      try{
        const api=window.pywebview&&window.pywebview.api;
-       if(api&&typeof api.toggle_fullscreen==='function')await api.toggle_fullscreen();
+       if(api&&typeof api.toggle_fullscreen==='function'){const result=await api.toggle_fullscreen();if(!result||!result.success)throw new Error(result&&result.error||'Fallback fullscreen gagal');}
        else {alert('Mode fullscreen tidak didukung oleh runtime ini.');return;}
      }catch(err){logUx('fullscreen_failed',String(err&&err.message||err));alert('Gagal mengaktifkan fullscreen: '+String(err&&err.message||err));}
    }
@@ -6217,6 +6217,15 @@ reconcileUsageCounters({
    });
  }
  async function persistNotices(){uxState.notifications=uxState.notifications.slice(-200);await saveUx('pr_d_notifications',uxState.notifications);updateNoticeBadge();}
+ async function hydrateUxFromBridge(){
+   await loadUxState();
+   applyLayout();
+   const compactButton=document.getElementById('pr-d-compact');
+   if(compactButton)compactButton.textContent=uxState.compact?'↔ Normal':'▤ Compact';
+   updateNoticeBadge();
+   renderNotices(document.getElementById('pr-d-notification-filter')?.value||'all');
+   logUx('preferences_hydrated','Preferensi PR D dimuat dari penyimpanan aplikasi.');
+ }
  function updateNoticeBadge(){
    const count=uxState.notifications.filter(n=>!n.read).length, badge=document.getElementById('bell-badge');
    if(badge){badge.textContent=String(count);badge.classList.toggle('hidden',count===0);}
@@ -6252,12 +6261,14 @@ reconcileUsageCounters({
  }
  const originalNotifyIssue=window.notifyIssue;
  window.notifyIssue=function(kind,message){addNotice(kind==='tower'?'tower':'internet','Gangguan '+(kind==='tower'?'tower':'internet'),message);if(typeof originalNotifyIssue==='function')return originalNotifyIssue.apply(this,arguments);};
+ window.addEventListener('pywebviewready',()=>{hydrateUxFromBridge().catch(e=>logUx('hydrate_failed',String(e&&e.message||e)));});
  window.addEventListener('DOMContentLoaded',async()=>{
    await loadUxState();
    const root=document.getElementById('dashboard-main');
    if(root)Array.from(root.children).forEach((el,i)=>{if(!el.dataset.prDUxId){el.dataset.prDUxId='widget-'+i;el.dataset.prDUxOriginal=String(i);}});
    installControls();applyLayout();updateNoticeBadge();
    logUx('initialized','D1–D4 Windows UX controls initialized.');
+   if(window.pywebview&&window.pywebview.api)hydrateUxFromBridge().catch(e=>logUx('hydrate_failed',String(e&&e.message||e)));
  });
  window.addEventListener('unhandledrejection',e=>{if(e&&e.reason)addNotice('system','Kesalahan aplikasi',String(e.reason.message||e.reason).slice(0,300));});
 })();
@@ -8429,6 +8440,22 @@ class Api:
         if not isinstance(key, str) or not self._UI_SETTING_KEY.match(key):
             return {"success": False, "error": "Nama pengaturan tidak valid."}
         return self._update_ui_settings(lambda settings: settings.pop(key, None))
+
+    @_record_failures("ui_settings")
+    def toggle_fullscreen(self):
+        """Toggle the native pywebview window fullscreen state as a WebView fallback."""
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum tersedia."}
+            windows[0].toggle_fullscreen()
+            self._errors.add("ui_settings", "fullscreen_native_toggled",
+                             "Mode fullscreen native berhasil dialihkan.", level="info")
+            return {"success": True}
+        except Exception as error:
+            message = f"{type(error).__name__}: {error}"
+            self._errors.add("ui_settings", "fullscreen_native_failed", message, level="warning")
+            return {"success": False, "error": message}
 
     @_record_failures("storage")
     def get_storage_diagnostics(self):
