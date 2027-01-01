@@ -2249,7 +2249,7 @@ Channel: — · Max. Association: —</div></div>
                     ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.arc(x,y,5,0,Math.PI*2);ctx.fillStyle=color;ctx.shadowColor=color;ctx.shadowBlur=14;ctx.fill();ctx.shadowBlur=0;ctx.beginPath();ctx.arc(x,y,2,0,Math.PI*2);ctx.fillStyle='#fff';ctx.fill();
                     const sampleIndex=Math.min(points.length-1,index+(fraction>=.5?1:0)),dataset=chart.data.datasets[0],metric=dataset.label||'Signal',v0=Number(dataset.data[index]),v1=Number(dataset.data[Math.min(index+1,dataset.data.length-1)]),sampleValue=Number.isFinite(v0)&&Number.isFinite(v1)?Number((v0+(v1-v0)*fraction).toFixed(2)):dataset.data[sampleIndex],timeLabel=String(chart.data.labels[sampleIndex]??'—');
                     const sample=chart.$historySamples?.[sampleIndex];
-                    const fullDate=sample?.timestamp?new Date(Number(sample.timestamp)).toLocaleString('id-ID',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}):timeLabel;
+                    const fullDate=sample?.timestamp?formatLocalAndWibDateTime(Number(sample.timestamp)):timeLabel;
                     const valueLabel=metric==='Quality Score'?'Quality Score '+sampleValue+'/100':metric+' '+sampleValue+(metric==='RSRP'||metric==='RSSI'?' dBm':' dB');
                     const pointerOpacity=Math.max(0,Math.min(1,Number(historyPointerOpacity)||0));
                     if(pointerOpacity>0){ctx.globalAlpha=alpha*pointerOpacity;ctx.font='600 10px system-ui, sans-serif';const width=Math.max(ctx.measureText(fullDate).width,ctx.measureText(valueLabel).width)+16,height=38;
