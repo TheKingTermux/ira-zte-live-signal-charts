@@ -718,6 +718,28 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun restoreLatestAutomaticTktBackup(mode: String?) {
+            val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
+            Thread {
+                try {
+                    val result = AndroidTktBackup.restoreLatestAutoBackup(this@MainActivity, selectedMode)
+                    errorLog.add("backup", "auto_restore_succeeded", "Backup otomatis terbaru berhasil dipulihkan.",
+                        mapOf("mode" to selectedMode, "backup_file" to result.optString("backup_file")),
+                        level = "success")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Backup otomatis terbaru berhasil dipulihkan.")});", null)
+                        webView.evaluateJavascript("window.onAppResume && window.onAppResume();", null)
+                    }
+                } catch (error: Exception) {
+                    logError("backup", "auto_restore_failed", error, mapOf("mode" to selectedMode))
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup otomatis.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun importTktBackup(password: String?, mode: String?) {
             val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
             pendingTktImportPassword = password?.takeIf { it.isNotEmpty() }
