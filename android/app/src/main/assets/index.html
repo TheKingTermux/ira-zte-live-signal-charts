@@ -594,6 +594,10 @@ Channel: — · Max. Association: —</div></div>
                             <label><input type="checkbox" data-tkt-category value="data_usage" checked> Data usage</label>
                             <label class="col-span-2"><input type="checkbox" data-tkt-category value="wan_diagnostics" checked> WAN diagnostics</label>
                         </div>
+                        <div class="flex gap-2">
+                            <button onclick="setAndroidTktCategories(true)" class="text-[9px] text-cyan-300 underline">Pilih semua kategori</button>
+                            <button onclick="setAndroidTktCategories(false)" class="text-[9px] text-cyan-300 underline">Kosongkan pilihan</button>
+                        </div>
                         <input id="android-tkt-password" type="password" autocomplete="new-password" maxlength="256" placeholder="Password backup (opsional; min. 10 karakter)" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
                         <select id="android-tkt-restore-mode" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
                             <option value="merge">Restore: Merge (data lokal menang saat konflik)</option>
@@ -4158,6 +4162,9 @@ Channel: — · Max. Association: —</div></div>
                 node.textContent = String(message || '');
                 node.className = 'text-[10px] min-h-[14px] ' + (failed ? 'text-rose-300' : 'text-emerald-300');
             }
+        }
+        function setAndroidTktCategories(checked) {
+            document.querySelectorAll('[data-tkt-category]').forEach(node=>{node.checked=!!checked;});
         }
         function selectedAndroidTktCategories() {
             return Array.from(document.querySelectorAll('[data-tkt-category]:checked')).map(node=>node.value);
