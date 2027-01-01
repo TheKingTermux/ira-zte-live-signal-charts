@@ -693,11 +693,6 @@ Channel: — · Max. Association: —</div></div>
                 <button onclick="resetUpdatePreferences()" class="w-full bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-semibold px-3 py-2 rounded-xl">↺ Reset update yang disembunyikan</button>
                 <div id="apk-update-status" class="text-[10px] text-slate-400"></div>
                 <div id="apk-release-notes" class="hidden"></div>
-
-            <div class="border-t border-slate-800 pt-3 mt-3">
-                <div class="flex items-center justify-between gap-2"><div><div class="text-[11px] font-bold text-cyan-300">📚 Changelog Center</div><p class="text-[9px] text-slate-500">Semua build Beta/Stable, fitur baru, perubahan, dan perbaikan.</p></div><button onclick="loadReleaseHistory()" class="shrink-0 bg-slate-800 text-slate-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Muat Riwayat</button></div>
-                <div id="release-history" class="mt-2 space-y-2"><p class="text-[10px] text-slate-500">Tekan “Muat Riwayat” untuk melihat release dan build CI.</p></div>
-            </div>
             </div>
                 <a class="text-cyan-400 underline" href="https://github.com/TheKingTermux/ira-zte-live-signal-charts" target="_blank" onclick="return openExternalLink(this.href)">GitHub Repository</a>
                 <button onclick="exportDiagnosticLogs()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl">📄 Ekspor Log Debug</button>
@@ -1399,43 +1394,6 @@ Channel: — · Max. Association: —</div></div>
                 result.intro.push(line);
             });
             return result;
-        }
-
-
-        // Changelog Center: release notes and CI build history from the public repository.
-        function renderReleaseHistory(result) {
-            const root=document.getElementById('release-history'); if(!root)return; root.textContent='';
-            const add=(tag,cls,value,parent=root)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=String(value);parent.appendChild(n);return n;};
-            if(!result||!result.success){add('p','text-[10px] text-orange-300',result?.error||'Riwayat build tidak dapat dimuat.');return;}
-            const releases=Array.isArray(result.releases)?result.releases:[], builds=Array.isArray(result.builds)?result.builds:[];
-            add('p','text-[10px] text-slate-400',releases.length+' release · '+builds.length+' build CI tercatat');
-            if(result.builds_error)add('p','text-[10px] text-orange-300','Riwayat build CI: '+result.builds_error);
-            add('h4','text-[11px] font-bold text-cyan-300 mt-3','📦 Semua Release & Perubahan');
-            if(!releases.length)add('p','text-[10px] text-slate-500','Belum ada release.');
-            releases.forEach(info=>{
-                const card=add('details','rounded-lg border border-slate-800 bg-slate-950/60 p-2 mb-2');
-                const summary=add('summary','cursor-pointer flex flex-wrap justify-between gap-2');
-                add('span','text-[11px] font-bold text-slate-200',info.name||info.tag_name||'Release',summary);
-                add('span','text-[9px] text-cyan-300',(info.prerelease?'BETA':'STABLE')+' · '+(info.tag_name||''),summary);
-                add('div','text-[9px] text-slate-500 mt-1',formatReleaseDate(info.published_at),card);
-                const parsed=parseReleaseNotes(info.body||'');
-                if(parsed.total){RELEASE_GROUPS.forEach(group=>{const items=parsed.groups[group.key]||[];if(!items.length)return;add('div','text-[10px] font-bold mt-2 '+group.cls,group.icon+' '+group.title+' · '+items.length,card);const ul=add('ul','list-disc pl-4 text-[10px] text-slate-300 space-y-1 mt-1','',card);items.forEach(item=>add('li','',item.text+(item.ref?' '+item.ref:''),ul));});}
-                else add('p','text-[10px] text-slate-400 mt-2',String(info.body||'Rilis ini tidak mencantumkan rincian perubahan.').trim(),card);
-                if(info.assets?.length)add('div','text-[9px] text-slate-500 mt-2','Artifact: '+info.assets.map(a=>a.name).join(' · '),card);
-                if(info.html_url){const a=add('a','text-[10px] text-cyan-400 underline mt-2','Buka release di GitHub ↗',card);a.href=info.html_url;a.target='_blank';a.rel='noopener noreferrer';a.addEventListener('click',e=>{if(typeof openExternalLink==='function'&&!openExternalLink(a.href))e.preventDefault();});}
-            });
-            add('h4','text-[11px] font-bold text-cyan-300 mt-4','🧪 Riwayat Build CI');
-            if(!builds.length)add('p','text-[10px] text-slate-500','Belum ada build CI yang ditemukan.');
-            builds.forEach(build=>{const row=add('div','rounded-lg border border-slate-800 bg-slate-950/50 p-2 mb-1');add('div','text-[10px] font-semibold text-slate-200',(build.display_title||build.name||'Build')+' · #'+(build.run_number||'?'),row);add('div','text-[9px] text-slate-400 mt-1',(build.conclusion||build.status||'UNKNOWN').toUpperCase()+' · '+formatReleaseDate(build.created_at)+' · '+(build.event||'workflow'),row);if(build.html_url){const a=add('a','text-[9px] text-cyan-400 underline','Lihat log build ↗',row);a.href=build.html_url;a.target='_blank';a.rel='noopener noreferrer';a.addEventListener('click',e=>{if(typeof openExternalLink==='function'&&!openExternalLink(a.href))e.preventDefault();});}});
-            if(result.actions_url){const a=add('a','inline-block text-[10px] text-cyan-400 underline mt-2','Buka seluruh GitHub Actions ↗');a.href=result.actions_url;a.target='_blank';a.rel='noopener noreferrer';a.addEventListener('click',e=>{if(typeof openExternalLink==='function'&&!openExternalLink(a.href))e.preventDefault();});}
-        }
-        window.renderReleaseHistoryFromAndroid=renderReleaseHistory;
-        async function loadReleaseHistory(){
-            const root=document.getElementById('release-history');if(root)root.textContent='Memuat riwayat release dan build…';
-            try{if(window.AndroidBridge&&typeof window.AndroidBridge.getReleaseHistory==='function'){window.AndroidBridge.getReleaseHistory();return;}
-                const api=window.pywebview&&window.pywebview.api;if(!api||typeof api.get_release_history!=='function')throw new Error('Bridge riwayat build belum tersedia.');
-                renderReleaseHistory(await api.get_release_history());
-            }catch(e){renderReleaseHistory({success:false,error:e?.message||String(e)});}
         }
 
         function openExternalLink(url) {
