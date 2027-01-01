@@ -123,6 +123,11 @@ class ErrorLog(private val maxEntries: Int = 200) {
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val repository = "TheKingTermux/ira-zte-live-signal-charts"
+    private var pendingTktExportBytes: ByteArray? = null
+    private var pendingTktImportPassword: String? = null
+    private var pendingTktImportMode: String = "merge"
+    private val requestCreateTkt = 7411
+    private val requestOpenTkt = 7412
 
     // True bila proses renderer WebView dimatikan sistem; saat itu WebView lama tak bisa dipakai lagi.
     private var rendererGone = false
@@ -201,6 +206,75 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         if (::webView.isInitialized) webView.evaluateJavascript("window.stopRouterSessionKeeper && window.stopRouterSessionKeeper();", null)
         super.onDestroy()
+    }
+
+    @Deprecated("Deprecated in Android API; retained for minSdk 23 compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) {
+            if (requestCode == requestCreateTkt) {
+                pendingTktExportBytes = null
+                webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, 'Ekspor backup dibatalkan.');", null)
+            } else if (requestCode == requestOpenTkt) {
+                pendingTktImportPassword = null
+                webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, 'Import backup dibatalkan.');", null)
+            }
+            return
+        }
+        val uri = data.data!!
+        when (requestCode) {
+            requestCreateTkt -> {
+                val bytes = pendingTktExportBytes
+                pendingTktExportBytes = null
+                Thread {
+                    try {
+                        requireNotNull(bytes) { "Data backup tidak tersedia." }
+                        contentResolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(true, 'Backup .tkt berhasil disimpan dan diverifikasi.');", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("backup", "export_write", error)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyimpan backup.")});", null)
+                        }
+                    }
+                }.start()
+            }
+            requestOpenTkt -> {
+                val password = pendingTktImportPassword
+                val mode = pendingTktImportMode
+                pendingTktImportPassword = null
+                Thread {
+                    try {
+                        val raw = contentResolver.openInputStream(uri)!!.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                require(output.size() + count <= TktArchive.MAX_ARCHIVE_BYTES) { "Ukuran backup melebihi batas 64 MB." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        val result = AndroidTktBackup.restore(this, raw, password, mode)
+                        errorLog.add("backup", "restore_succeeded", "Backup .tkt berhasil divalidasi dan dipulihkan.",
+                            mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(), "archive_id" to result.optString("archive_id")),
+                            level = "success")
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Restore selesai. Data aplikasi berhasil dipulihkan.")});", null)
+                            webView.evaluateJavascript("window.onAppResume && window.onAppResume();", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("backup", "restore_failed", error, mapOf("mode" to mode))
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup.")});", null)
+                        }
+                    }
+                }.start()
+            }
+        }
     }
 
     override fun onBackPressed() {
@@ -622,6 +696,42 @@ class MainActivity : Activity() {
     }
 
     inner class RouterBridge {
+        @JavascriptInterface
+        fun exportTktBackup(password: String?) {
+            Thread {
+                try {
+                    val bytes = AndroidTktBackup.create(this@MainActivity, password)
+                    pendingTktExportBytes = bytes
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, "IRA-ZTE-Backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.tkt")
+                    }
+                    runOnUiThread { startActivityForResult(intent, requestCreateTkt) }
+                } catch (error: Exception) {
+                    logError("backup", "export_prepare", error)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyiapkan backup.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun importTktBackup(password: String?, mode: String?) {
+            val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
+            pendingTktImportPassword = password?.takeIf { it.isNotEmpty() }
+            pendingTktImportMode = selectedMode
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/zip", "application/x-tkt"))
+                }
+                startActivityForResult(intent, requestOpenTkt)
+            }
+        }
+
         // WebView melaporkan prefers-color-scheme menurut tema aplikasi (terang), jadi mode sistem dibaca di sini.
         @JavascriptInterface
         fun isSystemDarkMode(): Boolean {
