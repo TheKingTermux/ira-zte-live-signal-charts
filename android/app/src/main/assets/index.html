@@ -580,6 +580,7 @@ Channel: — · Max. Association: —</div></div>
                             <div class="text-[10px] font-semibold text-slate-200">Identitas Penanda Tangan Ed25519</div>
                             <p id="android-tkt-identity-status" class="text-[9px] text-slate-400 break-all">Memuat identitas lokal…</p>
                             <button onclick="exportAndroidTktPublicIdentity()" class="w-full bg-indigo-700 hover:bg-indigo-600 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Ekspor Identitas Publik (.json)</button>
+                            <button onclick="selectAndroidTktPublicIdentity()" class="w-full bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Pilih File Public Identity (.json)</button>
                             <textarea id="android-tkt-public-identity" rows="3" placeholder="Tempel isi file public identity .json untuk memverifikasi fingerprint…" class="w-full bg-slate-950 border border-slate-700 text-[9px] text-slate-200 p-2 rounded-lg"></textarea>
                             <button onclick="trustAndroidTktPublicIdentity()" class="w-full bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Validasi &amp; Percayai Identitas</button>
                             <input id="android-tkt-revoke-fingerprint" type="text" maxlength="64" placeholder="Fingerprint untuk dicabut (64 hex)" class="w-full bg-slate-950 border border-slate-700 text-[9px] text-slate-200 p-2 rounded-lg">
@@ -4253,6 +4254,16 @@ Channel: — · Max. Association: —</div></div>
                 refreshAndroidTktAutoBackupStatus();
             } catch(error) { androidTktBackupStatus(error?.message||'Gagal menghapus backup otomatis.',true); }
         }
+        function selectAndroidTktPublicIdentity() {
+            try { AndroidBridge.selectTktPublicIdentity(); }
+            catch(error) { androidTktBackupStatus(error?.message||'Gagal membuka file identity.',true); }
+        }
+        window.onTktPublicIdentityLoad=function(ok,value) {
+            if(!ok) { androidTktBackupStatus(value||'Gagal membaca public identity.',true); return; }
+            const input=document.getElementById('android-tkt-public-identity');
+            if(input)input.value=String(value||'');
+            androidTktBackupStatus('Public identity dimuat. Periksa fingerprint, lalu pilih Validasi & Percayai.',false);
+        };
 </script>
 </body>
 </html>
