@@ -164,15 +164,15 @@ vm.runInNewContext(source.slice(dailyStart, dailyEnd) +
 const localMidnight = new Date(2026, 11, 31, 0, 0, 0, 0).getTime();
 const beforeLocalMidnight = localMidnight - 1000;
 dailyContext.recordDailyUptimeSample(true, true, beforeLocalMidnight);
-dailyContext.recordDailyUptimeSample(true, true, beforeJakartaMidnight + 2000);
+dailyContext.recordDailyUptimeSample(true, true, beforeLocalMidnight + 2000);
 let dailyHistory = dailyContext.__dailyHistory;
 assert.equal(dailyHistory.length, 2, 'uptime interval must split at device-local midnight');
 assert.equal(dailyHistory.find(item => item.day === '2026-12-30').up_ms, 1000);
 assert.equal(dailyHistory.find(item => item.day === '2026-12-31').up_ms, 1000);
-dailyContext.recordDailyUptimeSample(false, false, beforeJakartaMidnight + 3000);
+dailyContext.recordDailyUptimeSample(false, false, beforeLocalMidnight + 3000);
 dailyHistory = dailyContext.__dailyHistory;
 assert.equal(dailyHistory.find(item => item.day === '2026-12-31').down_ms, 1000);
-dailyContext.recordDailyUptimeSample(true, true, beforeJakartaMidnight + 183000);
+dailyContext.recordDailyUptimeSample(true, true, beforeLocalMidnight + 183000);
 dailyHistory = dailyContext.__dailyHistory;
 assert.equal(dailyHistory.find(item => item.day === '2026-12-31').up_ms, 1000,
   'telemetry gaps longer than two minutes must not be guessed');
