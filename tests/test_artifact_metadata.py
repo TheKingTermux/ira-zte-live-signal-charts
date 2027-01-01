@@ -105,6 +105,9 @@ class ArtifactMetadataTests(unittest.TestCase):
             result = json.loads((root / "script.py.metadata.json").read_text(encoding="utf-8"))
             self.assertEqual(result["archive_id"], "CI-EXPLICIT-ARCHIVE")
             self.assertEqual(result["copyright"], "Copyright (c) CI")
+            from datetime import datetime, timedelta
+            self.assertEqual(datetime.fromisoformat(result["created"]).utcoffset(), timedelta(hours=7))
+            self.assertEqual(datetime.fromisoformat(result["modified"]).utcoffset(), timedelta(hours=7))
 
     def test_windows_adapter_maps_canonical_properties(self):
         metadata = canonical_metadata(
