@@ -14,13 +14,9 @@ AppVersion={#MyAppVersion}
 AppVerName={#MyAppName}
 UninstallDisplayName={#MyAppName}
 AppPublisher=TheKingTermux\nAppCopyright=Copyright (c) TheKingTermux\nAppPublisherURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts\nAppSupportURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts/issues\nAppUpdatesURL=https://github.com/TheKingTermux/ira-zte-live-signal-charts/releases\nVersionInfoCompany=TheKingTermux\nVersionInfoDescription=IRA ZTE Live Signal Charts Setup Installer\nVersionInfoProductName=IRA ZTE Live Signal Charts\nVersionInfoCopyright=Copyright (c) TheKingTermux\nVersionInfoTextVersion={#MyAppVersion}
-; Pasang per-pengguna (tanpa admin) agar updater di dalam aplikasi bisa
-; menimpa EXE sendiri. Folder Program Files butuh hak admin sehingga
-; pembaruan otomatis gagal di sana.
-PrivilegesRequired=lowest
-; Beri pilihan di awal instalasi: "hanya untuk saya" (default, tanpa admin) atau "semua pengguna" (admin).
-; Diperlukan bila folder tujuan di drive lain/Program Files tidak bisa ditulis tanpa hak administrator.
-PrivilegesRequiredOverridesAllowed=dialog
+; Windows Property System only loads file property handlers registered per-computer in HKLM.
+; Elevation is required so Explorer can read .tkt metadata without first launching the app.
+PrivilegesRequired=admin
 DefaultDirName={autopf}\IRA ZTE Live Signal Charts
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
@@ -45,9 +41,18 @@ Name: "startup"; Description: "Jalankan {#MyAppName} saat &Windows dimulai"; Gro
 [Files]
 Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe"; DestDir: "{app}"; DestName: "{#MyAppExeName}"; Flags: ignoreversion
 Source: "..\dist\IRA ZTE Live Signal Charts Portable {#MyAppVersion}.exe.metadata.json"; DestDir: "{app}"; DestName: "{#MyAppExeName}.metadata.json"; Flags: ignoreversion
+Source: "..\\dist\\IRA ZTE TKT Property Handler {#MyAppVersion}.dll"; DestDir: "{app}"; DestName: "tkt_property_handler.dll"; Flags: ignoreversion
+Source: "..\\windows\\tkt_property_schema.xml"; DestDir: "{app}"; DestName: "tkt_property_schema.xml"; Flags: ignoreversion
 
 ; Entri startup (Task Manager > Aplikasi startup) ditulis lewat [Code] di bawah (RegisterStartupEntry), bukan [Registry],
 ; agar status Aktif/Nonaktif yang sudah dipilih pengguna tidak tertimpa saat upgrade.
+
+[Registry]
+; Machine-wide COM/property-handler registration is required by Windows Property System.
+Root: HKLM; Subkey: "SOFTWARE\\Classes\\CLSID\\{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}"; ValueType: string; ValueName: ""; ValueData: "TKT Backup Property Handler"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "SOFTWARE\\Classes\\CLSID\\{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}\\InprocServer32"; ValueType: string; ValueName: ""; ValueData: "{app}\\tkt_property_handler.dll"; Flags: uninsdeletekey
+Root: HKLM; Subkey: "SOFTWARE\\Classes\\CLSID\\{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}\\InprocServer32"; ValueType: string; ValueName: "ThreadingModel"; ValueData: "Apartment"
+Root: HKLM; Subkey: "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt"; ValueType: string; ValueName: ""; ValueData: "{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}"; Flags: uninsdeletekey
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
