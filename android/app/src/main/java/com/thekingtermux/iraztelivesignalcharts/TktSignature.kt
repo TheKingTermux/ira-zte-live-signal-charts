@@ -12,6 +12,20 @@ internal object TktSignature {
     const val OFFICIAL_FINGERPRINT = "3913d3f1254af11e621f17807815e9d482454ab8270381c5eb40dd3f010a9df7"
 
     data class Result(val status: String, val valid: Boolean, val trusted: Boolean, val fingerprint: String? = null, val reason: String? = null)
+    data class SigningIdentity(val displayName: String, val fingerprint: String, val publicKey: ByteArray, val privateKey: ByteArray)
+
+    fun create(metadata: JSONObject, manifest: JSONObject, identity: SigningIdentity): JSONObject {
+        val signer = Ed25519Signer()
+        signer.init(true, org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters(identity.privateKey, 0))
+        val payload = signaturePayload(metadata, manifest)
+        signer.update(payload, 0, payload.size)
+        return JSONObject()
+            .put("format", FORMAT)
+            .put("algorithm", "Ed25519")
+            .put("signer_fingerprint", identity.fingerprint)
+            .put("public_key", identity.publicKey.hex())
+            .put("signature", signer.generateSignature().hex())
+    }
 
     fun verify(metadata: JSONObject, manifest: JSONObject, signature: JSONObject?): Result {
         if (signature == null) return Result("unsigned", false, false, reason = "Archive tidak memiliki signature.")
