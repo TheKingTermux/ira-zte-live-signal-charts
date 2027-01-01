@@ -1275,7 +1275,7 @@ Channel: — · Max. Association: —</div></div>
             qualityScoreHistoryChart.update();
             const latest=persistedQualityScoreHistory[persistedQualityScoreHistory.length-1];
             const status=document.getElementById('quality-score-history-status');
-            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+new Date(latest.timestamp).toLocaleString('id-ID'):'Belum ada histori kualitas jaringan.';
+            if(status)status.textContent=latest?'Terbaru: '+latest.score+'/100 · '+formatLocalAndWibDateTime(latest.timestamp):'Belum ada histori kualitas jaringan.';
         }
         function recordNetworkQualityHistory(score){
             const target=document.getElementById('insight-quality-history');
@@ -1386,7 +1386,7 @@ Channel: — · Max. Association: —</div></div>
                 else recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'connection_not_stable',status:'recheck_failed'});
             },12000);
         }
-        function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\n')||'Belum ada gangguan WAN yang tercatat.';}
+        function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>formatLocalAndWibDateTime(v.ended_at)+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\n')||'Belum ada gangguan WAN yang tercatat.';}
 
         const DAILY_UPTIME_KEY='ira_daily_uptime_history_v1',DAILY_UPTIME_DAYS=14,DAILY_UPTIME_MAX_GAP_MS=120000;
         let dailyUptimeLastSampleAt=0;
@@ -1435,7 +1435,7 @@ Channel: — · Max. Association: —</div></div>
                     item.latency === null ? 'Ping —' : 'Ping ' + Number(item.latency).toFixed(1) + ' ms',
                     item.jitter === null ? '' : 'Jitter ' + Number(item.jitter).toFixed(1) + ' ms'
                 ].filter(Boolean).join(' · ');
-                return (index === 0 ? 'Terbaru · ' : '') + new Date(item.timestamp).toLocaleString('id-ID') + '\n' + values + (item.server ? '\n' + item.server : '');
+                return (index === 0 ? 'Terbaru · ' : '') + formatLocalAndWibDateTime(item.timestamp) + '\n' + values + (item.server ? '\n' + item.server : '');
             });
             if (history.length > 1) {
                 const current = history[0], previous = history[1];
@@ -2351,7 +2351,7 @@ Channel: — · Max. Association: —</div></div>
             updateSignalHistoryChart(signalHistoryCharts.rsrq, items, 'rsrq');
             updateSignalHistoryChart(signalHistoryCharts.snr, items, 'sinr');
             const list = document.getElementById('signal-history-list');
-            if (list) list.textContent = items.slice(-15).reverse().map(sample => new Date(sample.timestamp).toLocaleString('id-ID') + ' · RSRP ' + sample.rsrp + ' · RSSI ' + (sample.rssi ?? '—') + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\n') || 'Belum ada sampel pada periode ini.';
+            if (list) list.textContent = items.slice(-15).reverse().map(sample => formatLocalAndWibDateTime(sample.timestamp) + ' · RSRP ' + sample.rsrp + ' · RSSI ' + (sample.rssi ?? '—') + ' · RSRQ ' + (sample.rsrq ?? '—') + ' · SNR ' + (sample.sinr ?? '—')).join('\n') || 'Belum ada sampel pada periode ini.';
         }
         try { loadSmartSignalSettings(); renderSignalHistory(); }
         catch (error) { console.error('Gagal menyiapkan Signal History saat startup:', error); }
@@ -2832,13 +2832,22 @@ Channel: — · Max. Association: —</div></div>
         }
 
         // ===== Ekspor log debug (Android) =====
-        function formatWibDateTime(value = new Date()) {
+        function formatLocalAndWibDateTime(value = new Date()) {
             const date = value instanceof Date ? value : new Date(value);
             if (Number.isNaN(date.getTime())) return '';
-            return new Intl.DateTimeFormat('id-ID', {
-                timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric',
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
-            }).format(date).replace(',', '') + ' WIB';
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+            const options = {day:'2-digit',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'};
+            const localText = new Intl.DateTimeFormat('id-ID',{...options,timeZone:zone}).format(date).replace(',', '');
+            const localLabel = zone === 'Asia/Jakarta' || zone === 'Asia/Pontianak' ? 'WIB'
+                : zone === 'Asia/Makassar' || zone === 'Asia/Ujung_Pandang' ? 'WITA'
+                : zone === 'Asia/Jayapura' ? 'WIT'
+                : (new Intl.DateTimeFormat('en-US',{timeZone:zone,timeZoneName:'short'}).formatToParts(date).find(part=>part.type==='timeZoneName')?.value || zone);
+            if (localLabel === 'WIB') return localText + ' WIB';
+            const wibText = new Intl.DateTimeFormat('id-ID',{...options,timeZone:'Asia/Jakarta'}).format(date).replace(',', '') + ' WIB';
+            return localText + ' ' + localLabel + ' | ' + wibText;
+        }
+        function formatWibDateTime(value = new Date()) {
+            return formatLocalAndWibDateTime(value);
         }
 
         const diagnosticErrors = [];
@@ -3563,13 +3572,13 @@ reconcileUsageCounters({
                 !internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal; kemungkinan gangguan berada di jalur upstream/DNS.':
                 'WAN, tower, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
-            setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
+            setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+formatLocalAndWibDateTime());
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
             const latestOutage=outageHistory[0];
             const outageText=wanOutageStartedAt
-                ?'Sedang berlangsung sejak '+new Date(wanOutageStartedAt).toLocaleString('id-ID')+' · '+(wanOutageReason||'Gangguan koneksi')
+                ?'Sedang berlangsung sejak '+formatLocalAndWibDateTime(wanOutageStartedAt)+' · '+(wanOutageReason||'Gangguan koneksi')
                 :latestOutage
-                    ?new Date(latestOutage.ended_at).toLocaleString('id-ID')+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
+                    ?formatLocalAndWibDateTime(latestOutage.ended_at)+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
                     :'Belum ada event outage yang tercatat selama aplikasi berjalan.';
             setWanText('insight-wan-diagnostic-outage',outageText);
 
@@ -3806,13 +3815,13 @@ reconcileUsageCounters({
                 !internetAvailable?'WAN dan tower tersedia, tetapi pemeriksaan internet gagal; kemungkinan gangguan berada di jalur upstream/DNS.':
                 'WAN, tower, dan pemeriksaan internet terpantau normal.';
             setWanText('insight-wan-diagnostic-reason',diagnosis);
-            setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+new Date().toLocaleString('id-ID'));
+            setWanText('insight-wan-diagnostic-observed','Waktu observasi aplikasi: '+formatLocalAndWibDateTime());
             const outageHistory=readLocalHistory('ira_auto_reconnect_history_v1');
             const latestOutage=outageHistory[0];
             const outageText=wanOutageStartedAt
-                ?'Sedang berlangsung sejak '+new Date(wanOutageStartedAt).toLocaleString('id-ID')+' · '+(wanOutageReason||'Gangguan koneksi')
+                ?'Sedang berlangsung sejak '+formatLocalAndWibDateTime(wanOutageStartedAt)+' · '+(wanOutageReason||'Gangguan koneksi')
                 :latestOutage
-                    ?new Date(latestOutage.ended_at).toLocaleString('id-ID')+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
+                    ?formatLocalAndWibDateTime(latestOutage.ended_at)+' · '+(latestOutage.reason||'Gangguan koneksi')+' · pulih setelah '+formatDurationMs(latestOutage.duration_ms)
                     :'Belum ada event outage yang tercatat selama aplikasi berjalan.';
             setWanText('insight-wan-diagnostic-outage',outageText);
             const r=data?._ubus_responses||{};const log=data?._router_log_insights||{};
@@ -5040,7 +5049,7 @@ reconcileUsageCounters({
             try {
                 const status=JSON.parse(AndroidBridge.getAutomaticTktBackupStatus());
                 if(!status.success)throw new Error(status.error||'Status tidak tersedia.');
-                const last=status.last_success_epoch?new Date(status.last_success_epoch).toLocaleString('id-ID'):'Belum ada backup berhasil';
+                const last=status.last_success_epoch?formatLocalAndWibDateTime(Number(status.last_success_epoch)*1000):'Belum ada backup berhasil';
                 node.textContent='Tersimpan '+status.count+'/'+status.max_backups+' · Total '+(status.total_bytes/1024/1024).toFixed(2)+' MB · Terakhir: '+last+
                     (status.latest_file?' · '+status.latest_file:'');
             } catch(error) { node.textContent='Status backup otomatis gagal dimuat: '+(error?.message||error); }
