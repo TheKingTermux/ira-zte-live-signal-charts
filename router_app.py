@@ -411,6 +411,45 @@ body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
  #dashboard-main [data-ux-accordion-widget="signalCriteria"],
  #dashboard-main [data-ux-accordion-widget="signalCriteria"] *{transition-duration:.01ms!important}
 }
+/* PR D final accordion contract: headers and borders remain stable in every state. */
+#dashboard-main [data-ux-accordion-widget]{
+ border:1px solid rgba(51,65,85,.78)!important;border-radius:14px!important;
+ transition:background-color 720ms cubic-bezier(.16,1,.3,1),border-color 720ms cubic-bezier(.16,1,.3,1),box-shadow 720ms cubic-bezier(.16,1,.3,1)!important;
+}
+#dashboard-main [data-ux-accordion-widget].ux-is-expanded{
+ background:transparent!important;border-color:rgba(51,65,85,.78)!important;
+ box-shadow:none!important;border-radius:14px!important;
+}
+#dashboard-main [data-ux-accordion-widget].ux-is-collapsed{
+ background:rgba(15,23,42,.94)!important;border-color:rgba(51,65,85,.78)!important;
+ box-shadow:0 8px 22px rgba(0,0,0,.12)!important;border-radius:14px!important;
+}
+#dashboard-main [data-ux-accordion-widget]>.ux-accordion-header,
+#dashboard-main [data-ux-accordion-widget]>button[data-ux-accordion-toggle],
+#dashboard-main #router-additional-data>button,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"]>button{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ pointer-events:auto!important;max-height:54px!important;min-height:38px!important;
+ height:auto!important;padding:10px 12px!important;transform:none!important;
+ overflow:visible!important;cursor:pointer;position:relative;z-index:2;
+}
+#dashboard-main [data-ux-accordion-widget]>.ux-accordion-header{
+ width:100%;align-items:center;justify-content:space-between;gap:1rem;
+ background:transparent;color:#67e8f9;border:0;font-size:11px;font-weight:800;
+ letter-spacing:.045em;text-align:left;
+}
+#dashboard-main [data-ux-accordion-widget] #router-additional-content,
+#dashboard-main [data-ux-accordion-widget] #accordion-content,
+#dashboard-main [data-ux-accordion-content]{
+ display:block!important;overflow:hidden;max-height:6000px;opacity:1;
+ transition:max-height 900ms cubic-bezier(.16,1,.3,1),opacity 700ms ease,transform 900ms ease;
+}
+#dashboard-main [data-ux-accordion-widget] #router-additional-content.ux-dashboard-collapsed,
+#dashboard-main [data-ux-accordion-widget] #accordion-content.ux-dashboard-collapsed,
+#dashboard-main [data-ux-accordion-content].ux-dashboard-collapsed{
+ max-height:0!important;opacity:0!important;transform:translateY(-7px);pointer-events:none;
+}
+#dashboard-main [data-ux-accordion-widget].ux-is-expanded>button{max-height:54px!important;opacity:1!important;padding:10px 12px!important;pointer-events:auto!important;visibility:visible!important}
 </style>
 </head>
 <body id="app-body" class="bg-slate-950 text-slate-100 h-screen overflow-hidden p-4 flex flex-col justify-start select-none relative">
