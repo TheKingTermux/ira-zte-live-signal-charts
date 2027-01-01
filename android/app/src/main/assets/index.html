@@ -590,6 +590,11 @@ Channel: — · Max. Association: —</div></div>
                             <option value="merge">Restore: Merge (data lokal menang saat konflik)</option>
                             <option value="replace">Restore: Replace (ganti data portabel)</option>
                         </select>
+                        <p id="android-tkt-auto-status" class="text-[9px] text-slate-400">Memuat status backup otomatis…</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button onclick="refreshAndroidTktAutoBackupStatus()" class="bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Refresh Status</button>
+                            <button onclick="deleteAndroidTktAutoBackups()" class="bg-rose-900 hover:bg-rose-800 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Hapus Backup Otomatis</button>
+                        </div>
                         <button onclick="restoreLatestAndroidAutoBackup()" class="w-full bg-emerald-800 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Pulihkan Backup Otomatis Terbaru</button>
                         <div class="grid grid-cols-2 gap-2">
                             <button onclick="exportAndroidTktBackup()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Ekspor .tkt</button>
@@ -4122,6 +4127,7 @@ Channel: — · Max. Association: —</div></div>
             const panel = document.getElementById('android-tkt-backup-panel');
             if (panel) panel.classList.toggle('hidden', !(window.AndroidBridge && typeof AndroidBridge.exportTktBackup === 'function'));
             refreshAndroidTktIdentityStatus();
+            refreshAndroidTktAutoBackupStatus();
         }
         function androidTktBackupStatus(message, failed) {
             const node = document.getElementById('android-tkt-backup-status');
@@ -4194,6 +4200,26 @@ Channel: — · Max. Association: —</div></div>
             androidTktBackupStatus(message,!ok);
             if(ok)refreshAndroidTktIdentityStatus();
         };
+        function refreshAndroidTktAutoBackupStatus() {
+            const node=document.getElementById('android-tkt-auto-status');
+            if(!node||!window.AndroidBridge?.getAutomaticTktBackupStatus)return;
+            try {
+                const status=JSON.parse(AndroidBridge.getAutomaticTktBackupStatus());
+                if(!status.success)throw new Error(status.error||'Status tidak tersedia.');
+                const last=status.last_success_epoch?new Date(status.last_success_epoch).toLocaleString('id-ID'):'Belum ada backup berhasil';
+                node.textContent='Tersimpan '+status.count+'/'+status.max_backups+' · Total '+(status.total_bytes/1024/1024).toFixed(2)+' MB · Terakhir: '+last+
+                    (status.latest_file?' · '+status.latest_file:'');
+            } catch(error) { node.textContent='Status backup otomatis gagal dimuat: '+(error?.message||error); }
+        }
+        function deleteAndroidTktAutoBackups() {
+            if(!confirm('Hapus semua backup otomatis lokal? Snapshot recovery dan backup manual tidak akan dihapus.'))return;
+            try {
+                const result=JSON.parse(AndroidBridge.deleteAutomaticTktBackups());
+                if(!result.success)throw new Error('Sebagian file gagal dihapus.');
+                androidTktBackupStatus('Berhasil menghapus '+result.deleted_count+' backup otomatis.',false);
+                refreshAndroidTktAutoBackupStatus();
+            } catch(error) { androidTktBackupStatus(error?.message||'Gagal menghapus backup otomatis.',true); }
+        }
 </script>
 </body>
 </html>
