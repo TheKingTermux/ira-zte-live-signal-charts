@@ -43,7 +43,9 @@ internal object TktArchive {
         appVersion: String,
         sourcePlatform: String,
         exportedAt: String,
-        payloads: Map<String, ByteArray>
+        payloads: Map<String, ByteArray>,
+        author: String = "Android user",
+        description: String = "Configuration and monitoring data backup"
     ): ByteArray {
         require(payloads.isNotEmpty()) { "Tidak ada data aplikasi yang tersedia untuk dibackup." }
         require(payloads.size <= knownFiles.size) { "Jumlah file backup melebihi batas." }
@@ -76,10 +78,29 @@ internal object TktArchive {
             )))
             .put("encryption", JSONObject().put("enabled", false))
 
+        val archiveMetadata = JSONObject(metadata.toString())
+            .put("app_name", "IRA ZTE Live Signal Charts")
+            .put("product", "IRA ZTE Live Signal Charts")
+            .put("author", author.take(120))
+            .put("description", description.take(1000))
+            .put("owner", author.take(120))
+            .put("title", "IRA ZTE Live Signal Charts Backup")
+            .put("subject", description.take(1000))
+            .put("created_at", exportedAt)
+            .put("modified_at", exportedAt)
+            .put("property_schema", "org.thekingtermux.artifact-metadata/v1")
+        if (archiveMetadata.optString("archive_id").isBlank()) {
+            archiveMetadata.put("archive_id", "TKT-" + java.util.UUID.randomUUID().toString()
+                .replace("-", "").uppercase(Locale.ROOT).take(24))
+        }
+        if (!archiveMetadata.has("signature")) archiveMetadata.put("signature",
+            JSONObject().put("status", "unsigned"))
+        if (!archiveMetadata.has("trust")) archiveMetadata.put("trust",
+            JSONObject().put("status", "not_applicable"))
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
             // Keep metadata first and stored, matching the Windows archive convention.
-            putEntry(zip, "metadata.json", metadata.toString(2).toByteArray(Charsets.UTF_8), true)
+            putEntry(zip, "metadata.json", archiveMetadata.toString(2).toByteArray(Charsets.UTF_8), true)
             putEntry(zip, "manifest.json", manifest.toString(2).toByteArray(Charsets.UTF_8))
             payloads.toSortedMap().forEach { (name, bytes) -> putEntry(zip, name, bytes) }
         }
@@ -126,6 +147,12 @@ internal object TktArchive {
         require(manifest.optString("format") == FORMAT_ID &&
             manifest.optInt("schema_version", -1) == SCHEMA_VERSION) {
             "Format atau versi schema backup tidak didukung."
+        }
+        require(metadata.optString("app_name") == "IRA ZTE Live Signal Charts") {
+            "Metadata aplikasi tidak valid."
+        }
+        for ((field, limit) in listOf("author" to 120, "description" to 1000, "archive_id" to 80)) {
+            require(metadata.optString(field).length <= limit) { "Metadata $field tidak valid." }
         }
         val declared = manifest.optJSONObject("files")
             ?: throw IllegalArgumentException("Daftar file manifest tidak valid.")
