@@ -60,7 +60,7 @@ class TktPersonalIdentityTests(unittest.TestCase):
         self.assertEqual(selected["identity_type"], "personal")
         self.assertEqual(selected["display_name"], tkt_signing.OFFICIAL_PUBLISHER + " (Personal)")
         self.assertEqual(selected["_selection_warning"],
-                         "legacy_key_not_official_personal_identity_selected")
+                         "official_publisher_key_unavailable_personal_identity_selected")
         self.assertEqual(identity["display_name"], tkt_signing.OFFICIAL_PUBLISHER)
 
     def test_public_identity_export_import_and_fingerprint_validation(self):
