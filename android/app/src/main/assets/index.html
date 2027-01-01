@@ -2890,6 +2890,20 @@ Channel: — · Max. Association: —</div></div>
             }
         }
 
+        window.onTktBackupRestored = async function() {
+            try {
+                historyFileLoaded=false;
+                dataUsageFileLoaded=false;
+                monitoringFilesLoaded=false;
+                await Promise.all([loadPersistentHistoryFile(),loadDataUsageFile(),loadMonitoringFiles()]);
+                renderSignalHistory();
+                renderNetworkQualityHistory();
+                renderDataUsage?.();
+                renderConnectedDevices?.();
+                if(splashReady&&routerConfig.configured)fetchTelemetry();
+            } catch(error) { console.error('Gagal memuat ulang data setelah restore:',error); }
+        };
+
         function clearHistory() {
             connectionHistory = [];
             unreadCount = 0;
