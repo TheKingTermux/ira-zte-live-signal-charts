@@ -612,7 +612,12 @@ Channel: — · Max. Association: —</div></div>
                         <button onclick="restoreLatestAndroidAutoBackup()" class="w-full bg-emerald-800 hover:bg-emerald-700 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Pulihkan Backup Otomatis Terbaru</button>
                         <div class="grid grid-cols-2 gap-2">
                             <button onclick="exportAndroidTktBackup()" class="bg-cyan-700 hover:bg-cyan-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Ekspor .tkt</button>
-                            <button onclick="importAndroidTktBackup()" class="bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Import &amp; Restore</button>
+                            <button onclick="importAndroidTktBackup()" class="bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Import &amp; Preview</button>
+                        </div>
+                        <div id="android-tkt-preview" class="hidden rounded-lg border border-amber-800/60 bg-amber-950/10 p-2 space-y-2">
+                            <div class="text-[10px] font-bold text-amber-300">Preview Arsip Backup</div>
+                            <pre id="android-tkt-preview-details" class="whitespace-pre-wrap break-words text-[9px] text-slate-300"></pre>
+                            <button onclick="confirmAndroidTktBackupRestore()" class="w-full bg-amber-700 hover:bg-amber-600 text-white text-[11px] font-bold px-3 py-2 rounded-lg">Konfirmasi &amp; Jalankan Restore</button>
                         </div>
                         <p id="android-tkt-backup-status" class="text-[10px] text-slate-400 min-h-[14px]" aria-live="polite">Backup tersimpan di lokasi pilihan pengguna atau penyimpanan privat aplikasi.</p>
                     </div>
@@ -4227,7 +4232,7 @@ Channel: — · Max. Association: —</div></div>
             catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai import backup.', true); }
         }
         window.onTktBackupExport = function(ok, message) { androidTktBackupStatus(message, !ok); };
-        window.onTktBackupRestore = function(ok, message) { androidTktBackupStatus(message, !ok); };
+        window.onTktBackupRestore = function(ok, message) { androidTktBackupStatus(message, !ok); if(ok){document.getElementById('android-tkt-preview')?.classList.add('hidden');refreshAndroidTktAutoBackupStatus();} };
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initAndroidTktBackupUI);
         else initAndroidTktBackupUI();
         function restoreLatestAndroidAutoBackup() {
@@ -4303,6 +4308,44 @@ Channel: — · Max. Association: —</div></div>
             if(input)input.value=String(value||'');
             androidTktBackupStatus('Public identity dimuat. Periksa fingerprint, lalu pilih Validasi & Percayai.',false);
         };
+        window.onTktBackupPreview=function(ok,value) {
+            const panel=document.getElementById('android-tkt-preview');
+            const details=document.getElementById('android-tkt-preview-details');
+            if(!ok) {
+                if(panel)panel.classList.add('hidden');
+                androidTktBackupStatus(value||'Backup tidak valid.',true);
+                return;
+            }
+            try {
+                const preview=JSON.parse(value||'{}');
+                const files=Array.isArray(preview.files)?preview.files:[];
+                const lines=[
+                    'Sumber: '+(preview.source_platform||'unknown')+' · Versi: '+(preview.app_version||'unknown'),
+                    'Author: '+(preview.author||'unknown'),
+                    'Archive ID: '+(preview.archive_id||'—'),
+                    'Tanggal: '+(preview.exported_at||'unknown'),
+                    'Ukuran: '+((Number(preview.size_bytes||0)/1024/1024).toFixed(2))+' MB · Encrypted: '+(preview.encrypted?'Ya':'Tidak'),
+                    'Signature: '+(preview.signature_status||'unknown')+' · Trusted: '+(preview.signature_trusted?'Ya':'Tidak'),
+                    'File yang dipilih ('+files.length+'):',
+                    ...files.map(file=>'• '+file.name+' ['+file.category+'] · '+file.size_bytes+' bytes')
+                ];
+                if(preview.signature_status==='valid_untrusted')lines.push('PERINGATAN: signature valid tetapi publisher belum dipercaya.');
+                if(preview.signature_status==='unsigned')lines.push('PERINGATAN: arsip tidak memiliki signature digital.');
+                if(details)details.textContent=lines.join('\\n');
+                if(panel)panel.classList.remove('hidden');
+                androidTktBackupStatus('Arsip valid. Periksa preview sebelum melanjutkan restore.',false);
+            } catch(error) {
+                if(panel)panel.classList.add('hidden');
+                androidTktBackupStatus(error?.message||'Gagal menampilkan preview.',true);
+            }
+        };
+        function confirmAndroidTktBackupRestore() {
+            const panel=document.getElementById('android-tkt-preview');
+            if(!confirm('Lanjutkan restore dengan kategori dan mode yang dipilih? Data yang dipilih akan diperbarui.'))return;
+            androidTktBackupStatus('Restore berjalan. Data lama diamankan terlebih dahulu…',false);
+            try { AndroidBridge.confirmTktBackupRestore(); }
+            catch(error) { androidTktBackupStatus(error?.message||'Gagal memulai restore.',true); }
+        }
 </script>
 </body>
 </html>
