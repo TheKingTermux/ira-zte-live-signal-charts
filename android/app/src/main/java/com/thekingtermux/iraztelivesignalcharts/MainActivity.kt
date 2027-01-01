@@ -197,7 +197,7 @@ class MainActivity : Activity() {
         super.onResume()
         webView.onResume()
         // Segarkan data langsung saat kembali dari aplikasi lain, tanpa memuat ulang halaman.
-        webView.evaluateJavascript("window.onAppResume && window.onAppResume();", null)
+        webView.evaluateJavascript("window.onTktBackupRestored && window.onTktBackupRestored();", null)
     }
 
     override fun onPause() {
