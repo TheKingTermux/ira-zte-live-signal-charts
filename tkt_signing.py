@@ -458,7 +458,7 @@ def get_or_create_personal_identity(display_name: str | None = None):
                 "fingerprint": fingerprint,
                 "public_key": public_hex,
             }
-            _atomic_private_write(identity_path, canonical_json(identity) + b"\\n")
+            _atomic_private_write(identity_path, canonical_json(identity) + b"\n")
             repaired = True
         if repaired:
             identity["_descriptor_repaired"] = True
