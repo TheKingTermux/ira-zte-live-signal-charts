@@ -179,6 +179,9 @@ internal object AndroidTktBackup {
             .put("restored_files", JSONArray(applicable.keys.toList()))
             .put("preserved_device_settings", true)
             .put("archive_id", inspection.metadata.optString("archive_id"))
+            .put("signature_status", inspection.signatureStatus.status)
+            .put("signature_trusted", inspection.signatureStatus.trusted)
+            .put("signer_fingerprint", inspection.signatureStatus.fingerprint ?: JSONObject.NULL)
     }
 
     private fun mergeJson(local: JSONObject, incoming: JSONObject): JSONObject {
