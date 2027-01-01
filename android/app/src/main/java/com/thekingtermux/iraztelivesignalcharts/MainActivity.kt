@@ -666,6 +666,60 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun getReleaseHistory() {
+            Thread {
+                try {
+                    val headers = mapOf("Accept" to "application/vnd.github+json", "User-Agent" to "IRA-ZTE-Live-Signal-Charts-Android")
+                    val output = JSONObject().apply {
+                        put("success", true); put("releases", JSONArray()); put("builds", JSONArray())
+                        put("builds_error", JSONObject.NULL)
+                        put("actions_url", "https://github.com/TheKingTermux/ira-zte-live-signal-charts/actions")
+                    }
+                    for (page in 1..20) {
+                        val conn = (URL("https://api.github.com/repos/TheKingTermux/ira-zte-live-signal-charts/releases?per_page=100&page=$page").openConnection() as HttpURLConnection).apply {
+                            connectTimeout=8000; readTimeout=12000; headers.forEach { (k,v)->setRequestProperty(k,v) }
+                        }
+                        val batch = try { if(conn.responseCode !in 200..299) error("GitHub Releases HTTP ${conn.responseCode}"); JSONArray(conn.inputStream.bufferedReader().use{it.readText()}) } finally { conn.disconnect() }
+                        for(i in 0 until batch.length()) {
+                            val item=batch.optJSONObject(i)?:continue
+                            if(item.optBoolean("draft"))continue
+                            val input=item.optJSONArray("assets")?:JSONArray(); val assets=JSONArray()
+                            for(j in 0 until input.length()){val a=input.optJSONObject(j)?:continue;assets.put(JSONObject().put("name",a.optString("name")).put("size",a.optLong("size")).put("download_count",a.optLong("download_count")))}
+                            output.getJSONArray("releases").put(JSONObject().put("tag_name",item.optString("tag_name")).put("name",item.optString("name"))
+                                .put("body",item.optString("body")).put("published_at",item.stringOrEmpty("published_at").ifBlank{item.stringOrEmpty("created_at")})
+                                .put("html_url",item.optString("html_url")).put("prerelease",item.optBoolean("prerelease")).put("assets",assets))
+                        }
+                        if(batch.length()<100)break
+                    }
+                    try {
+                        for(page in 1..20) {
+                            val conn=(URL("https://api.github.com/repos/TheKingTermux/ira-zte-live-signal-charts/actions/workflows/release-command.yml/runs?per_page=100&page=$page").openConnection() as HttpURLConnection).apply {
+                                connectTimeout=8000;readTimeout=12000;headers.forEach{(k,v)->setRequestProperty(k,v)}
+                            }
+                            val payload=try{if(conn.responseCode !in 200..299)error("GitHub Actions HTTP ${conn.responseCode}");JSONObject(conn.inputStream.bufferedReader().use{it.readText()})}finally{conn.disconnect()}
+                            val batch=payload.optJSONArray("workflow_runs")?:JSONArray()
+                            for(i in 0 until batch.length()){
+                                val run=batch.optJSONObject(i)?:continue
+                                val conclusion=run.optString("conclusion").takeIf{it.isNotBlank() && it!="null"}
+                                output.getJSONArray("builds").put(JSONObject().put("name",run.optString("name")).put("display_title",run.optString("display_title",run.optString("name")))
+                                    .put("run_number",run.optInt("run_number")).put("event",run.optString("event")).put("status",run.optString("status"))
+                                    .put("conclusion",conclusion?:JSONObject.NULL).put("created_at",run.optString("created_at")).put("html_url",run.optString("html_url")).put("head_sha",run.optString("head_sha").take(12)))
+                            }
+                            if(batch.length()<100)break
+                        }
+                    } catch(e:Exception){output.put("builds_error",e.localizedMessage?: "Riwayat build CI tidak tersedia.")}
+                    output.put("total",output.getJSONArray("releases").length())
+                    val payload=output.toString()
+                    webView.post{webView.evaluateJavascript("window.renderReleaseHistoryFromAndroid && window.renderReleaseHistoryFromAndroid(JSON.parse(${JSONObject.quote(payload)}));",null)}
+                } catch(e:Exception) {
+                    logError("changelog","load_release_history",e)
+                    val payload=JSONObject().put("success",false).put("error",e.localizedMessage?:"Riwayat build gagal dimuat.").toString()
+                    webView.post{webView.evaluateJavascript("window.renderReleaseHistoryFromAndroid && window.renderReleaseHistoryFromAndroid(JSON.parse(${JSONObject.quote(payload)}));",null)}
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
         fun downloadAndInstallApk(channel: String?) {
             val selectedChannel = if (channel.equals("beta", true)) "beta" else "stable"
             Thread {
