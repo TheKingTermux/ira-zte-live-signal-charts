@@ -1020,6 +1020,18 @@ class MainActivity : Activity() {
             return file
         }
 
+        private fun restorePrivateBackupOverCorrupt(name: String, file: File, backup: File): Boolean {
+            val corrupt = File(filesDir, "$name.corrupt")
+            if (corrupt.exists() && !corrupt.delete()) return false
+            if (file.exists() && !file.renameTo(corrupt)) return false
+            if (!backup.renameTo(file)) {
+                if (corrupt.exists() && !file.exists()) corrupt.renameTo(file)
+                return false
+            }
+            if (corrupt.exists()) corrupt.delete()
+            return true
+        }
+
         private fun atomicWritePrivateJson(name: String, bytes: ByteArray): Boolean {
             val file = File(filesDir, name)
             val temp = File(filesDir, "$name.tmp")
@@ -1063,7 +1075,8 @@ class MainActivity : Activity() {
                     if (backup.isFile) {
                         val recovered = backup.readText(Charsets.UTF_8)
                         JSONObject(recovered)
-                        logError("storage", "read_recovered_$name", error, mapOf("recovery_available" to true), "warning")
+                        val restored = restorePrivateBackupOverCorrupt(name, file, backup)
+                        logError("storage", "read_recovered_$name", error, mapOf("recovery_available" to true, "restored_primary" to restored), "warning")
                         return@synchronized recovered
                     }
                 } catch (_: Exception) {}
