@@ -117,6 +117,18 @@ static bool set_registry_default(HKEY root, const std::wstring& keyPath, const s
     return rc == ERROR_SUCCESS;
 }
 
+static bool set_registry_named_value(HKEY root, const std::wstring& keyPath,
+                                      const std::wstring& name, const std::wstring& value) {
+    HKEY key = nullptr;
+    LONG rc = RegCreateKeyExW(root, keyPath.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr);
+    if (rc != ERROR_SUCCESS) return false;
+    rc = RegSetValueExW(key, name.c_str(), 0, REG_SZ,
+                        reinterpret_cast<const BYTE*>(value.c_str()),
+                        static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(key);
+    return rc == ERROR_SUCCESS;
+}
+
 static bool register_machine_handler(const std::wstring& dllPath) {
     const std::wstring clsid = L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
     const std::wstring clsidKey = L"SOFTWARE\\Classes\\CLSID\\" + clsid;
@@ -124,8 +136,8 @@ static bool register_machine_handler(const std::wstring& dllPath) {
     const std::wstring handlerKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt";
     return set_registry_default(HKEY_LOCAL_MACHINE, clsidKey, L"TKT Backup Property Handler") &&
            set_registry_default(HKEY_LOCAL_MACHINE, serverKey, dllPath) &&
-           set_registry_default(HKEY_LOCAL_MACHINE, handlerKey, clsid) &&
-           set_registry_default(HKEY_LOCAL_MACHINE, serverKey + L"\\ThreadingModel", L"Apartment");
+           set_registry_named_value(HKEY_LOCAL_MACHINE, serverKey, L"ThreadingModel", L"Apartment") &&
+           set_registry_default(HKEY_LOCAL_MACHINE, handlerKey, clsid);
 }
 
 static bool check_script(const std::wstring& path, const wchar_t* signature = L"unsigned", const wchar_t* trust = L"not_applicable") {
