@@ -74,7 +74,7 @@ jobs:
           python -c "import json,zipfile,sys; p=sys.argv[1]; m=json.load(open(p+'.metadata.json',encoding='utf-8')); assert m['signature']['status']=='unsigned' and m['trust']['status']=='not_applicable'; z=zipfile.ZipFile(p); assert 'router_app.py.metadata.json' in z.namelist(); assert 'docs/UNIVERSAL_ARTIFACT_METADATA.md.metadata.json' in z.namelist(); print('Source ZIP metadata packaging smoke test passed.')" $archive
           if ($LASTEXITCODE -ne 0) { throw "Source ZIP metadata packaging smoke test failed." }
       - name: Compile Python sources
-        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/generate_source_metadata.py scripts/package_source_with_metadata.py scripts/create_shell_property_fixtures.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py
+        run: python -m py_compile router_app.py backup_manager.py artifact_metadata.py artifact_shell_handler.py tkt_signing.py scripts/generate_app_icons.py scripts/make_version_info.py scripts/generate_artifact_metadata.py scripts/generate_source_metadata.py scripts/package_source_with_metadata.py scripts/create_shell_property_fixtures.py scripts/make_pe_resource.py scripts/trust_tkt_publisher.py tests/test_aux_json_persistence.py tests/test_artifact_metadata.py tests/test_tkt_signing_trust.py tests/test_tkt_signing_identities.py
       - name: Run Python unit tests
         run: python -m unittest discover -s tests -v
 
