@@ -134,6 +134,17 @@ int wmain(int argc, wchar_t** argv) {
     if (!registerServer || !unregisterServer || FAILED(registerServer())) {
         FreeLibrary(dll); CoUninitialize(); return 13;
     }
+    // Verify the Property System association Explorer actually consults.
+    const wchar_t* associationPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt";
+    HKEY associationKey = nullptr;
+    LONG associationOpen = RegOpenKeyExW(HKEY_CURRENT_USER, associationPath, 0, KEY_QUERY_VALUE, &associationKey);
+    wchar_t associationClsid[128]{}; DWORD associationBytes = sizeof(associationClsid), associationType = 0;
+    LONG associationRead = associationOpen == ERROR_SUCCESS
+        ? RegQueryValueExW(associationKey, nullptr, nullptr, &associationType, (BYTE*)associationClsid, &associationBytes)
+        : associationOpen;
+    if (associationKey) RegCloseKey(associationKey);
+    const bool associationOk = associationRead == ERROR_SUCCESS && associationType == REG_SZ &&
+        _wcsicmp(associationClsid, L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}") == 0;
     std::wstring root(argv[2]);
     bool scriptOk = check_script(root + L"\\sample.py");
     bool peOk = check_script(root + L"\\sample.exe", L"unsigned", L"not_applicable");
@@ -142,8 +153,8 @@ int wmain(int argc, wchar_t** argv) {
     HRESULT unregisterHr = unregisterServer();
     FreeLibrary(dll);
     CoUninitialize();
-    if (!scriptOk || !peOk || !tktOk || !encryptedOk || FAILED(unregisterHr)) {
-        std::wcerr << L"Shell property handler COM smoke test failed: script=" << scriptOk
+    if (!associationOk || !scriptOk || !peOk || !tktOk || !encryptedOk || FAILED(unregisterHr)) {
+        std::wcerr << L"Shell property handler COM smoke test failed: property-association=" << associationOk << L", script=" << scriptOk
                    << L", pe=" << peOk << L", tkt=" << tktOk << L", encrypted=" << encryptedOk << L"\n";
         return 1;
     }
