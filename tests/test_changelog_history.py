@@ -1,6 +1,6 @@
 """Tests for the public release and CI build history feed."""
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from router_app import Api
 
@@ -51,7 +51,9 @@ class ChangelogHistoryTests(unittest.TestCase):
             self.fail("Unexpected GitHub API endpoint: " + url)
 
         with patch("router_app.requests.get", side_effect=get):
-            result = Api.__new__(Api).get_release_history()
+            api = Api.__new__(Api)
+            api._errors = Mock()
+            result = api.get_release_history()
 
         self.assertTrue(result["success"])
         self.assertEqual(result["total"], 1)
