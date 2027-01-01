@@ -9,9 +9,9 @@ class PrDUxIntegrationTests(unittest.TestCase):
     def test_all_windows_controls_are_wired_into_dashboard(self):
         for marker in (
             "PR D — Windows-first dashboard and UX controls.",
-            "id='pr-d-dashboard'",
-            "id='pr-d-compact'",
-            "id='pr-d-fullscreen'",
+            "b.id='pr-d-dashboard'",
+            "b.id='pr-d-compact'",
+            "b.id='pr-d-fullscreen'",
             "Notification Center",
             "Custom Dashboard",
         ):
