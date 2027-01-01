@@ -25,6 +25,23 @@ class PrDUxIntegrationTests(unittest.TestCase):
         self.assertIn("pr_d_notifications", SOURCE)
         self.assertIn("pr_d_compact", SOURCE)
 
+    def test_layout_preferences_are_written_to_config_json_ui_settings(self):
+        self.assertIn('self._load_config().get("ui_settings", {})', SOURCE)
+        self.assertIn('self._save_config(ui_settings=settings)', SOURCE)
+
+    def test_layout_animation_and_native_fullscreen_are_present(self):
+        for marker in (
+            "@keyframes prDUxFadeIn",
+            "@keyframes prDUxFadeOut",
+            "input[type=checkbox]:checked::before",
+            "return '5G Signal Charts'",
+            "def set_fullscreen(self, enabled)",
+            "window.toggle_fullscreen()",
+            "api.set_fullscreen(!nativeFullscreen)",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
     def test_remote_or_notification_text_is_rendered_as_text(self):
         self.assertIn("title.textContent=n.title", SOURCE)
         self.assertIn("detail.textContent=n.message", SOURCE)
