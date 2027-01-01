@@ -77,15 +77,28 @@ logged, and visibly marked as an untrusted recovery operation.
   explaining that SHA-256 file integrity checks do not authenticate its author.
 - Valid but untrusted signatures also require a separate confirmation warning;
   they are never presented as trusted author identities.
-- Valid signatures currently report `valid_untrusted` unless the fingerprint
-  is explicitly supplied to the trust verifier. Trust management UI/store is
-  not yet implemented.
-- Android Keystore Ed25519 signing and Android-side verification are not yet
-  wired into the APK. Until that work is complete, do not claim Windows ↔
+- The official `TheKingTermux` fingerprint is pinned in the application and
+  its private key is never bundled. The existing official Windows key remains
+  usable only on the machine/account where it was provisioned.
+- Other Windows users get a separate Ed25519 personal identity. Its private
+  key is protected with the current Windows user's DPAPI; its public descriptor
+  is stored separately and may be exported as `.tkt-identity.json`.
+- Public identity import validates the key/fingerprint pair but does not
+  automatically trust it. Trust requires the user to type the complete
+  fingerprint after checking it through a separate channel. Personal trust can
+  be revoked; the compiled-in official publisher pin cannot.
+- Backup metadata binds signer display name, identity type, and fingerprint
+  inside the Ed25519-signed metadata. A changed author/signer label invalidates
+  the signature. Trust remains separate from cryptographic validity.
+- The Windows Backup & Restore UI exposes active identity status, public
+  identity export/import, explicit trust, and personal trust revocation.
+- Android Keystore Ed25519 signing and Android-side .tkt verification are not
+  yet wired into the APK. Until that work is complete, do not claim Windows ↔
   Android signed-author authentication is supported.
-- Python/Linux environments without a platform key-store adapter do not sign;
+- Python/Linux environments without a native secure-key adapter do not sign;
   they must not fall back to storing a plaintext private key.
 
-The feature is in staged implementation. The PR checks must pass, and Android
-key-store support plus explicit trusted-key management remain required before
-calling Signed Metadata fully cross-platform and production-complete.
+The current implementation is Windows-first. PR checks and a real Windows
+runtime validation are still required. Android Keystore integration and
+cross-platform archive signing remain follow-up work before calling Signed
+Metadata fully cross-platform and production-complete.
