@@ -6198,7 +6198,7 @@ reconcileUsageCounters({
    const wrapRest=(widget,exclude)=>{
      if(!widget||widget.querySelector(':scope > [data-ux-accordion-content]'))return;
      const content=document.createElement('div');content.dataset.uxAccordionContent='';
-     const moving=Array.from(widget.childNodes).filter(node=>node!==exclude);
+     const moving=Array.from(widget.childNodes).filter(node=>node!==exclude&&!(node.nodeType===1&&node.matches('[data-ux-accordion-toggle]')));
      moving.forEach(node=>content.appendChild(node));widget.appendChild(content);
    };
    if(charts){charts.dataset.uxAccordionWidget='signalCharts';makeHeader(charts,'signalCharts','5G SIGNAL CHARTS');wrapRest(charts,null);}
