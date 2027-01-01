@@ -29,7 +29,7 @@ internal class TktAutoBackupWorker(
     appContext: Context,
     params: WorkerParameters
 ) : Worker(appContext, params) {
-    override fun doWork(): Result = try {
+    override fun doWork(): Result {\n        return try {
         val state = applicationContext.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         val last = state.getLong(KEY_LAST_SUCCESS, 0L)
