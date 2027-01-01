@@ -126,6 +126,7 @@ class MainActivity : Activity() {
     private var pendingTktExportBytes: ByteArray? = null
     private var pendingTktImportPassword: String? = null
     private var pendingTktImportMode: String = "merge"
+    private var pendingTktImportCategories: Set<String> = setOf("configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics")
     private val requestCreateTkt = 7411
     private val requestOpenTkt = 7412
     private val requestCreateIdentity = 7413
@@ -210,6 +211,15 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun parseTktCategories(raw: String?): Set<String> {
+        val allowed = setOf("configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics")
+        if (raw.isNullOrBlank()) return allowed
+        val parsed = JSONArray(raw)
+        val selected = (0 until parsed.length()).mapNotNull { parsed.optString(it).takeIf { value -> value in allowed } }.toSet()
+        require(selected.isNotEmpty()) { "Pilih minimal satu kategori backup." }
+        return selected
+    }
+
     @Deprecated("Deprecated in Android API; retained for minSdk 23 compatibility.")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -281,7 +291,7 @@ class MainActivity : Activity() {
                             }
                             output.toByteArray()
                         }
-                        val result = AndroidTktBackup.restore(this, raw, password, mode)
+                        val result = AndroidTktBackup.restore(this, raw, password, mode, pendingTktImportCategories)
                         errorLog.add("backup", "restore_succeeded", "Backup .tkt berhasil divalidasi dan dipulihkan.",
                             mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(), "archive_id" to result.optString("archive_id"), "signature_status" to result.optString("signature_status"), "signature_trusted" to result.optBoolean("signature_trusted")),
                             level = "success")
@@ -770,10 +780,11 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun exportTktBackup(password: String?) {
+        fun exportTktBackup(password: String?, categoriesJson: String?) {
             Thread {
                 try {
-                    val bytes = AndroidTktBackup.create(this@MainActivity, password)
+                    val categories = parseTktCategories(categoriesJson)
+                    val bytes = AndroidTktBackup.create(this@MainActivity, password, categories)
                     pendingTktExportBytes = bytes
                     val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
@@ -807,11 +818,11 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun restoreLatestAutomaticTktBackup(mode: String?) {
+        fun restoreLatestAutomaticTktBackup(mode: String?, categoriesJson: String?) {
             val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
             Thread {
                 try {
-                    val result = AndroidTktBackup.restoreLatestAutoBackup(this@MainActivity, selectedMode)
+                    val result = AndroidTktBackup.restoreLatestAutoBackup(this@MainActivity, selectedMode, parseTktCategories(categoriesJson))
                     errorLog.add("backup", "auto_restore_succeeded", "Backup otomatis terbaru berhasil dipulihkan.",
                         mapOf("mode" to selectedMode, "backup_file" to result.optString("backup_file"), "signature_status" to result.optString("signature_status")),
                         level = "success")
@@ -829,10 +840,11 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun importTktBackup(password: String?, mode: String?) {
+        fun importTktBackup(password: String?, mode: String?, categoriesJson: String?) {
             val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
             pendingTktImportPassword = password?.takeIf { it.isNotEmpty() }
             pendingTktImportMode = selectedMode
+            pendingTktImportCategories = parseTktCategories(categoriesJson)
             runOnUiThread {
                 val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
