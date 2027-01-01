@@ -79,6 +79,9 @@ def register_tkt_property_handler() -> dict:
     except Exception as exc:
         winerror = getattr(exc, "winerror", None)
         errno = getattr(exc, "errno", None)
-        result["reason"] = f"registration_failed:{stage}:{type(exc).__name__}:winerror={winerror}:errno={errno}"
+        if stage == "register_com_server" and winerror in (2, 5):
+            result["reason"] = f"system_property_handler_not_installed:{stage}:{type(exc).__name__}:winerror={winerror}:errno={errno}"
+        else:
+            result["reason"] = f"registration_failed:{stage}:{type(exc).__name__}:winerror={winerror}:errno={errno}"
         log.warning("TKT Explorer property handler registration failed at %s: %s (winerror=%s, errno=%s, detail=%s)", stage, type(exc).__name__, winerror, errno, str(exc)[:240])
     return result
