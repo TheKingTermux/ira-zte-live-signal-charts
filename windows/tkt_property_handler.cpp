@@ -428,7 +428,20 @@ STDAPI DllRegisterServer() {
     };
     // Only the .tkt handler is machine-wide. The unrelated source-artifact
     // metadata handler remains per-user and must not hijack other file types.
-    HRESULT hr=registerClass(HKEY_LOCAL_MACHINE,tktClsid,L"TKT Backup Property Handler"); if(FAILED(hr))return hr;
+    std::wstring tktPropertyKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt";
+    bool tktMachineRegistered=false;
+    HKEY existingHandler=nullptr;
+    if(RegOpenKeyExW(HKEY_LOCAL_MACHINE,tktPropertyKey.c_str(),0,KEY_QUERY_VALUE,&existingHandler)==ERROR_SUCCESS) {
+        wchar_t existingClsid[128]{}; DWORD bytes=sizeof(existingClsid), type=0;
+        LONG query=RegQueryValueExW(existingHandler,nullptr,nullptr,&type,(BYTE*)existingClsid,&bytes);
+        RegCloseKey(existingHandler);
+        tktMachineRegistered=query==ERROR_SUCCESS && type==REG_SZ && _wcsicmp(existingClsid,tktClsid.c_str())==0;
+    }
+    HRESULT hr=S_OK;
+    if(!tktMachineRegistered) {
+        hr=registerClass(HKEY_LOCAL_MACHINE,tktClsid,L"TKT Backup Property Handler");
+        if(FAILED(hr))return hr;
+    }
     if(FAILED(hr=registerClass(HKEY_CURRENT_USER,scriptClsid,L"First-party Script Metadata Property Handler")))return hr;
     const wchar_t* tktExtensions[] = {L".tkt"};
     const wchar_t* scriptExtensions[] = {L".exe", L".dll", L".apk", L".py", L".ps1", L".psm1", L".bat", L".cmd", L".sh", L".kt", L".kts", L".cpp", L".h", L".hpp", L".c", L".cs", L".js", L".ts", L".xml", L".gradle", L".yml", L".yaml", L".toml", L".ini", L".cfg", L".properties", L".iss", L".def", L".rc", L".md", L".html", L".css", L".java", L".go", L".rs", L".rb", L".php", L".sql", L".swift", L".lua", L".dart", L".vue", L".svelte", L".jsx", L".tsx", L".json", L".patch", L".diff", L".lock"};
@@ -456,7 +469,7 @@ STDAPI DllRegisterServer() {
         }
         return S_OK;
     };
-    if(FAILED(hr=registerExtensions(HKEY_LOCAL_MACHINE,tktExtensions,_countof(tktExtensions),tktClsid,true)))return hr;
+    if(!tktMachineRegistered && FAILED(hr=registerExtensions(HKEY_LOCAL_MACHINE,tktExtensions,_countof(tktExtensions),tktClsid,true)))return hr;
     if(FAILED(hr=registerExtensions(HKEY_CURRENT_USER,scriptExtensions,_countof(scriptExtensions),scriptClsid,false)))return hr;
     SHChangeNotify(SHCNE_ASSOCCHANGED,SHCNF_IDLIST,nullptr,nullptr);
     return S_OK;
