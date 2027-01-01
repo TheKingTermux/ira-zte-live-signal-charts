@@ -303,3 +303,257 @@ def get_or_create_windows_private_key(storage_path=None):
 
     _remove_plaintext_pem_after_verified_import()
     return persisted_key
+
+
+# ---------------------------------------------------------------------------
+# Personal signing identities
+# ---------------------------------------------------------------------------
+
+PERSONAL_IDENTITY_SCHEMA = "org.thekingtermux.tkt-personal-identity"
+PERSONAL_IDENTITY_VERSION = 1
+
+
+def _windows_dpapi_transform(data: bytes, decrypt: bool = False) -> bytes:
+    """Protect/unprotect bytes with the current Windows user's DPAPI scope."""
+    if os.name != "nt":
+        raise RuntimeError("DPAPI hanya tersedia pada Windows.")
+    import ctypes
+    from ctypes import wintypes
+
+    class DATA_BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_ubyte))]
+
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    crypt32.CryptProtectData.argtypes = [
+        ctypes.POINTER(DATA_BLOB), wintypes.LPCWSTR, ctypes.POINTER(DATA_BLOB),
+        wintypes.LPVOID, wintypes.LPVOID, wintypes.DWORD, ctypes.POINTER(DATA_BLOB),
+    ]
+    crypt32.CryptProtectData.restype = wintypes.BOOL
+    crypt32.CryptUnprotectData.argtypes = [
+        ctypes.POINTER(DATA_BLOB), ctypes.POINTER(wintypes.LPWSTR),
+        ctypes.POINTER(DATA_BLOB), wintypes.LPVOID, wintypes.LPVOID,
+        wintypes.DWORD, ctypes.POINTER(DATA_BLOB),
+    ]
+    crypt32.CryptUnprotectData.restype = wintypes.BOOL
+    kernel32.LocalFree.argtypes = [wintypes.HLOCAL]
+    kernel32.LocalFree.restype = wintypes.HLOCAL
+
+    source_buffer = (ctypes.c_ubyte * len(data)).from_buffer_copy(data)
+    source = DATA_BLOB(len(data), ctypes.cast(source_buffer, ctypes.POINTER(ctypes.c_ubyte)))
+    output = DATA_BLOB()
+    if decrypt:
+        ok = crypt32.CryptUnprotectData(
+            ctypes.byref(source), None, None, None, None, 0x1, ctypes.byref(output)
+        )
+    else:
+        ok = crypt32.CryptProtectData(
+            ctypes.byref(source), "IRA TKT personal signing identity",
+            None, None, None, 0x1, ctypes.byref(output)
+        )
+    if not ok:
+        raise OSError(ctypes.get_last_error(), "Windows DPAPI operation failed")
+    try:
+        return ctypes.string_at(output.pbData, output.cbData)
+    finally:
+        kernel32.LocalFree(output.pbData)
+
+
+def personal_identity_paths():
+    """Return the private DPAPI blob and public identity descriptor paths."""
+    if os.name != "nt":
+        raise RuntimeError(
+            "Secure personal identity provider belum tersedia pada platform ini; "
+            "backup tetap dapat dibuat tanpa signature."
+        )
+    root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    folder = root / "IRA ZTE Live Signal Charts"
+    return folder / "tkt_personal_identity.dpapi", folder / "tkt_personal_identity.json"
+
+
+def _atomic_private_write(path: Path, data: bytes):
+    import secrets
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temp = path.with_name(path.name + "." + secrets.token_hex(8) + ".tmp")
+    try:
+        with temp.open("xb") as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+    finally:
+        try:
+            temp.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def get_or_create_personal_identity(display_name: str | None = None):
+    """Return (private_key, public identity); private material is DPAPI-only."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    key_path, identity_path = personal_identity_paths()
+    if key_path.exists() != identity_path.exists():
+        raise RuntimeError(
+            "Identitas personal tidak lengkap. Pemulihan diperlukan; "
+            "kunci baru tidak akan dibuat otomatis agar fingerprint tidak berubah."
+        )
+
+    if key_path.exists():
+        private_raw = _windows_dpapi_transform(key_path.read_bytes(), decrypt=True)
+        private_key = Ed25519PrivateKey.from_private_bytes(private_raw)
+        identity = json.loads(identity_path.read_text(encoding="utf-8"))
+        fingerprint = public_key_fingerprint(private_key.public_key())
+        if identity.get("fingerprint") != fingerprint:
+            raise RuntimeError("Fingerprint identitas personal tidak cocok dengan private key.")
+        if identity.get("public_key") != _raw_public_bytes(private_key.public_key()).hex():
+            raise RuntimeError("Public key identitas personal tidak cocok.")
+        return private_key, identity
+
+    private_key = Ed25519PrivateKey.generate()
+    raw = private_key.private_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PrivateFormat.Raw,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
+    public_key = private_key.public_key()
+    name = str(display_name or os.environ.get("USERNAME") or os.environ.get("USER") or "Personal").strip()
+    name = name[:120] or "Personal"
+    identity = {
+        "schema": PERSONAL_IDENTITY_SCHEMA,
+        "version": PERSONAL_IDENTITY_VERSION,
+        "display_name": name,
+        "identity_type": "personal",
+        "algorithm": "Ed25519",
+        "fingerprint": public_key_fingerprint(public_key),
+        "public_key": _raw_public_bytes(public_key).hex(),
+    }
+    _atomic_private_write(key_path, _windows_dpapi_transform(raw))
+    _atomic_private_write(identity_path, canonical_json(identity) + b"\\n")
+    return private_key, identity
+
+
+def get_default_signing_identity():
+    """Prefer this owner's provisioned official key; otherwise use a personal key."""
+    if os.name != "nt":
+        raise RuntimeError("Secure signing provider belum tersedia pada platform ini.")
+    root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
+    official_path = root / "IRA ZTE Live Signal Charts" / "tkt_signing_key.dpapi"
+    legacy_pem = Path.home() / "IRA ZTE TKT Signing" / "TheKingTermux-TKT-PRIVATE.pem"
+    if official_path.exists() or legacy_pem.exists():
+        key = get_or_create_windows_private_key()
+        return key, {
+            "schema": PERSONAL_IDENTITY_SCHEMA,
+            "version": PERSONAL_IDENTITY_VERSION,
+            "display_name": OFFICIAL_PUBLISHER,
+            "identity_type": "official",
+            "algorithm": "Ed25519",
+            "fingerprint": public_key_fingerprint(key.public_key()),
+            "public_key": _raw_public_bytes(key.public_key()).hex(),
+        }
+    return get_or_create_personal_identity()
+
+
+def export_public_identity(identity=None, path=None):
+    """Export only public identity data; never export private key material."""
+    if identity is None:
+        _, identity = get_or_create_personal_identity()
+    public = {
+        "schema": PERSONAL_IDENTITY_SCHEMA,
+        "version": PERSONAL_IDENTITY_VERSION,
+        "display_name": str(identity.get("display_name") or "Personal")[:120],
+        "identity_type": "official" if identity.get("identity_type") == "official" else "personal",
+        "algorithm": "Ed25519",
+        "fingerprint": str(identity.get("fingerprint") or "").lower(),
+        "public_key": str(identity.get("public_key") or "").lower(),
+    }
+    try:
+        raw_key = bytes.fromhex(public["public_key"])
+        if len(raw_key) != 32 or hashlib.sha256(raw_key).hexdigest() != public["fingerprint"]:
+            raise ValueError
+    except Exception as exc:
+        raise ValueError("Public identity tidak valid.") from exc
+    encoded = canonical_json(public) + b"\\n"
+    if path is not None:
+        _atomic_private_write(Path(path), encoded)
+    return public
+
+
+def import_public_identity(source):
+    """Parse a public identity file/value. Importing does not automatically trust it."""
+    if isinstance(source, (str, Path)) and Path(source).is_file():
+        data = json.loads(Path(source).read_text(encoding="utf-8"))
+    elif isinstance(source, (bytes, bytearray)):
+        data = json.loads(bytes(source).decode("utf-8"))
+    elif isinstance(source, dict):
+        data = dict(source)
+    else:
+        raise ValueError("Sumber public identity tidak dikenal.")
+    if data.get("schema") != PERSONAL_IDENTITY_SCHEMA or data.get("algorithm") != "Ed25519":
+        raise ValueError("Format public identity tidak didukung.")
+    raw_key = bytes.fromhex(str(data.get("public_key") or ""))
+    fingerprint = hashlib.sha256(raw_key).hexdigest()
+    if len(raw_key) != 32 or fingerprint != str(data.get("fingerprint") or "").lower():
+        raise ValueError("Fingerprint public identity tidak cocok.")
+    return {
+        "schema": PERSONAL_IDENTITY_SCHEMA,
+        "version": PERSONAL_IDENTITY_VERSION,
+        "display_name": str(data.get("display_name") or "Personal")[:120],
+        "identity_type": "official" if data.get("identity_type") == "official" else "personal",
+        "algorithm": "Ed25519",
+        "fingerprint": fingerprint,
+        "public_key": raw_key.hex(),
+    }
+
+
+def revoke_trusted_publisher(fingerprint: str):
+    """Revoke a locally trusted personal key; the compiled-in official pin is immutable."""
+    normalized = str(fingerprint).lower().replace(":", "").strip()
+    if normalized == OFFICIAL_PUBLISHER_FINGERPRINT:
+        raise ValueError("Identitas publisher resmi yang dipin aplikasi tidak dapat dicabut.")
+    path = trusted_publisher_store_path()
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return False
+    except Exception as exc:
+        raise ValueError("Trust store rusak; tidak akan diubah.") from exc
+    entries = data.get("publishers", [])
+    kept = [item for item in entries if str(item.get("fingerprint", "")).lower().replace(":", "") != normalized]
+    if len(kept) == len(entries):
+        return False
+    data["publishers"] = kept
+    _atomic_private_write(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8") + b"\\n")
+    return True
+
+
+def list_trusted_identities():
+    """List trusted public identities without exposing any private-key material."""
+    path = trusted_publisher_store_path()
+    result = [{
+        "display_name": OFFICIAL_PUBLISHER,
+        "identity_type": "official",
+        "fingerprint": OFFICIAL_PUBLISHER_FINGERPRINT,
+        "pinned": True,
+    }]
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        for item in data.get("publishers", []):
+            if not isinstance(item, dict):
+                continue
+            fingerprint = str(item.get("fingerprint") or "").lower().replace(":", "")
+            if len(fingerprint) == 64 and all(ch in "0123456789abcdef" for ch in fingerprint):
+                if fingerprint == OFFICIAL_PUBLISHER_FINGERPRINT:
+                    continue
+                result.append({
+                    "display_name": str(item.get("label") or "Personal")[:120],
+                    "identity_type": "personal",
+                    "fingerprint": fingerprint,
+                    "pinned": False,
+                })
+    except FileNotFoundError:
+        pass
+    except Exception as exc:
+        raise ValueError("Trust store rusak; daftar identitas tidak dapat dibaca.") from exc
+    return result
