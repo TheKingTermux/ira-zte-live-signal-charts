@@ -11,7 +11,11 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
-import java.util.TimeZone
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
@@ -40,6 +44,7 @@ internal class TktAutoBackupWorker(
         // Verify the complete archive before it becomes part of the retention set.
         TktArchive.inspect(archive, TktIdentity.loadTrustedFingerprints(applicationContext))
 
+        val filesDir = applicationContext.filesDir
         val backupDir = File(filesDir, "auto-backups").apply { if (!exists() && !mkdirs()) error("Cannot create backup directory.") }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date(now))
         val target = File(backupDir, "IRA-ZTE-Auto-$stamp.tkt")
