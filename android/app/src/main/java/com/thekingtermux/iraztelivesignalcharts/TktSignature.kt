@@ -1,0 +1,79 @@
+package com.thekingtermux.iraztelivesignalcharts
+
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.signers.Ed25519Signer
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.MessageDigest
+
+/** Verifies TKT Ed25519 archive signatures; validity and publisher trust remain separate. */
+internal object TktSignature {
+    const val FORMAT = "tkt-ed25519-v1"
+    const val OFFICIAL_FINGERPRINT = "3913d3f1254af11e621f17807815e9d482454ab8270381c5eb40dd3f010a9df7"
+
+    data class Result(val status: String, val valid: Boolean, val trusted: Boolean, val fingerprint: String? = null, val reason: String? = null)
+
+    fun verify(metadata: JSONObject, manifest: JSONObject, signature: JSONObject?): Result {
+        if (signature == null) return Result("unsigned", false, false, reason = "Archive tidak memiliki signature.")
+        return try {
+            require(signature.optString("format") == FORMAT && signature.optString("algorithm") == "Ed25519") {
+                "Format atau algoritma signature tidak dikenal."
+            }
+            val publicKey = signature.optString("public_key").hex()
+            val signed = signature.optString("signature").hex()
+            require(publicKey.size == 32 && signed.size == 64) { "Panjang public key atau signature tidak valid." }
+            val fingerprint = MessageDigest.getInstance("SHA-256").digest(publicKey).hex()
+            require(fingerprint == signature.optString("signer_fingerprint")) { "Fingerprint public key tidak cocok." }
+            val signerMetadata = metadata.optJSONObject("signer")
+            if (signerMetadata != null) {
+                val declared = signerMetadata.optString("fingerprint").lowercase().replace(":", "")
+                require(declared == fingerprint) { "Fingerprint signer metadata tidak cocok." }
+                val identityType = signerMetadata.optString("identity_type")
+                require(identityType == "official" || identityType == "personal") { "Jenis signing identity tidak dikenal." }
+                if (identityType == "official") {
+                    require(fingerprint == OFFICIAL_FINGERPRINT) { "Metadata mengklaim publisher resmi tetapi fingerprint bukan kunci resmi." }
+                }
+            }
+            val verifier = Ed25519Signer()
+            verifier.init(false, Ed25519PublicKeyParameters(publicKey, 0))
+            val payload = signaturePayload(metadata, manifest)
+            verifier.update(payload, 0, payload.size)
+            require(verifier.verifySignature(signed)) { "Signature Ed25519 tidak valid." }
+            val trusted = fingerprint == OFFICIAL_FINGERPRINT
+            Result(if (trusted) "trusted" else "valid_untrusted", true, trusted, fingerprint)
+        } catch (error: Exception) {
+            Result("invalid", false, false, reason = error.message ?: "Verifikasi signature gagal.")
+        }
+    }
+
+    private fun signaturePayload(metadata: JSONObject, manifest: JSONObject): ByteArray {
+        val signedManifest = JSONObject(manifest.toString())
+        signedManifest.remove("encryption")
+        return "IRA-TKT-SIGNED-METADATA\u0000".toByteArray(Charsets.UTF_8) +
+            canonical(metadata).toByteArray(Charsets.UTF_8) + byteArrayOf(0) +
+            canonical(signedManifest).toByteArray(Charsets.UTF_8)
+    }
+
+    private fun canonical(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> {
+            val keys = mutableListOf<String>()
+            val iterator = value.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            keys.sorted().joinToString(",", "{", "}") { key ->
+                JSONObject.quote(key) + ":" + canonical(value.get(key))
+            }
+        }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { index -> canonical(value.get(index)) }
+        is String -> JSONObject.quote(value)
+        is Boolean, is Number -> value.toString()
+        else -> JSONObject.quote(value.toString())
+    }
+
+    private fun String.hex(): ByteArray {
+        require(length % 2 == 0 && matches(Regex("[0-9a-fA-F]*"))) { "Nilai hex signature tidak valid." }
+        return chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+    }
+
+    private fun ByteArray.hex(): String = joinToString("") { "%02x".format(it) }
+}
