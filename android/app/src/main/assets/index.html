@@ -1232,9 +1232,134 @@ Channel: — · Max. Association: —</div></div>
         }
         let wanOutageStartedAt=0,wanOutageReason='';
         try{wanOutageStartedAt=Number(localStorage.getItem('ira_wan_outage_started_at_v1'))||0;wanOutageReason=localStorage.getItem('ira_wan_outage_reason_v1')||'';}catch(_){}
-        function recordWanOutageStart(reason){if(wanOutageStartedAt)return;wanOutageStartedAt=Date.now();wanOutageReason=reason||'WAN tidak tersedia';try{localStorage.setItem('ira_wan_outage_started_at_v1',String(wanOutageStartedAt));localStorage.setItem('ira_wan_outage_reason_v1',wanOutageReason);}catch(_){}renderAutoReconnectHistory();}
-        function recordWanReconnect(){if(!wanOutageStartedAt)return;const endedAt=Date.now(),startedAt=wanOutageStartedAt,events=readLocalHistory('ira_auto_reconnect_history_v1');events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:endedAt-startedAt,reason:wanOutageReason||'WAN terputus'});writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));wanOutageStartedAt=0;wanOutageReason='';try{localStorage.removeItem('ira_wan_outage_started_at_v1');localStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}renderAutoReconnectHistory();}
+        let wanDiagnosticSequence=0,wanRecoveryLoginTimer=0,wanRecoveryLoginBusy=false;
+        const wanRecoveryLoginCallbacks=window.__wanRecoveryLoginCallbacks=window.__wanRecoveryLoginCallbacks||{};
+        function wanDiagnosticSnapshot(extra={}) {
+            return Object.assign({
+                tower_connected:wasConnected===true,
+                wan_connected:wasConnected===true&&wasInternetOk===true,
+                internet_ok:wasInternetOk===true,
+                connection:document.getElementById('status-conn')?.innerText||'unknown',
+                tower:document.getElementById('tower-status-val')?.innerText||'unknown',
+                internet:document.getElementById('internet-status-val')?.innerText||'unknown',
+                network_type:document.getElementById('info-nettype')?.innerText||'unknown',
+                signalbar:document.getElementById('info-signalbar')?.innerText||'unknown',
+                rsrp:document.getElementById('val-rsrp')?.innerText||'unknown',
+                rsrq:document.getElementById('val-rsrq')?.innerText||'unknown',
+                sinr:document.getElementById('val-sinr')?.innerText||'unknown',
+                pci:document.getElementById('info-pci')?.innerText||'unknown',
+                band:document.getElementById('info-band')?.innerText||'unknown'
+            },extra);
+        }
+        function recordWanDiagnosticEvent(event,details={}) {
+            const payload=Object.assign({event,timestamp:Date.now(),sequence:++wanDiagnosticSequence,
+                platform:'android',app_version:AndroidBridge?.getAppVersion?.()||'unknown',
+                snapshot:wanDiagnosticSnapshot()},details);
+            try {
+                if(window.AndroidBridge?.appendWanDiagnosticEvent) {
+                    const ok=window.AndroidBridge.appendWanDiagnosticEvent(JSON.stringify(payload));
+                    if(!ok)console.warn('WAN diagnostics Android write failed.');
+                }
+            } catch(error) { console.warn('WAN diagnostics persistence error:',error?.message||error); }
+        }
+        function autoLoginAfterWanRecovery() {
+            if(wanRecoveryLoginBusy)return;
+            if(Number(routerSessionExpiryAt||0)>Date.now()) {
+                recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'session_already_valid',session_state:'valid'});
+                return;
+            }
+            wanRecoveryLoginBusy=true;
+            recordWanDiagnosticEvent('auto_login_triggered',{trigger:'wan_recovery',result:'started',session_state:'expired_or_unknown'});
+            const finish=result=>{
+                wanRecoveryLoginBusy=false;
+                const ok=!!result?.success;
+                recordWanDiagnosticEvent(ok?'auto_login_succeeded':(result?.skipped?'auto_login_skipped':'auto_login_failed'),{
+                    trigger:'wan_recovery',result:ok?'success':(result?.skipped?'skipped':'failed'),
+                    failure:ok?null:String(result?.error||'Authentication failed').slice(0,400),
+                    session_state:ok?'valid':'invalid'
+                });
+                if(ok) {
+                    const timeout=normalizeRouterSessionTimeout(result.timeout);
+                    startRouterSessionKeeper(timeout);
+                    routerSessionFailureNotified=false;
+                    logRouterSessionDebugEvent('auto_login_success',timeout,'auto');
+                    playAlertSound('auth_auto_success');
+                } else if(!result?.skipped) logRouterSessionDebugEvent('auto_login_failed',0,'auto');
+            };
+            try {
+                if(window.AndroidBridge?.autoLoginRouterForRecoveryAsync) {
+                    const id=Date.now();
+                    wanRecoveryLoginCallbacks[id]=finish;
+                    window.AndroidBridge.autoLoginRouterForRecoveryAsync(id);
+                } else finish({success:false,error:'Auto-login bridge unavailable'});
+            } catch(error) { finish({success:false,error:error?.message||String(error)}); }
+        }
+        window.onWanRecoveryAutoLoginResult=function(id,result) {
+            const callback=wanRecoveryLoginCallbacks[id];
+            if(!callback)return;
+            delete wanRecoveryLoginCallbacks[id];
+            callback(result||{success:false,error:'Hasil auto-login kosong'});
+        };
+        function recordWanOutageStart(reason) {
+            if(wanOutageStartedAt)return;
+            wanOutageStartedAt=Date.now();wanOutageReason=reason||'WAN tidak tersedia';
+            try{localStorage.setItem('ira_wan_outage_started_at_v1',String(wanOutageStartedAt));localStorage.setItem('ira_wan_outage_reason_v1',wanOutageReason);}catch(_){}
+            recordWanDiagnosticEvent('outage_started',{reason:wanOutageReason,started_at:wanOutageStartedAt,status:'down'});
+            renderAutoReconnectHistory();
+        }
+        function recordWanReconnect(){
+            if(!wanOutageStartedAt)return;
+            const endedAt=Date.now(),startedAt=wanOutageStartedAt,duration=endedAt-startedAt;
+            const events=readLocalHistory('ira_auto_reconnect_history_v1');
+            events.unshift({started_at:startedAt,ended_at:endedAt,duration_ms:duration,reason:wanOutageReason||'WAN terputus'});
+            writeLocalHistory('ira_auto_reconnect_history_v1',events.slice(0,100));
+            recordWanDiagnosticEvent('recovery_confirmed',{reason:wanOutageReason||'WAN terputus',started_at:startedAt,ended_at:endedAt,duration_ms:duration,status:'recovered'});
+            wanOutageStartedAt=0;wanOutageReason='';
+            try{localStorage.removeItem('ira_wan_outage_started_at_v1');localStorage.removeItem('ira_wan_outage_reason_v1');}catch(_){}
+            renderAutoReconnectHistory();
+            if(wanRecoveryLoginTimer)clearTimeout(wanRecoveryLoginTimer);
+            wanRecoveryLoginTimer=setTimeout(()=>{
+                wanRecoveryLoginTimer=0;
+                if(wasConnected===true&&wasInternetOk===true)autoLoginAfterWanRecovery();
+                else recordWanDiagnosticEvent('auto_login_skipped',{trigger:'wan_recovery',result:'connection_not_stable',status:'recheck_failed'});
+            },12000);
+        }
         function renderAutoReconnectHistory(){const target=document.getElementById('insight-reconnect-history');if(!target)return;const lines=readLocalHistory('ira_auto_reconnect_history_v1').slice(0,6).map(v=>new Date(v.ended_at).toLocaleString('id-ID')+' · Pulih setelah '+formatDurationMs(v.duration_ms)+' · '+(v.reason||'WAN outage'));if(wanOutageStartedAt)lines.unshift('WAN TERPUTUS · '+(wanOutageReason||'Gangguan koneksi')+' · berlangsung '+formatDurationMs(Date.now()-wanOutageStartedAt));target.textContent=lines.join('\n')||'Belum ada gangguan WAN yang tercatat.';}
+
+        const DAILY_UPTIME_KEY='ira_daily_uptime_history_v1',DAILY_UPTIME_DAYS=14,DAILY_UPTIME_MAX_GAP_MS=120000;
+        let dailyUptimeLastSampleAt=0;
+        let dailyUptimeHistory=readLocalHistory(DAILY_UPTIME_KEY).filter(item=>item&&/^\\d{4}-\\d{2}-\\d{2}$/.test(String(item.day||''))).slice(-DAILY_UPTIME_DAYS);
+        let dailyUptimeSaveTimer=0;
+        function dailyUptimeDateParts(timestamp) {
+            const parts=new Intl.DateTimeFormat('en-CA',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(timestamp));
+            const values=Object.fromEntries(parts.map(part=>[part.type,part.value]));
+            return {key:values.year+'-'+values.month+'-'+values.day,
+                nextMidnight:new Date(Number(values.year),Number(values.month)-1,Number(values.day)+1).getTime()};
+        }
+        function recordDailyUptimeSample(towerConnected,internetConnected,now=Date.now()) {
+            if(typeof towerConnected!=='boolean'||typeof internetConnected!=='boolean'||!Number.isFinite(now))return;
+            if(!dailyUptimeLastSampleAt){dailyUptimeLastSampleAt=now;return;}
+            const elapsed=now-dailyUptimeLastSampleAt,start=dailyUptimeLastSampleAt;
+            dailyUptimeLastSampleAt=now;
+            if(elapsed<=0||elapsed>DAILY_UPTIME_MAX_GAP_MS)return;
+            const isUp=towerConnected&&internetConnected;
+            let cursor=start;
+            while(cursor<now) {
+                const day=dailyUptimeDateParts(cursor);
+                const segment=Math.max(0,Math.min(now,day.nextMidnight)-cursor);
+                if(!segment)break;
+                let record=dailyUptimeHistory.find(item=>item.day===day.key);
+                if(!record){record={day:day.key,up_ms:0,down_ms:0,samples:0};dailyUptimeHistory.push(record);}
+                record[isUp?'up_ms':'down_ms']+=segment;record.samples++;cursor+=segment;
+            }
+            dailyUptimeHistory.sort((a,b)=>a.day.localeCompare(b.day));
+            dailyUptimeHistory=dailyUptimeHistory.slice(-DAILY_UPTIME_DAYS);
+            try{localStorage.setItem(DAILY_UPTIME_KEY,JSON.stringify(dailyUptimeHistory));}catch(error){console.warn('Daily uptime cache:',error);}
+            if(!dailyUptimeSaveTimer)dailyUptimeSaveTimer=setTimeout(()=>{
+                dailyUptimeSaveTimer=0;
+                if(historyFileLoaded)persistHistoryFile();
+            },60000);
+        }
 
         function saveSpeedBenchmark(status){const r=status?.results||{},num=v=>v===undefined||v===null||!Number.isFinite(Number(v))?null:Number(v),item={timestamp:Date.now(),server:status?.servers?.download||status?.servers?.latency||'',download:num(r.download?.avg),upload:num(r.upload?.avg),latency:num(r.latency?.avg),jitter:num(r.latency?.jitter)};if(![item.download,item.upload,item.latency].some(v=>v!==null))return;const h=readLocalHistory('ira_speed_benchmark_history_v1');h.unshift(item);writeLocalHistory('ira_speed_benchmark_history_v1',h.slice(0,50));renderSpeedBenchmarkHistory();}
         function renderSpeedBenchmarkHistory() {
@@ -3153,6 +3278,7 @@ Channel: — · Max. Association: —</div></div>
             // Keep the visible state tied to the debounced state, not one transient request.
             const isConnected = wasConnected === true;
             const internetOk = isConnected && wasInternetOk === true;
+            recordDailyUptimeSample(isConnected,internetOk,Date.now());
 
             if (!isConnected) {
                 towerStatusEl.innerText = 'Terputus';
