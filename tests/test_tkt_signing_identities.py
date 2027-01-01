@@ -39,6 +39,30 @@ class TktPersonalIdentityTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "tidak lengkap"):
                     tkt_signing.get_or_create_personal_identity()
 
+    def test_personal_fallback_is_visibly_distinguished_from_official_publisher(self):
+        key = Ed25519PrivateKey.generate()
+        identity = {
+            "schema": tkt_signing.PERSONAL_IDENTITY_SCHEMA,
+            "version": tkt_signing.PERSONAL_IDENTITY_VERSION,
+            "display_name": tkt_signing.OFFICIAL_PUBLISHER,
+            "identity_type": "personal",
+            "algorithm": "Ed25519",
+            "fingerprint": tkt_signing.public_key_fingerprint(key.public_key()),
+            "public_key": tkt_signing._raw_public_bytes(key.public_key()).hex(),
+        }
+        with patch.object(tkt_signing.os, "name", "nt"), \
+             patch.object(tkt_signing, "get_or_create_windows_private_key",
+                          side_effect=RuntimeError("Kunci TKT lokal bukan kunci resmi TheKingTermux.")), \
+             patch.object(tkt_signing, "get_or_create_personal_identity",
+                          return_value=(key, identity)):
+            selected_key, selected = tkt_signing.get_default_signing_identity()
+        self.assertIs(selected_key, key)
+        self.assertEqual(selected["identity_type"], "personal")
+        self.assertEqual(selected["display_name"], tkt_signing.OFFICIAL_PUBLISHER + " (Personal)")
+        self.assertEqual(selected["_selection_warning"],
+                         "legacy_key_not_official_personal_identity_selected")
+        self.assertEqual(identity["display_name"], tkt_signing.OFFICIAL_PUBLISHER)
+
     def test_public_identity_export_import_and_fingerprint_validation(self):
         key = Ed25519PrivateKey.generate()
         identity = {
