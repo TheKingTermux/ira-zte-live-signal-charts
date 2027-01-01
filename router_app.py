@@ -925,6 +925,11 @@ Channel: — · Max. Association: —</div></div>
                             <div class="text-[11px] font-bold text-cyan-300 mb-1">Informasi Release</div>
                             <p id="about-update-details" class="text-[10px] text-slate-400">Belum ada informasi release.</p>
                             <div id="release-notes" class="hidden mt-2"></div>
+
+                        <div class="border-t border-slate-800 pt-3 mt-3">
+                            <div class="flex items-center justify-between gap-2"><div><div class="text-[11px] font-bold text-cyan-300">📚 Changelog Center</div><p class="text-[9px] text-slate-500">Semua build Beta/Stable, fitur baru, perubahan, dan perbaikan.</p></div><button onclick="loadReleaseHistory()" class="shrink-0 bg-slate-800 text-slate-200 text-[10px] font-semibold px-3 py-2 rounded-lg">Muat Riwayat</button></div>
+                            <div id="release-history" class="mt-2 space-y-2"><p class="text-[10px] text-slate-500">Tekan “Muat Riwayat” untuk melihat release dan build CI.</p></div>
+                        </div>
                         </div>
                     </div>
                 </div>
@@ -3311,6 +3316,43 @@ Channel: — · Max. Association: —</div></div>
                 result.intro.push(line);
             });
             return result;
+        }
+
+
+        // Changelog Center: release notes and CI build history from the public repository.
+        function renderReleaseHistory(result) {
+            const root=document.getElementById('release-history'); if(!root)return; root.textContent='';
+            const add=(tag,cls,value,parent=root)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(value!=null)n.textContent=String(value);parent.appendChild(n);return n;};
+            if(!result||!result.success){add('p','text-[10px] text-orange-300',result?.error||'Riwayat build tidak dapat dimuat.');return;}
+            const releases=Array.isArray(result.releases)?result.releases:[], builds=Array.isArray(result.builds)?result.builds:[];
+            add('p','text-[10px] text-slate-400',releases.length+' release · '+builds.length+' build CI tercatat');
+            if(result.builds_error)add('p','text-[10px] text-orange-300','Riwayat build CI: '+result.builds_error);
+            add('h4','text-[11px] font-bold text-cyan-300 mt-3','📦 Semua Release & Perubahan');
+            if(!releases.length)add('p','text-[10px] text-slate-500','Belum ada release.');
+            releases.forEach(info=>{
+                const card=add('details','rounded-lg border border-slate-800 bg-slate-950/60 p-2 mb-2');
+                const summary=add('summary','cursor-pointer flex flex-wrap justify-between gap-2');
+                add('span','text-[11px] font-bold text-slate-200',info.name||info.tag_name||'Release',summary);
+                add('span','text-[9px] text-cyan-300',(info.prerelease?'BETA':'STABLE')+' · '+(info.tag_name||''),summary);
+                add('div','text-[9px] text-slate-500 mt-1',formatReleaseDate(info.published_at),card);
+                const parsed=parseReleaseNotes(info.body||'');
+                if(parsed.total){RELEASE_GROUPS.forEach(group=>{const items=parsed.groups[group.key]||[];if(!items.length)return;add('div','text-[10px] font-bold mt-2 '+group.cls,group.icon+' '+group.title+' · '+items.length,card);const ul=add('ul','list-disc pl-4 text-[10px] text-slate-300 space-y-1 mt-1','',card);items.forEach(item=>add('li','',item.text+(item.ref?' '+item.ref:''),ul));});}
+                else add('p','text-[10px] text-slate-400 mt-2',String(info.body||'Rilis ini tidak mencantumkan rincian perubahan.').trim(),card);
+                if(info.assets?.length)add('div','text-[9px] text-slate-500 mt-2','Artifact: '+info.assets.map(a=>a.name).join(' · '),card);
+                if(info.html_url){const a=add('a','text-[10px] text-cyan-400 underline mt-2','Buka release di GitHub ↗',card);a.href=info.html_url;a.target='_blank';a.rel='noopener noreferrer';}
+            });
+            add('h4','text-[11px] font-bold text-cyan-300 mt-4','🧪 Riwayat Build CI');
+            if(!builds.length)add('p','text-[10px] text-slate-500','Belum ada build CI yang ditemukan.');
+            builds.forEach(build=>{const row=add('div','rounded-lg border border-slate-800 bg-slate-950/50 p-2 mb-1');add('div','text-[10px] font-semibold text-slate-200',(build.display_title||build.name||'Build')+' · #'+(build.run_number||'?'),row);add('div','text-[9px] text-slate-400 mt-1',(build.conclusion||build.status||'UNKNOWN').toUpperCase()+' · '+formatReleaseDate(build.created_at)+' · '+(build.event||'workflow'),row);if(build.html_url){const a=add('a','text-[9px] text-cyan-400 underline','Lihat log build ↗',row);a.href=build.html_url;a.target='_blank';a.rel='noopener noreferrer';}});
+            if(result.actions_url){const a=add('a','inline-block text-[10px] text-cyan-400 underline mt-2','Buka seluruh GitHub Actions ↗');a.href=result.actions_url;a.target='_blank';a.rel='noopener noreferrer';}
+        }
+        window.renderReleaseHistoryFromAndroid=renderReleaseHistory;
+        async function loadReleaseHistory(){
+            const root=document.getElementById('release-history');if(root)root.textContent='Memuat riwayat release dan build…';
+            try{if(window.AndroidBridge&&typeof window.AndroidBridge.getReleaseHistory==='function'){window.AndroidBridge.getReleaseHistory();return;}
+                const api=window.pywebview&&window.pywebview.api;if(!api||typeof api.get_release_history!=='function')throw new Error('Bridge riwayat build belum tersedia.');
+                renderReleaseHistory(await api.get_release_history());
+            }catch(e){renderReleaseHistory({success:false,error:e?.message||String(e)});}
         }
 
         function openExternalLink(url) {
@@ -9097,6 +9139,52 @@ class Api:
             reverse=True,
         )
         return candidates[0]
+
+    @_record_failures("changelog")
+    def get_release_history(self):
+        """Return public release notes and /build workflow history; never includes private data."""
+        headers = {"Accept": "application/vnd.github+json", "User-Agent": "IRA-ZTE-Live-Signal-Charts"}
+        result = {"success": True, "releases": [], "builds": [], "builds_error": None,
+                  "actions_url": f"https://github.com/{GITHUB_REPOSITORY}/actions"}
+        try:
+            for page in range(1, 21):
+                response = requests.get(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/releases?per_page=100&page={page}", headers=headers, timeout=(3, 10))
+                response.raise_for_status()
+                batch = response.json()
+                if not isinstance(batch, list): raise RuntimeError("Respons GitHub Releases tidak valid.")
+                for item in batch:
+                    if not isinstance(item, dict) or item.get("draft"): continue
+                    result["releases"].append({
+                        "tag_name": str(item.get("tag_name") or ""), "name": str(item.get("name") or ""),
+                        "body": str(item.get("body") or ""), "published_at": item.get("published_at") or item.get("created_at"),
+                        "html_url": str(item.get("html_url") or ""), "prerelease": bool(item.get("prerelease")),
+                        "assets": [{"name": str(a.get("name") or ""), "size": int(a.get("size") or 0),
+                                    "download_count": int(a.get("download_count") or 0)}
+                                   for a in (item.get("assets") or []) if isinstance(a, dict)]})
+                if len(batch) < 100: break
+            for page in range(1, 21):
+                try:
+                    response = requests.get(f"https://api.github.com/repos/{GITHUB_REPOSITORY}/actions/workflows/release-command.yml/runs?per_page=100&page={page}", headers=headers, timeout=(3, 10))
+                    response.raise_for_status()
+                    payload = response.json()
+                    batch = payload.get("workflow_runs", []) if isinstance(payload, dict) else []
+                    if not isinstance(batch, list): raise RuntimeError("Respons riwayat workflow tidak valid.")
+                    for run in batch:
+                        if not isinstance(run, dict): continue
+                        result["builds"].append({
+                            "name": str(run.get("name") or ""), "display_title": str(run.get("display_title") or run.get("name") or ""),
+                            "run_number": run.get("run_number"), "event": str(run.get("event") or ""),
+                            "status": str(run.get("status") or ""), "conclusion": run.get("conclusion"),
+                            "created_at": run.get("created_at"), "html_url": str(run.get("html_url") or ""),
+                            "head_sha": str(run.get("head_sha") or "")[:12]})
+                    if len(batch) < 100: break
+                except Exception as error:
+                    result["builds_error"] = f"{type(error).__name__}: {error}"
+                    break
+        except Exception as error:
+            return {"success": False, "error": f"{type(error).__name__}: {error}"}
+        result["total"] = len(result["releases"])
+        return result
 
     @staticmethod
     def _running_app_kind():
