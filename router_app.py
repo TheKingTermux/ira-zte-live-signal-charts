@@ -1099,6 +1099,16 @@ Channel: — · Max. Association: —</div></div>
     </div>
 
     <script>
+        // Force every browser-localized date/time display to WIB, independent of OS timezone.
+        (function(){
+            const zone = 'Asia/Jakarta';
+            for (const method of ['toLocaleString','toLocaleDateString','toLocaleTimeString']) {
+                const original = Date.prototype[method];
+                Date.prototype[method] = function(locales, options) {
+                    return original.call(this, locales || 'id-ID', {...(options || {}), timeZone: zone});
+                };
+            }
+        })();
         window.__iraStartupEvents = window.__iraStartupEvents || [];
         window.__iraReportStartup = function(kind, detail) {
             const item = { kind: String(kind || 'event').slice(0, 80), detail: String(detail || '').slice(0, 1200) };
@@ -2704,7 +2714,7 @@ Channel: — · Max. Association: —</div></div>
                 if (!status || !status.success) throw new Error(status?.error || 'Status backup tidak tersedia.');
                 const task = status.task?.success ? 'Terjadwal' : 'Belum terjadwal';
                 const last = status.last_backup_at || 'Belum ada';
-                const next = status.next_due_epoch ? new Date(status.next_due_epoch * 1000).toLocaleString() : 'Menunggu backup pertama';
+                const next = status.next_due_epoch ? new Date(status.next_due_epoch * 1000).toLocaleString('id-ID') + ' WIB' : 'Menunggu backup pertama';
                 if (node) node.textContent = 'Terakhir: ' + last + ' · Berikutnya: ' + next + ' · Tersimpan: ' + status.automatic_count + '/7 · Task Scheduler: ' + task + (status.task?.error || status.schedule_error ? ' · Jadwal: ' + (status.task?.error || status.schedule_error) : '') + (status.retention_error ? ' · Retensi: ' + status.retention_error : '') + (status.last_error ? ' · Backup error: ' + status.last_error : '');
                 const location = document.getElementById('backup-auto-location');
                 if (location) location.textContent = status.automatic_directory || '';
@@ -4005,7 +4015,7 @@ persistHistoryFile(true);
                 const pcis = new Set(signalHistory.map(x => x.pci).filter(Boolean));
                 if (pcis.size > 1) score.handover += 2;
             }
-            const hour = new Date().getHours();
+            const hour = Number(new Intl.DateTimeFormat('en-US', {hour:'2-digit', hourCycle:'h23', timeZone:'Asia/Jakarta'}).format(new Date()));
             if (hour < 5) score.maintenance += 2;
             if (hour >= 11 && hour < 16) score.overheat += 1;
             return rankCauses(TOWER_CAUSES, score, summary, note);
@@ -5933,7 +5943,7 @@ def _write_startup_log(event, detail=""):
         log_path.parent.mkdir(parents=True, exist_ok=True)
         safe_detail = str(detail or "").replace("\r", " ").replace("\n", " | ")[:1800]
         with log_path.open("a", encoding="utf-8") as stream:
-            stream.write(f"{datetime.now().astimezone().isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\n")
+            stream.write(f"{datetime.now(timezone(timedelta(hours=7))).isoformat(timespec='seconds')} | {str(event)[:100]} | {safe_detail}\n")
     except Exception:
         pass
 
@@ -7017,7 +7027,7 @@ class Api:
     def backup_export_dialog(self, categories_json="[]", encrypted=False, password=""):
         try:
             categories = self._backup_categories(categories_json)
-            filename = "IRA-ZTE-Backup-" + datetime.now().strftime("%Y-%m-%d-%H%M%S") + ".tkt"
+            filename = "IRA-ZTE-Backup-" + datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d-%H%M%S") + "-WIB.tkt"
             windows = getattr(webview, "windows", None) or []
             if not windows:
                 return {"success": False, "error": "Jendela aplikasi belum siap."}
@@ -7302,7 +7312,7 @@ class Api:
                 exists = path.is_file()
                 stat = path.stat() if exists else None
                 size = stat.st_size if stat else None
-                modified = datetime.fromtimestamp(stat.st_mtime, timezone.utc).astimezone().isoformat(timespec="seconds") if stat else None
+                modified = datetime.fromtimestamp(stat.st_mtime, timezone(timedelta(hours=7))).isoformat(timespec="seconds") if stat else None
             except OSError:
                 exists, size, modified = False, None, None
             self._errors.add(
@@ -7530,7 +7540,7 @@ class Api:
                 size_bytes = stat.st_size
                 modified_at = datetime.fromtimestamp(
                     stat.st_mtime, timezone.utc
-                ).astimezone().isoformat(timespec="seconds")
+                ).astimezone(timezone(timedelta(hours=7))).isoformat(timespec="seconds")
                 verified_quality_count = len(verified_data.get("quality_score_history", []))
                 verified_signal_count = len(verified_data.get("signal_history", []))
 
