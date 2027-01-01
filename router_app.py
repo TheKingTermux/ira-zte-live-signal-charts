@@ -5616,10 +5616,23 @@ reconcileUsageCounters({
         function formatWibDateTime(value = new Date()) {
             const date = value instanceof Date ? value : new Date(value);
             if (Number.isNaN(date.getTime())) return '';
-            return new Intl.DateTimeFormat('id-ID', {
-                timeZone: 'Asia/Jakarta', day: '2-digit', month: 'long', year: 'numeric',
-                hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23'
+            const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+            const localParts = new Intl.DateTimeFormat('id-ID', {
+                day:'2-digit', month:'short', year:'numeric', hour:'2-digit',
+                minute:'2-digit', second:'2-digit', hourCycle:'h23'
+            }).format(date).replace(',', '');
+            let label = zone;
+            if (zone === 'Asia/Jakarta') label = 'WIB';
+            else if (zone === 'Asia/Makassar' || zone === 'Asia/Ujung_Pandang') label = 'WITA';
+            else if (zone === 'Asia/Jayapura') label = 'WIT';
+            else label = new Intl.DateTimeFormat('en-US', {timeZoneName:'short'}).formatToParts(date).find(x => x.type === 'timeZoneName')?.value || zone;
+            const local = localParts + ' ' + label;
+            if (label === 'WIB') return local;
+            const wib = new Intl.DateTimeFormat('id-ID', {
+                timeZone:'Asia/Jakarta', day:'2-digit', month:'short', year:'numeric',
+                hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
             }).format(date).replace(',', '') + ' WIB';
+            return local + ' | ' + wib;
         }
 
         const diagnosticErrors = [];
