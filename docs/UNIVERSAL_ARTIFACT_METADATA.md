@@ -70,14 +70,14 @@ The canonical JSON representation uses schema `org.thekingtermux.artifact-metada
 One canonical object is produced at build time and adapted without changing its meaning:
 
 - Windows PE (.exe/.dll): VERSIONINFO string fields for Author/Owner, Title, Subject, Created, Modified, Keywords, Copyright, Archive ID, Signature Status, and Trust Status; Authenticode signature verification remains authoritative for PE signing/trust.
-- .tkt: canonical metadata JSON plus detached signature; unencrypted archives expose metadata to the Windows Shell Property Handler. Encrypted archives require an authenticated public metadata header if Windows Details must show metadata without a password.
+- .tkt: canonical metadata JSON plus detached Ed25519 signature; encrypted archives retain a safe public metadata projection in the envelope header. The application reads and verifies these fields internally; Windows Explorer Details integration is intentionally not used.
 - Android APK: Android manifest/package metadata plus APK signing-certificate verification; a canonical metadata asset is included for fields not represented by the manifest.
 - Python (.py): canonical metadata sidecar/embedded declaration for scripts and distribution metadata for packages; no claim that Windows Explorer reads arbitrary Python comments as file properties.
 - Other scripts/artifacts: canonical JSON sidecar named `<artifact>.metadata.json` unless the format has a native metadata mechanism.
 
 ## Windows Explorer Details
 
-A native Windows Shell Property Handler exposes canonical properties for `.tkt`, `.apk`, and supported first-party scripts. PE `.exe`/`.dll` files use VERSIONINFO resources and a live WinVerifyTrust check. The handler must not report a TKT signature as valid or trusted from self-declared JSON fields; without native Ed25519 verification it reports `present-unverified` / `unknown`. Custom Owner, Archive ID, Signature Status, and Trust Status descriptions are registered from the property schema.
+Windows Explorer Shell Property Handler integration is not installed for `.tkt`; doing so requires a machine-wide HKLM registration and administrator elevation on supported Windows versions. The application does not request UAC for this feature. TKT metadata, manifest checksums, Ed25519 signature verification, and publisher-trust evaluation remain available inside the application. PE `.exe`/`.dll` files continue to use embedded VERSIONINFO resources and Authenticode verification.
 
 ## Compatibility and rollout
 
@@ -93,8 +93,7 @@ A native Windows Shell Property Handler exposes canonical properties for `.tkt`,
 - `scripts/generate_artifact_metadata.py --file <path>` creates a canonical sidecar for one file.
 - `scripts/generate_source_metadata.py --root <repo>` creates adjacent `<filename>.metadata.json` sidecars for supported source files. The Windows handler reads these for `.py`, `.ps1`, `.psm1`, `.bat`, `.cmd`, `.sh`, `.kt`, `.kts`, `.cpp`, `.h`, `.hpp`, `.c`, `.cs`, `.js`, `.ts`, `.java`, `.go`, `.rs`, `.rb`, `.php`, `.sql`, `.swift`, `.lua`, `.dart`, `.vue`, `.svelte`, `.jsx`, `.tsx`, `.gradle`, `.yml`, `.yaml`, `.toml`, `.ini`, `.cfg`, `.properties`, `.iss`, `.def`, `.rc`, `.md`, `.html`, `.css`, `.json`, `.txt`, `.patch`, `.diff`, `.lock`, `.xml`, and `.apk`.
 - `scripts/make_version_info.py` generates EXE VERSIONINFO; `scripts/make_pe_resource.py` generates native PE VERSIONINFO for DLL/EXE resources.
-- `windows/tkt_property_handler.cpp` implements a per-user COM `IPropertyStore` handler. The app copies the signed DLL to a stable LocalAppData path and registers it for the current user. Custom Archive ID, Signature Status, and Trust Status property descriptions are registered from `windows/tkt_property_schema.xml`.
-- Unencrypted `.tkt` files store `metadata.json` as the first uncompressed ZIP entry for Explorer. Encrypted `.tkt` files expose only the non-secret `public_metadata` header; Explorer deliberately reports signature as `present-unverified` and trust as `unknown` because the header is not authenticated until decryption. The app verifies AES-GCM before trusting any protected metadata.
+- `.tkt` files store canonical metadata inside the archive (`metadata.json` for unencrypted archives and a safe `public_metadata` projection in encrypted envelopes). The app verifies AES-GCM and the Ed25519 signature before treating protected metadata as authenticated. Explorer Details integration is intentionally disabled; no UAC or registry changes are performed for `.tkt`.
 - APK builds embed `assets/artifact-metadata.json`; the Android runtime independently compares the installed APK signer SHA-256 fingerprint with the embedded signer and reports `valid` or `invalid`. The post-build `.apk.metadata.json` sidecar reuses the embedded Archive ID and records the verified signature. Publisher trust remains `unknown` without an independent trust anchor.
 - Windows EXE/DLL sidecars reuse the Archive ID from their embedded VERSIONINFO resource; Explorer independently evaluates Authenticode validity and local Windows trust with WinVerifyTrust. A cryptographically valid self-signed signature can therefore correctly show `valid` + `untrusted`.
 
@@ -110,7 +109,7 @@ A first-party signature can be cryptographically valid while its publisher is no
 
 ## Validation status
 
-The native handler is compiled by the PR Windows CI job. A successful compile is necessary but is not proof that Windows Explorer renders every custom property on every Windows build; Explorer Details/runtime registration must still be checked on a real Windows desktop before declaring the feature production-verified.
+TKT Explorer Details integration is intentionally out of scope. No machine-wide handler registration, UAC prompt, or registry mutation is performed. The canonical metadata remains embedded and is validated through archive parsing, checksum verification, Ed25519 signature verification, and the in-app backup preview.
 
 
 ## First-party repository rollout
