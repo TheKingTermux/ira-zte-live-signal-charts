@@ -2891,6 +2891,7 @@ Channel: — · Max. Association: —</div></div>
                     const trusted = await api.backup_identity_trust_pending(entered);
                     if (trusted?.success) {
                         const identityName = String(identity.display_name || identity.name || 'Personal').trim();
+                        if (window.__iraReportStartup) window.__iraReportStartup('tkt_identity_trusted_ui', 'Identity berhasil dipercaya: ' + identityName);
                         await loadTktIdentityStatus();
                         await showTktConfirmModal({
                             title: 'IDENTITY BERHASIL DIPERCAYA',
@@ -2902,6 +2903,7 @@ Channel: — · Max. Association: —</div></div>
                     }
                     const trustError = String(trusted?.error || 'Trust identity gagal.');
                     if (/fingerprint.*(tidak cocok|tidak sesuai)|konfirmasi.*tidak cocok/i.test(trustError)) {
+                        if (window.__iraReportStartup) window.__iraReportStartup('tkt_identity_fingerprint_mismatch', 'Fingerprint konfirmasi tidak cocok; identitas tetap pending dan dialog verifikasi diulang.');
                         const retry = await showTktConfirmModal({
                             title: 'FINGERPRINT TIDAK COCOK',
                             message: 'Fingerprint yang dimasukkan tidak sama dengan fingerprint identity yang diimpor. Identity belum dipercaya. Periksa kembali fingerprint, lalu coba lagi.',
@@ -3109,6 +3111,7 @@ Channel: — · Max. Association: —</div></div>
                     overlay.setAttribute('aria-hidden', 'true');
                     try { window.sessionStorage.removeItem('ira_splash_seen'); } catch (_) {}
                     try {
+                        if (window.__iraReportStartup) window.__iraReportStartup('backup_restart_requested', 'Countdown selesai; meminta reload HTML aplikasi untuk memperbarui status cadangan.');
                         const reloadResult = await api.reload_application();
                         if (!reloadResult?.success) throw new Error(reloadResult?.error || 'Restart aplikasi gagal.');
                         resolve(true);
