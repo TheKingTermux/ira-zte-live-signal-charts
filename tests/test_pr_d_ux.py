@@ -53,6 +53,19 @@ class PrDUxIntegrationTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, SOURCE)
 
+    def test_dashboard_defaults_and_all_accordion_titles_remain_available(self):
+        for marker in (
+            "accordions:{signalCharts:true,internetPing:true,towerNetwork:true,routerAdditional:false,signalCriteria:false}",
+            "internetPing:{widget:'internetPing'",
+            "makeHeader(ping,'internetPing','INTERNET PING')",
+            "{key:'internetPing',label:'Internet Ping'}",
+            "['signalCharts','internetPing','towerNetwork','routerAdditional','signalCriteria']",
+            "All dashboard section titles remain visible",
+            "visibility:visible!important",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, SOURCE)
+
     def test_remote_or_notification_text_is_rendered_as_text(self):
         self.assertIn("title.textContent=n.title", SOURCE)
         self.assertIn("detail.textContent=n.message", SOURCE)
