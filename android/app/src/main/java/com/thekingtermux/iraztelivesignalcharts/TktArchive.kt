@@ -180,6 +180,27 @@ internal object TktArchive {
         require(metadata.optString("app_name") == "IRA ZTE Live Signal Charts") {
             "Metadata aplikasi tidak valid."
         }
+        if (metadata.has("schema")) {
+            require(metadata.optString("schema") == "org.thekingtermux.artifact-metadata" &&
+                metadata.optInt("schema_version", -1) == 1) { "Artifact metadata schema tidak didukung." }
+            for (field in listOf("author", "owner", "title", "subject", "created", "modified", "copyright", "archive_id")) {
+                require(metadata.optString(field).isNotBlank()) { "Metadata $field wajib diisi." }
+            }
+            require(metadata.optJSONArray("keywords") != null) { "Metadata keywords tidak valid." }
+            val signatureMetadata = metadata.optJSONObject("signature")
+                ?: throw IllegalArgumentException("Metadata signature tidak valid.")
+            val trustMetadata = metadata.optJSONObject("trust")
+                ?: throw IllegalArgumentException("Metadata trust tidak valid.")
+            require(signatureMetadata.optString("status") in setOf("unsigned", "present", "present-unverified", "valid", "invalid", "unsupported")) {
+                "Status signature metadata tidak valid."
+            }
+            require(trustMetadata.optString("status") in setOf("trusted", "untrusted", "unknown", "not_applicable")) {
+                "Status trust metadata tidak valid."
+            }
+            if (signatureMetadata.optString("status") != "valid") {
+                require(trustMetadata.optString("status") != "trusted") { "Signature non-valid tidak boleh dipercaya." }
+            }
+        }
         for ((field, limit) in listOf("author" to 120, "description" to 1000, "archive_id" to 80)) {
             require(metadata.optString(field).length <= limit) { "Metadata $field tidak valid." }
         }
