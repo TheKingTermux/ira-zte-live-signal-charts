@@ -55,9 +55,9 @@ internal object AndroidTktBackup {
         } ?: zip
         // The writer's output must pass the same reader before it is offered to the user.
         if (encrypted.firstBytesAreEncrypted()) {
-            TktArchive.inspect(TktEncryption.decrypt(encrypted, requireNotNull(password).toCharArray()))
+            TktArchive.inspect(TktEncryption.decrypt(encrypted, requireNotNull(password).toCharArray()), TktIdentity.loadTrustedFingerprints(context))
         } else {
-            TktArchive.inspect(encrypted)
+            TktArchive.inspect(encrypted, TktIdentity.loadTrustedFingerprints(context))
         }
         return encrypted
     }
@@ -81,7 +81,7 @@ internal object AndroidTktBackup {
             require(!password.isNullOrEmpty()) { "Backup terenkripsi. Masukkan password backup." }
             TktEncryption.decrypt(raw, password.toCharArray())
         } else raw
-        val inspection = TktArchive.inspect(plain)
+        val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context))
         val applicable = inspection.files.filterKeys {
             it in dataFiles
         }
