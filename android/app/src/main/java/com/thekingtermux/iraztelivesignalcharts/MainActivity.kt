@@ -142,6 +142,8 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        errorLog.add("lifecycle", "activity_created", "MainActivity created.", mapOf("saved_state_present" to (savedInstanceState != null)), level = "info")
+        PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_created", "MainActivity created.", "info", mapOf("saved_state_present" to (savedInstanceState != null)))
         // Latar gelap sejak awal agar tidak ada kilatan putih sebelum splash screen tampil.
         window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#020617")))
         webView = WebView(this)
@@ -154,6 +156,8 @@ class MainActivity : Activity() {
             // WebView dengan mulus. Tanpa penanganan ini aplikasi ikut crash dan dibuka dari awal.
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 rendererGone = true
+                errorLog.add("lifecycle", "webview_renderer_gone", "WebView renderer process terminated; Activity recreation requested.", mapOf("renderer_gone" to true), level = "warning")
+                PersistentAndroidDiagnostics.append(this@MainActivity, "lifecycle", "webview_renderer_gone", "WebView renderer process terminated; Activity recreation requested.", "warning", mapOf("renderer_gone" to true))
                 runOnUiThread { recreate() }
                 return true
             }
@@ -201,17 +205,26 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        errorLog.add("lifecycle", "activity_resumed", "MainActivity resumed.", level = "info")
+        PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_resumed", "MainActivity resumed.", "info")
         webView.onResume()
         // Segarkan data langsung saat kembali dari aplikasi lain, tanpa memuat ulang halaman.
         webView.evaluateJavascript("window.onTktBackupRestored && window.onTktBackupRestored();", null)
     }
 
     override fun onPause() {
-        webView.onPause()
+        if (::webView.isInitialized) {
+            errorLog.add("lifecycle", "activity_paused", "MainActivity paused; requesting synchronous WebView persistence flush.", level = "info")
+            PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_paused", "MainActivity paused; persistence flush requested.", "info")
+            webView.evaluateJavascript("window.flushAndroidPersistence && window.flushAndroidPersistence('activity_paused');", null)
+            webView.onPause()
+        }
         super.onPause()
     }
 
     override fun onDestroy() {
+        errorLog.add("lifecycle", "activity_destroyed", "MainActivity destroyed.", level = "info")
+        PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_destroyed", "MainActivity destroyed.", "info")
         if (::webView.isInitialized) webView.evaluateJavascript("window.stopRouterSessionKeeper && window.stopRouterSessionKeeper();", null)
         super.onDestroy()
     }
@@ -1036,6 +1049,7 @@ class MainActivity : Activity() {
                     JSONObject(primary)
                     return@synchronized primary
                 }
+                if (file.isFile) throw IllegalArgumentException("File JSON kosong.")
                 val backup = File(filesDir, "$name.bak")
                 if (backup.isFile) {
                     val recovered = backup.readText(Charsets.UTF_8)
@@ -1054,7 +1068,7 @@ class MainActivity : Activity() {
                     }
                 } catch (_: Exception) {}
                 logError("storage", "read_$name", error)
-                "{}"
+                JSONObject().put("_storage_read_error", error.javaClass.simpleName).put("file", name).toString()
             }
         }
 
@@ -1230,8 +1244,9 @@ class MainActivity : Activity() {
                     val rawReport = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
                     val reportObject = JSONObject(rawReport)
                     reportObject.put("android_backend_errors", JSONArray(errorLog.snapshot()))
+                    reportObject.put("android_persistent_diagnostics", PersistentAndroidDiagnostics.read(this@MainActivity))
                     val diagnosticFiles = JSONArray()
-                    for (name in listOf("config.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json")) {
+                    for (name in listOf("config.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json", "android_diagnostics.json")) {
                         val diagnosticFile = File(filesDir, name)
                         diagnosticFiles.put(JSONObject().put("file", name).put("exists", diagnosticFile.isFile)
                             .put("size_bytes", if (diagnosticFile.isFile) diagnosticFile.length() else JSONObject.NULL)
@@ -1239,7 +1254,8 @@ class MainActivity : Activity() {
                     }
                     reportObject.put("android_storage_files", diagnosticFiles)
                     reportObject.put("android_diagnostic_coverage", JSONObject()
-                        .put("backend_errors_included", true).put("storage_file_status_included", true)
+                        .put("backend_errors_included", true).put("persistent_lifecycle_diagnostics_included", true)
+                        .put("storage_file_status_included", true)
                         .put("wan_event_history_included", reportObject.has("wan_diagnostics"))
                         .put("note", "Sensitive credentials, cookies, passwords and session tokens are excluded."))
                     val report = reportObject.toString(2)
