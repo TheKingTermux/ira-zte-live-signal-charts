@@ -60,9 +60,10 @@ def load_trusted_fingerprints() -> set[str]:
         # The official publisher key is pinned in the application, not learned from an archive.
         return stored | {OFFICIAL_PUBLISHER_FINGERPRINT}
     except FileNotFoundError:
-        return set()
+        return {OFFICIAL_PUBLISHER_FINGERPRINT}
     except Exception:
-        return set()  # Fail closed on malformed trust data.
+        # Fail closed for user-added entries, but retain the compiled-in official pin.
+        return {OFFICIAL_PUBLISHER_FINGERPRINT}
 
 
 def add_trusted_publisher(fingerprint: str, label: str) -> Path:
