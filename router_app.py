@@ -3339,12 +3339,12 @@ Channel: — · Max. Association: —</div></div>
                 if(parsed.total){RELEASE_GROUPS.forEach(group=>{const items=parsed.groups[group.key]||[];if(!items.length)return;add('div','text-[10px] font-bold mt-2 '+group.cls,group.icon+' '+group.title+' · '+items.length,card);const ul=add('ul','list-disc pl-4 text-[10px] text-slate-300 space-y-1 mt-1','',card);items.forEach(item=>add('li','',item.text+(item.ref?' '+item.ref:''),ul));});}
                 else add('p','text-[10px] text-slate-400 mt-2',String(info.body||'Rilis ini tidak mencantumkan rincian perubahan.').trim(),card);
                 if(info.assets?.length)add('div','text-[9px] text-slate-500 mt-2','Artifact: '+info.assets.map(a=>a.name).join(' · '),card);
-                if(info.html_url){const a=add('a','text-[10px] text-cyan-400 underline mt-2','Buka release di GitHub ↗',card);a.href=info.html_url;a.target='_blank';a.rel='noopener noreferrer';}
+                if(info.html_url){const a=add('a','text-[10px] text-cyan-400 underline mt-2','Buka release di GitHub ↗',card);a.href=info.html_url;a.target='_blank';a.rel='noopener noreferrer';a.addEventListener('click',e=>{if(typeof openExternalLink==='function'&&!openExternalLink(a.href))e.preventDefault();});}
             });
             add('h4','text-[11px] font-bold text-cyan-300 mt-4','🧪 Riwayat Build CI');
             if(!builds.length)add('p','text-[10px] text-slate-500','Belum ada build CI yang ditemukan.');
-            builds.forEach(build=>{const row=add('div','rounded-lg border border-slate-800 bg-slate-950/50 p-2 mb-1');add('div','text-[10px] font-semibold text-slate-200',(build.display_title||build.name||'Build')+' · #'+(build.run_number||'?'),row);add('div','text-[9px] text-slate-400 mt-1',(build.conclusion||build.status||'UNKNOWN').toUpperCase()+' · '+formatReleaseDate(build.created_at)+' · '+(build.event||'workflow'),row);if(build.html_url){const a=add('a','text-[9px] text-cyan-400 underline','Lihat log build ↗',row);a.href=build.html_url;a.target='_blank';a.rel='noopener noreferrer';}});
-            if(result.actions_url){const a=add('a','inline-block text-[10px] text-cyan-400 underline mt-2','Buka seluruh GitHub Actions ↗');a.href=result.actions_url;a.target='_blank';a.rel='noopener noreferrer';}
+            builds.forEach(build=>{const row=add('div','rounded-lg border border-slate-800 bg-slate-950/50 p-2 mb-1');add('div','text-[10px] font-semibold text-slate-200',(build.display_title||build.name||'Build')+' · #'+(build.run_number||'?'),row);add('div','text-[9px] text-slate-400 mt-1',(build.conclusion||build.status||'UNKNOWN').toUpperCase()+' · '+formatReleaseDate(build.created_at)+' · '+(build.event||'workflow'),row);if(build.html_url){const a=add('a','text-[9px] text-cyan-400 underline','Lihat log build ↗',row);a.href=build.html_url;a.target='_blank';a.rel='noopener noreferrer';a.addEventListener('click',e=>{if(typeof openExternalLink==='function'&&!openExternalLink(a.href))e.preventDefault();});}});
+            if(result.actions_url){const a=add('a','inline-block text-[10px] text-cyan-400 underline mt-2','Buka seluruh GitHub Actions ↗');a.href=result.actions_url;a.target='_blank';a.rel='noopener noreferrer';a.addEventListener('click',e=>{if(typeof openExternalLink==='function'&&!openExternalLink(a.href))e.preventDefault();});}
         }
         window.renderReleaseHistoryFromAndroid=renderReleaseHistory;
         async function loadReleaseHistory(){
@@ -9170,7 +9170,7 @@ class Api:
                     batch = payload.get("workflow_runs", []) if isinstance(payload, dict) else []
                     if not isinstance(batch, list): raise RuntimeError("Respons riwayat workflow tidak valid.")
                     for run in batch:
-                        if not isinstance(run, dict): continue
+                        if not isinstance(run, dict) or run.get("conclusion") == "skipped": continue
                         result["builds"].append({
                             "name": str(run.get("name") or ""), "display_title": str(run.get("display_title") or run.get("name") or ""),
                             "run_number": run.get("run_number"), "event": str(run.get("event") or ""),
