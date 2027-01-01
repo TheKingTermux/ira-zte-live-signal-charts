@@ -252,6 +252,9 @@ HTML_CONTENT = """
 </style>
 
 <style id="pr-d-ux-styles">
+#router-additional-content.ux-dashboard-expanded,#accordion-content.ux-dashboard-expanded{max-height:5000px!important;opacity:1!important;overflow:hidden;transition:max-height 420ms cubic-bezier(.2,.75,.25,1),opacity 300ms ease}
+#router-additional-content.ux-dashboard-collapsed,#accordion-content.ux-dashboard-collapsed{max-height:0!important;opacity:0!important;overflow:hidden;transition:max-height 360ms cubic-bezier(.2,.75,.25,1),opacity 260ms ease}
+#router-additional-data,#accordion-content{transition:width 360ms cubic-bezier(.2,.75,.25,1),max-height 420ms cubic-bezier(.2,.75,.25,1)}
 #dashboard-main.ux-compact{gap:.35rem!important}
 #dashboard-main.ux-compact .card-bg{padding:.3rem .55rem!important;border-radius:.55rem!important}
 #dashboard-main.ux-compact .chart-container{height:2.1rem!important}
@@ -6102,7 +6105,7 @@ reconcileUsageCounters({
 /* PR D — Windows-first dashboard and UX controls. */
 (function(){
  const PREFIX='ira_pr_d_';
- const DEFAULTS={compact:false,widgets:[],notifications:[]};
+ const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{routerAdditional:true,signalCriteria:true}};
  let uxState={...DEFAULTS};
  const safeJson=(v,f)=>{try{return JSON.parse(v)}catch(_){return f}};
  function logUx(event,details){
@@ -6116,12 +6119,14 @@ reconcileUsageCounters({
        uxState.compact=all.pr_d_compact==='1';
        uxState.widgets=safeJson(all.pr_d_dashboard_layout||'[]',[]);
        uxState.notifications=safeJson(all.pr_d_notifications||'[]',[]);
+       uxState.accordions={...DEFAULTS.accordions,...safeJson(all.pr_d_dashboard_accordions||'{}',{})};
        return;
      }
    }catch(e){logUx('settings_load_failed',String(e&&e.message||e));}
    uxState.compact=safeStorage.getItem(PREFIX+'compact')==='1';
    uxState.widgets=safeJson(safeStorage.getItem(PREFIX+'widgets')||'[]',[]);
    uxState.notifications=safeJson(safeStorage.getItem(PREFIX+'notifications')||'[]',[]);
+   uxState.accordions={...DEFAULTS.accordions,...safeJson(safeStorage.getItem(PREFIX+'accordions')||'{}',{})};
  }
  async function saveUx(key,value){
    const text=typeof value==='string'?value:JSON.stringify(value);
@@ -6163,6 +6168,21 @@ reconcileUsageCounters({
    });
    document.getElementById('dashboard-main').classList.toggle('ux-compact',!!uxState.compact);
  }
+ function setAccordionState(key,expanded,persist=true){
+   const config={routerAdditional:{content:'router-additional-content',toggle:'router-additional-toggle',arrow:'router-additional-arrow'},signalCriteria:{content:'accordion-content',toggle:'accordion-toggle',arrow:'accordion-arrow'}}[key];
+   if(!config)return;
+   uxState.accordions[key]=!!expanded;
+   const content=document.getElementById(config.content),toggle=document.getElementById(config.toggle),arrow=document.getElementById(config.arrow);
+   if(content){content.classList.toggle('open',!!expanded);content.classList.toggle('ux-dashboard-expanded',!!expanded);content.classList.toggle('ux-dashboard-collapsed',!expanded);}
+   if(toggle)toggle.setAttribute('aria-expanded',String(!!expanded));
+   if(arrow)arrow.style.transform=expanded?'rotate(180deg)':'rotate(0deg)';
+   if(persist)saveUx('pr_d_dashboard_accordions',uxState.accordions);
+   logUx('dashboard_accordion_'+key,expanded?'expanded':'collapsed');
+ }
+ function applyAccordionLayout(){
+   setAccordionState('routerAdditional',uxState.accordions.routerAdditional,false);
+   setAccordionState('signalCriteria',uxState.accordions.signalCriteria,false);
+ }
  function collectLayout(){
    return widgetNodes().map((el,i)=>({id:el.dataset.prDUxId||('widget-'+i),label:widgetLabel(el,i),visible:el.dataset.uxHidden!=='1'}));
  }
@@ -6184,6 +6204,17 @@ reconcileUsageCounters({
      up.addEventListener('click',()=>moveWidget(item.id,-1));down.addEventListener('click',()=>moveWidget(item.id,1));
      row.append(check,label,up,down);list.appendChild(row);
    });
+   const accordionList=panel.querySelector('[data-accordion-list]');
+   if(accordionList){accordionList.textContent='';[
+     {key:'routerAdditional',label:'Data Router Tambahan'},
+     {key:'signalCriteria',label:'Kriteria Penilaian Kualitas Sinyal 5G'}
+   ].forEach(item=>{
+     const row=document.createElement('div');row.className='ux-widget-row';
+     const check=document.createElement('input');check.type='checkbox';check.checked=!!uxState.accordions[item.key];check.setAttribute('aria-label','Lebarkan '+item.label);
+     check.addEventListener('change',()=>setAccordionState(item.key,check.checked,true));
+     const label=document.createElement('label');label.textContent='Lebarkan: '+item.label;
+     row.append(check,label);accordionList.appendChild(row);
+   });}
    panel.hidden=false;panel.classList.remove('ux-open');requestAnimationFrame(()=>panel.classList.add('ux-open'));
  }
  function moveWidget(id,delta){
@@ -6195,16 +6226,22 @@ reconcileUsageCounters({
    nodes.forEach(el=>{
      const from=before.get(el),to=el.getBoundingClientRect();
      const dx=from.left-to.left,dy=from.top-to.top;
-     if((dx||dy)&&typeof el.animate==='function')el.animate([{transform:'translate('+dx+'px,'+dy+'px)'},{transform:'translate(0,0)'}],{duration:240,easing:'cubic-bezier(.2,.75,.25,1)'});
+     if(typeof el.animate==='function'&&(dx||dy)){
+       const isMoved=el===a;
+       const start='translate('+dx+'px,'+dy+'px) scale('+(isMoved?'.92':'1')+')';
+       const mid='translate('+(isMoved?dx*.45:dx*.5)+'px,'+(isMoved?dy*.45:dy*.5)+'px) scale('+(isMoved?'.92':'1')+')';
+       el.animate([{transform:start,offset:0},{transform:mid,offset:.42},{transform:'translate(0,0) scale(1)',offset:1}],{duration:isMoved?340:300,easing:'cubic-bezier(.2,.75,.25,1)',fill:'none'});
+     }else if(el===a&&typeof el.animate==='function')el.animate([{transform:'scale(.92)'},{transform:'scale(1)'}],{duration:260,easing:'cubic-bezier(.2,.75,.25,1)'});
    });
    openDashboardEditor();
  }
  async function saveDashboard(){
    const layout=collectLayout();uxState.widgets=layout;
    const ok=await saveUx('pr_d_dashboard_layout',layout);
+   const accordionOk=await saveUx('pr_d_dashboard_accordions',uxState.accordions);
    const editor=document.getElementById('pr-d-dashboard-panel');editor.classList.remove('ux-open');setTimeout(()=>{editor.hidden=true;},250);
    logUx('dashboard_layout_applied',layout.length+' widgets');
-   if(!ok)alert('Layout diterapkan untuk sesi ini, tetapi gagal disimpan permanen. Periksa Debug Log.');
+   if(!ok||!accordionOk)alert('Layout diterapkan untuk sesi ini, tetapi sebagian pengaturan gagal disimpan permanen. Periksa Debug Log.');
  }
  function resetDashboard(){
    uxState.widgets=[];widgetNodes().forEach(el=>el.dataset.uxHidden='0');
@@ -6253,6 +6290,7 @@ reconcileUsageCounters({
  async function hydrateUxFromBridge(){
    await loadUxState();
    applyLayout();
+   applyAccordionLayout();
    const compactButton=document.getElementById('pr-d-compact');
    if(compactButton)compactButton.textContent=uxState.compact?'↔ Normal':'▤ Compact';
    updateNoticeBadge();
@@ -6284,8 +6322,8 @@ reconcileUsageCounters({
    const bell=header.querySelector('button[onclick*="toggleHistoryModal"]');
    if(bell){bell.removeAttribute('onclick');bell.addEventListener('click',openNoticeCenter);bell.title='Notification Center';}
    const panel=document.createElement('div');panel.id='pr-d-dashboard-panel';panel.dataset.prDUi='1';panel.hidden=true;
-   panel.innerHTML='<section class="ux-dialog"><div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-cyan-300">Custom Dashboard</h2><p class="text-[11px] text-slate-400">Atur visibilitas dan urutan bagian dashboard.</p></div><button class="ux-action" data-close>✕</button></div><div data-widget-list class="mt-3"></div><div class="flex justify-between gap-2 mt-4"><button class="ux-action" data-reset>Reset default</button><button class="ux-action" data-save>Simpan layout</button></div></section>';
-   panel.querySelector('[data-close]').onclick=()=>panel.hidden=true;panel.querySelector('[data-save]').onclick=saveDashboard;panel.querySelector('[data-reset]').onclick=resetDashboard;panel.addEventListener('click',e=>{if(e.target===panel)panel.hidden=true;});document.body.appendChild(panel);
+   panel.innerHTML='<section class="ux-dialog"><div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-cyan-300">Custom Dashboard</h2><p class="text-[11px] text-slate-400">Atur visibilitas, urutan, dan lebar panel.</p></div><button class="ux-action" data-close>✕</button></div><div data-widget-list class="mt-3"></div><h3 class="text-[11px] font-bold text-cyan-300 mt-4">Lebar panel dropdown</h3><p class="text-[10px] text-slate-500">Centang untuk membuka panel selebar kontennya; hilangkan centang untuk menjadikannya dropdown.</p><div data-accordion-list class="mt-2"></div><div class="flex justify-between gap-2 mt-4"><button class="ux-action" data-reset>Reset default</button><button class="ux-action" data-save>Simpan layout</button></div></section>';
+   panel.querySelector('[data-close]').onclick=()=>{panel.classList.remove('ux-open');setTimeout(()=>{panel.hidden=true;},250);};panel.querySelector('[data-save]').onclick=saveDashboard;panel.querySelector('[data-reset]').onclick=resetDashboard;panel.addEventListener('click',e=>{if(e.target===panel){panel.classList.remove('ux-open');setTimeout(()=>{panel.hidden=true;},250);}});document.body.appendChild(panel);
    const notices=document.createElement('div');notices.id='pr-d-notification-panel';notices.dataset.prDUi='1';notices.hidden=true;
    notices.innerHTML='<section class="ux-dialog"><div class="flex items-center justify-between gap-3"><div><h2 class="text-sm font-bold text-cyan-300">Notification Center</h2><p class="text-[11px] text-slate-400">Riwayat notifikasi tersimpan lokal.</p></div><button class="ux-action" data-close>✕</button></div><div class="flex flex-wrap gap-2 mt-3"><select id="pr-d-notification-filter"><option value="all">Semua kategori</option><option value="tower">Tower</option><option value="internet">Internet</option><option value="wan">WAN</option><option value="router">Router / Session</option><option value="devices">Devices</option><option value="system">System</option></select><button class="ux-action" data-read-all>Tandai semua dibaca</button><button class="ux-action" data-clear>Hapus riwayat</button></div><div id="pr-d-notification-list" class="mt-3"></div></section>';
    notices.querySelector('[data-close]').onclick=closeNoticeCenter;notices.querySelector('[data-read-all]').onclick=()=>{uxState.notifications.forEach(n=>n.read=true);persistNotices();renderNotices(notices.querySelector('select').value);};notices.querySelector('[data-clear]').onclick=()=>{if(confirm('Hapus seluruh riwayat notifikasi?')){uxState.notifications=[];persistNotices();renderNotices(notices.querySelector('select').value);logUx('notifications_cleared','Riwayat dihapus pengguna.');}};notices.querySelector('select').onchange=e=>renderNotices(e.target.value);notices.addEventListener('click',e=>{if(e.target===notices)closeNoticeCenter();});document.body.appendChild(notices);
@@ -6300,7 +6338,10 @@ reconcileUsageCounters({
    await loadUxState();
    const root=document.getElementById('dashboard-main');
    if(root)Array.from(root.children).forEach((el,i)=>{if(!el.dataset.prDUxId){el.dataset.prDUxId='widget-'+i;el.dataset.prDUxOriginal=String(i);}});
-   installControls();applyLayout();updateNoticeBadge();
+   installControls();applyLayout();applyAccordionLayout();
+   const routerToggle=document.getElementById('router-additional-toggle');if(routerToggle){routerToggle.removeAttribute('onclick');routerToggle.addEventListener('click',()=>setAccordionState('routerAdditional',!uxState.accordions.routerAdditional,true));}
+   const criteriaToggle=document.getElementById('accordion-toggle');if(criteriaToggle){criteriaToggle.removeAttribute('onclick');criteriaToggle.addEventListener('click',()=>setAccordionState('signalCriteria',!uxState.accordions.signalCriteria,true));}
+   updateNoticeBadge();
    logUx('initialized','D1–D4 Windows UX controls initialized.');
    if(window.pywebview&&window.pywebview.api)hydrateUxFromBridge().catch(e=>logUx('hydrate_failed',String(e&&e.message||e)));
  });
