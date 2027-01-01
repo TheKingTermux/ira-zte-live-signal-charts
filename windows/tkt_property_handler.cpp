@@ -433,23 +433,12 @@ STDAPI DllRegisterServer() {
     auto registerExtensions = [&](const wchar_t** extensions, size_t count, const std::wstring& clsid) -> HRESULT {
         for (size_t i=0;i<count;i++) {
             const std::wstring extension = extensions[i];
-            // Property System's documented per-user association. ShellEx alone
-            // does not guarantee that Explorer's Property System activates the handler.
-            std::wstring propertyKey=L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\"+extension;
-            HRESULT result=set_reg(HKEY_CURRENT_USER,propertyKey,L"",clsid);
-            if (FAILED(result)) return result;
-            // Keep the legacy ShellEx association for Shell clients that consult it.
+            // Keep the per-user ShellEx association for legacy Shell clients.
+            // The Windows Property System association MUST be installed machine-wide
+            // by the elevated installer under HKLM; HKCU is ignored by PSLookupPropertyHandlerCLSID.
             std::wstring shellKey=L"Software\\Classes\\"+extension+L"\\ShellEx\\{E357FCCD-A995-4576-B01F-234630154E96}";
-            result=set_reg(HKEY_CURRENT_USER,shellKey,L"",clsid);
+            HRESULT result=set_reg(HKEY_CURRENT_USER,shellKey,L"",clsid);
             if (FAILED(result)) return result;
-            HKEY verify=nullptr;
-            if (RegOpenKeyExW(HKEY_CURRENT_USER,propertyKey.c_str(),0,KEY_QUERY_VALUE,&verify)!=ERROR_SUCCESS)
-                return HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND);
-            wchar_t actual[128]{}; DWORD bytes=sizeof(actual), type=0;
-            LONG query=RegQueryValueExW(verify,nullptr,nullptr,&type,(BYTE*)actual,&bytes);
-            RegCloseKey(verify);
-            if (query!=ERROR_SUCCESS || type!=REG_SZ || _wcsicmp(actual,clsid.c_str())!=0)
-                return HRESULT_FROM_WIN32(ERROR_INVALID_DATA);
         }
         return S_OK;
     };
