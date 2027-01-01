@@ -1,0 +1,208 @@
+package com.thekingtermux.iraztelivesignalcharts
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Cross-platform TKT backup collection and transactional restore for Android. */
+internal object AndroidTktBackup {
+    private val dataFiles = listOf(
+        "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json"
+    )
+
+    fun create(context: Context, password: String? = null): ByteArray {
+        val payloads = linkedMapOf<String, ByteArray>()
+        dataFiles.forEach { name ->
+            val file = File(context.filesDir, name)
+            if (file.isFile) {
+                require(file.length() <= TktArchive.MAX_FILE_BYTES) { "$name melebihi batas ukuran backup." }
+                val bytes = file.readBytes()
+                JSONObject(bytes.toString(Charsets.UTF_8))
+                payloads[name] = bytes
+            }
+        }
+        val settings = context.getSharedPreferences("ira_settings", Context.MODE_PRIVATE)
+        val config = JSONObject()
+        settings.getString("router_ip", null)?.let { config.put("router_ip", it) }
+        if (settings.contains("router_ip_confirmed")) {
+            config.put("router_ip_confirmed", settings.getBoolean("router_ip_confirmed", false))
+        }
+        if (config.length() > 0) payloads["config.json"] = config.toString(2).toByteArray(Charsets.UTF_8)
+
+        val preferences = JSONObject()
+        settings.all.entries.filter { it.key.startsWith("chart_pref_") && it.value is String }
+            .sortedBy { it.key }
+            .forEach { preferences.put(it.key.removePrefix("chart_pref_"), it.value as String) }
+        if (preferences.length() > 0) payloads["preferences.json"] = preferences.toString(2).toByteArray(Charsets.UTF_8)
+        require(payloads.isNotEmpty()) { "Tidak ada data aplikasi yang tersedia untuk dibackup." }
+
+        val exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
+        val version = runCatching {
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull() ?: "unknown"
+        val zip = TktArchive.build(
+            JSONObject(), version, "android", exportedAt, payloads,
+            "Android user", "Configuration and monitoring data backup"
+        )
+        val encrypted = password?.takeIf { it.isNotEmpty() }?.let {
+            TktEncryption.encrypt(zip, it.toCharArray())
+        } ?: zip
+        // The writer's output must pass the same reader before it is offered to the user.
+        if (encrypted.firstBytesAreEncrypted()) {
+            TktArchive.inspect(TktEncryption.decrypt(encrypted, requireNotNull(password).toCharArray()))
+        } else {
+            TktArchive.inspect(encrypted)
+        }
+        return encrypted
+    }
+
+    fun restore(context: Context, raw: ByteArray, password: String?, mode: String): JSONObject {
+        require(mode == "merge" || mode == "replace") { "Mode restore tidak valid." }
+        val plain = if (raw.firstBytesAreEncrypted()) {
+            require(!password.isNullOrEmpty()) { "Backup terenkripsi. Masukkan password backup." }
+            TktEncryption.decrypt(raw, password.toCharArray())
+        } else raw
+        val inspection = TktArchive.inspect(plain)
+        val applicable = inspection.files.filterKeys {
+            it in dataFiles
+        }
+        require(applicable.isNotEmpty() || inspection.files.containsKey("preferences.json")) {
+            "Backup tidak memiliki data yang dapat dipulihkan."
+        }
+
+        val root = context.filesDir
+        val recoveryDir = File(root, "auto-backups").apply { if (!exists() && !mkdirs()) error("Tidak dapat membuat direktori recovery.") }
+        val current = linkedMapOf<String, ByteArray>()
+        applicable.keys.forEach { name ->
+            val file = File(root, name)
+            if (file.isFile) current[name] = file.readBytes()
+        }
+        if (current.isNotEmpty()) {
+            val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+            val recoveryPayloads = current.mapValues { it.value }
+            val recoveryZip = TktArchive.build(
+                JSONObject(), "android", "android",
+                SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date()),
+                recoveryPayloads, "Android recovery", "Pre-restore recovery snapshot"
+            )
+            TktArchive.inspect(recoveryZip)
+            FileOutputStream(File(recoveryDir, "IRA-ZTE-Recovery-$stamp.tkt")).use { stream ->
+                stream.write(recoveryZip)
+                stream.fd.sync()
+            }
+        }
+
+        val staged = linkedMapOf<String, File>()
+        val oldBytes = linkedMapOf<String, ByteArray?>()
+        val settings = context.getSharedPreferences("ira_settings", Context.MODE_PRIVATE)
+        val oldPreferences = settings.all.filterKeys { it.startsWith("chart_pref_") }
+        try {
+            applicable.forEach { (name, incoming) ->
+                val destination = File(root, name)
+                val merged = if (mode == "merge" && destination.isFile) {
+                    mergeJson(JSONObject(destination.readText(Charsets.UTF_8)), JSONObject(incoming.toString(Charsets.UTF_8)))
+                        .toString(2).toByteArray(Charsets.UTF_8)
+                } else incoming
+                val temp = File(root, "$name.restore.tmp")
+                require(merged.size <= TktArchive.MAX_FILE_BYTES) { "$name melebihi batas ukuran." }
+                JSONObject(merged.toString(Charsets.UTF_8))
+                FileOutputStream(temp).use { stream -> stream.write(merged); stream.fd.sync() }
+                staged[name] = temp
+                oldBytes[name] = destination.takeIf { it.isFile }?.readBytes()
+            }
+
+            // Config is deliberately not applied: destination router identity and credentials are device-bound.
+            staged.forEach { (name, temp) ->
+                val destination = File(root, name)
+                if (destination.exists()) require(destination.delete()) { "Tidak dapat menyiapkan $name untuk restore." }
+                require(temp.renameTo(destination)) { "Tidak dapat menerapkan $name." }
+            }
+
+            inspection.files["preferences.json"]?.let { bytes ->
+                val prefs = JSONObject(bytes.toString(Charsets.UTF_8))
+                val editor = settings.edit()
+                val iterator = prefs.keys()
+                while (iterator.hasNext()) {
+                    val key = iterator.next()
+                    if (key.matches(Regex("[A-Za-z0-9_.-]{1,64}"))) {
+                        editor.putString("chart_pref_$key", prefs.optString(key))
+                    }
+                }
+                require(editor.commit()) { "Tidak dapat menyimpan preferensi hasil restore." }
+            }
+        } catch (error: Exception) {
+            staged.values.forEach { it.delete() }
+            oldBytes.forEach { (name, bytes) ->
+                val destination = File(root, name)
+                if (bytes == null) destination.delete() else {
+                    val rollback = File(root, "$name.rollback.tmp")
+                    FileOutputStream(rollback).use { it.write(bytes); it.fd.sync() }
+                    if (destination.exists()) destination.delete()
+                    rollback.renameTo(destination)
+                }
+            }
+            val editor = settings.edit()
+            editor.clear()
+            oldPreferences.forEach { (key, value) ->
+                when (value) {
+                    is String -> editor.putString(key, value)
+                    is Boolean -> editor.putBoolean(key, value)
+                    is Int -> editor.putInt(key, value)
+                    is Long -> editor.putLong(key, value)
+                    is Float -> editor.putFloat(key, value)
+                }
+            }
+            editor.commit()
+            throw error
+        }
+        return JSONObject()
+            .put("success", true)
+            .put("mode", mode)
+            .put("restored_files", JSONArray(applicable.keys.toList()))
+            .put("preserved_device_settings", true)
+            .put("archive_id", inspection.metadata.optString("archive_id"))
+    }
+
+    private fun mergeJson(local: JSONObject, incoming: JSONObject): JSONObject {
+        val result = JSONObject(local.toString())
+        val keys = incoming.keys()
+        while (keys.hasNext()) {
+            val key = keys.next()
+            val newValue = incoming.get(key)
+            if (!result.has(key)) {
+                result.put(key, newValue)
+            } else {
+                val oldValue = result.get(key)
+                when {
+                    oldValue is JSONObject && newValue is JSONObject -> result.put(key, mergeJson(oldValue, newValue))
+                    oldValue is JSONArray && newValue is JSONArray -> result.put(key, mergeArrays(oldValue, newValue))
+                    // Existing local scalar wins conflicts, matching the Windows merge contract.
+                }
+            }
+        }
+        return result
+    }
+
+    private fun mergeArrays(local: JSONArray, incoming: JSONArray): JSONArray {
+        val result = JSONArray()
+        val seen = linkedSetOf<String>()
+        for (source in listOf(local, incoming)) {
+            for (i in 0 until source.length()) {
+                val item = source.get(i)
+                val identity = item.toString()
+                if (seen.add(identity)) result.put(item)
+            }
+        }
+        return result
+    }
+
+    private fun ByteArray.firstBytesAreEncrypted(): Boolean {
+        val magic = "IRA-TKT-ENC1\n".toByteArray(Charsets.US_ASCII)
+        return size >= magic.size && copyOfRange(0, magic.size).contentEquals(magic)
+    }
+}
