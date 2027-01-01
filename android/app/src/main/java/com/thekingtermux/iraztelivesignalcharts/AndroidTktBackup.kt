@@ -62,6 +62,40 @@ internal object AndroidTktBackup {
         return encrypted
     }
 
+    fun automaticBackupStatus(context: Context): JSONObject {
+        val directory = File(context.filesDir, "auto-backups")
+        val backups = directory.listFiles { file ->
+            file.isFile && file.name.startsWith("IRA-ZTE-Auto-") && file.extension == "tkt"
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        val state = context.getSharedPreferences("ira_tkt_backup_state", Context.MODE_PRIVATE)
+        return JSONObject()
+            .put("success", true)
+            .put("count", backups.size)
+            .put("max_backups", 7)
+            .put("latest_file", backups.firstOrNull()?.name ?: JSONObject.NULL)
+            .put("latest_modified", backups.firstOrNull()?.lastModified() ?: JSONObject.NULL)
+            .put("total_bytes", backups.sumOf { it.length() })
+            .put("last_success_epoch", state.getLong("last_success_epoch", 0L))
+            .put("directory_available", directory.isDirectory)
+    }
+
+    fun deleteAutomaticBackups(context: Context): JSONObject {
+        val directory = File(context.filesDir, "auto-backups")
+        val backups = directory.listFiles { file ->
+            file.isFile && file.name.startsWith("IRA-ZTE-Auto-") && file.extension == "tkt"
+        }.orEmpty()
+        var deleted = 0
+        val failures = org.json.JSONArray()
+        backups.forEach { file ->
+            if (file.delete()) deleted++ else failures.put(file.name)
+        }
+        PersistentAndroidDiagnostics.append(context, "backup", "auto_backup_retention_manual",
+            "Automatic backups were manually deleted.", "warning",
+            mapOf("deleted_count" to deleted, "failure_count" to failures.length()))
+        return JSONObject().put("success", failures.length() == 0)
+            .put("deleted_count", deleted).put("failures", failures)
+    }
+
     fun restoreLatestAutoBackup(context: Context, mode: String): JSONObject {
         val directory = File(context.filesDir, "auto-backups")
         val latest = directory.listFiles { file ->
