@@ -7266,7 +7266,7 @@ class Api:
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def _storage_file_paths(self):
-        return {
+        paths = {
             "config.json": str(self._config_file.resolve()),
             "history.json": str(self._history_file.resolve()),
             "device.json": str(self._device_file.resolve()),
@@ -7275,6 +7275,12 @@ class Api:
             "wan_diagnostics.json": str(self._wan_diagnostics_file.resolve()),
             "startup.log": str((_app_data_dir(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or str(Path.home())) / "logs" / "startup.log").resolve()),
         }
+        identity_root = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "IRA ZTE Live Signal Charts"
+        paths["tkt_signing_key.dpapi"] = str((identity_root / "tkt_signing_key.dpapi").resolve())
+        paths["tkt_personal_identity.dpapi"] = str((identity_root / "tkt_personal_identity.dpapi").resolve())
+        paths["tkt_personal_identity.json"] = str((identity_root / "tkt_personal_identity.json").resolve())
+        paths["trusted_publishers.json"] = str((identity_root / "trusted_publishers.json").resolve())
+        return paths
 
     def _log_storage_file_locations(self):
         paths = self._storage_file_paths()
