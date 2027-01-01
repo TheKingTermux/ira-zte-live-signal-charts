@@ -2956,7 +2956,7 @@ Channel: — · Max. Association: —</div></div>
                     wan_outage_history: readLocalHistory('ira_auto_reconnect_history_v1').slice(0,100),
                     speed_benchmark_history: readLocalHistory('ira_speed_benchmark_history_v1').slice(0,50),
                     router_data_snapshot: (()=>{try{return redactRouterDebugValue(JSON.parse(bridge.getRouterData()));}catch(error){return {snapshot_error:String(error?.message||error)};}})(),
-                    router_manifest_debug: buildRouterManifestDebugSnapshot(),
+                    router_manifest_debug: typeof window.buildRouterManifestDebugSnapshot === 'function' ? window.buildRouterManifestDebugSnapshot() : { available: false, error: 'Router manifest diagnostics are not initialized.' },
                     settings: {
                         router_poll_interval_ms: safeStorage.getItem('router_freq') || 'default',
                         ping_interval_ms: safeStorage.getItem('router_ping_freq') || 'auto',
@@ -3292,6 +3292,7 @@ Channel: — · Max. Association: —</div></div>
                 endpoint_responses: redactRouterDebugValue(latestRouterData._ubus_responses || {})
             };
         }
+        window.buildRouterManifestDebugSnapshot = buildRouterManifestDebugSnapshot;
         function getNestedValue(obj, path) {
             return path.split('.').reduce((value, key) => value && typeof value === 'object' ? value[key] : undefined, obj);
         }
