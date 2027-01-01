@@ -2155,7 +2155,7 @@ Channel: — · Max. Association: —</div></div>
         const historyPersistenceDebug={last_save_at:null,last_save_ok:null,last_save_error:null,save_attempts:0};
         function markHistoryFileSave(ok,error){historyPersistenceDebug.last_save_at=new Date().toISOString();historyPersistenceDebug.last_save_ok=!!ok;historyPersistenceDebug.last_save_error=error?String(error).slice(0,500):null;if(!ok)console.warn('Gagal menyimpan history.json:',error||'save returned false');}
         function persistHistoryFile(){if(!historyFileLoaded)return;clearTimeout(historyFileSaveTimer);historyFileSaveTimer=setTimeout(()=>{const payload=JSON.stringify(currentHistoryFilePayload());historyPersistenceDebug.save_attempts++;try{if(window.pywebview?.api?.save_history_json){Promise.resolve(window.pywebview.api.save_history_json(payload)).then(result=>markHistoryFileSave(!!result?.success,result?.error||(!result?.success?'Bridge tidak mengonfirmasi keberhasilan':null))).catch(error=>markHistoryFileSave(false,error));}else if(window.AndroidBridge?.saveHistoryJson){const ok=window.AndroidBridge.saveHistoryJson(payload);markHistoryFileSave(!!ok,ok?null:'AndroidBridge.saveHistoryJson returned false');}else markHistoryFileSave(false,'History bridge tidak tersedia');}catch(error){markHistoryFileSave(false,error);}},250);}
-        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history))localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(stored.daily_uptime_history.slice(0,14)));const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];persistedQualityScoreHistory=merge(qualityFileRecords,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);const score=Number(item?.score);if(timestamp>0&&timestamp<1000000000000)timestamp*=1000;return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
+        async function loadPersistentHistoryFile(){try{let stored=null;if(window.pywebview?.api?.get_history_json){const result=await window.pywebview.api.get_history_json();if(!result?.success)throw new Error(result?.error||'history.json read failed');stored=result.data??{};}else if(window.AndroidBridge?.getHistoryJson){const raw=window.AndroidBridge.getHistoryJson();stored=raw?JSON.parse(raw):{};}else throw new Error('history bridge unavailable');if(typeof stored==='string')stored=JSON.parse(stored);if(!stored||typeof stored!=='object'||Array.isArray(stored))throw new Error('invalid history.json root');const merge=(file,cache,limit,normalize)=>{const map=new Map();[...(Array.isArray(cache)?cache:[]),...(Array.isArray(file)?file:[])].forEach(item=>{const v=normalize(item);if(v)map.set(v.timestamp,v);});return [...map.values()].sort((a,b)=>a.timestamp-b.timestamp).slice(-limit);};persistedSignalHistory=merge(stored.signal_history,readSignalHistory(),SIGNAL_HISTORY_LIMIT,item=>{const timestamp=Number(item?.timestamp);return Number.isFinite(timestamp)&&timestamp>0?{...item,timestamp}:null;});localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));if(stored.smart_signal_settings&&typeof stored.smart_signal_settings==='object')localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(stored.smart_signal_settings));if(Array.isArray(stored.daily_uptime_history)){dailyUptimeHistory=stored.daily_uptime_history.slice(-DAILY_UPTIME_DAYS);localStorage.setItem('ira_daily_uptime_history_v1',JSON.stringify(dailyUptimeHistory));}const qualityFileRecords=stored.quality_score_history??stored.network_quality_history??stored.quality_history??[];persistedQualityScoreHistory=merge(qualityFileRecords,readLocalHistory('ira_network_quality_history_v1'),QUALITY_SCORE_HISTORY_LIMIT,item=>{let timestamp=Number(item?.timestamp);const score=Number(item?.score);if(timestamp>0&&timestamp<1000000000000)timestamp*=1000;return Number.isFinite(timestamp)&&timestamp>0&&Number.isFinite(score)?{score:Math.max(0,Math.min(100,Math.round(score))),timestamp,reason:String(item.reason||'snapshot')}:null;});localStorage.setItem('ira_network_quality_history_v1',JSON.stringify(persistedQualityScoreHistory));historyFileLoaded=true;loadSmartSignalSettings();renderSignalHistory();renderDailyUptimeHistory();renderNetworkQualityHistory();persistHistoryFile();}catch(error){historyFileLoaded=false;console.warn('Gagal memuat history.json; penyimpanan ditahan agar data lama tidak tertimpa:',error);}}
         function saveSignalHistory(v){persistedSignalHistory=v.slice(-SIGNAL_HISTORY_LIMIT);try{localStorage.setItem(SIGNAL_HISTORY_KEY,JSON.stringify(persistedSignalHistory));}catch(e){console.warn('Signal history cache:',e);}persistHistoryFile();}
         let persistedSignalHistory=readSignalHistory(),smartSignalStreak=0,lastSmartSignalAlertAt=0;
         function saveSmartSignalSettings(){const v={enabled:!!document.getElementById('smart-signal-enabled')?.checked,rsrp:Number(document.getElementById('smart-rsrp-threshold')?.value??-110),rsrq:Number(document.getElementById('smart-rsrq-threshold')?.value??-18),snr:Number(document.getElementById('smart-snr-threshold')?.value??3)};try{localStorage.setItem('ira_smart_signal_settings_v1',JSON.stringify(v));}catch(_){}persistHistoryFile();}
@@ -2807,6 +2807,28 @@ Channel: — · Max. Association: —</div></div>
             showConnectionNotice(ok ? 'info' : 'issue', (ok ? '📄 ' : '⚠️ ') + message, 7000);
         };
 
+        const sensitiveRouterDebugKey=/password|token|cookie|secret|authorization|api[_-]?key|sim_iccid|sim_imsi|msisdn|wlan_mac_address/i;
+        function redactRouterDebugValue(value,key='') {
+            if(sensitiveRouterDebugKey.test(String(key)))return '[REDACTED]';
+            if(Array.isArray(value))return value.map(item=>redactRouterDebugValue(item));
+            if(!value||typeof value!=='object') {
+                if(typeof value==='string')return value
+                    .replace(/(password|token|cookie|secret|authorization|api[_-]?key)(\\s*[=:]\\s*)[^,\\s&}]+/ig,'$1$2[REDACTED]')
+                    .replace(/Bearer\\s+[A-Za-z0-9._~+\\/-]+=*/ig,'Bearer [REDACTED]');
+                return value;
+            }
+            const clean={};
+            Object.entries(value).forEach(([name,child])=>{clean[name]=redactRouterDebugValue(child,name);});
+            return clean;
+        }
+        function readNativeJson(method,fallback={}) {
+            try {
+                const bridge=window.AndroidBridge;
+                if(!bridge||typeof bridge[method]!=='function')return fallback;
+                const raw=bridge[method]();
+                return typeof raw==='string'?JSON.parse(raw):raw;
+            } catch(error) { return {read_error:String(error?.message||error)}; }
+        }
         function exportDiagnosticLogs() {
             try {
                 const bridge = window.AndroidBridge;
@@ -2827,6 +2849,15 @@ Channel: — · Max. Association: —</div></div>
                     signal_history: signalHistory.slice(-15),
                     javascript_errors: diagnosticErrors.slice(-200),
                     native_errors: readNativeErrors(),
+                    wan_diagnostics: readNativeJson('getWanDiagnosticsJson',{schema_version:1,events:[]}),
+                    data_usage: redactRouterDebugValue(readNativeJson('getDataUsageJson',{})),
+                    connected_device_history: redactRouterDebugValue(readNativeJson('getDeviceJson',{})),
+                    restart_and_service_events: redactRouterDebugValue(readNativeJson('getKeylogJson',{})),
+                    quality_score_history: persistedQualityScoreHistory.slice(-500),
+                    daily_uptime_history: dailyUptimeHistory.slice(-14),
+                    wan_outage_history: readLocalHistory('ira_auto_reconnect_history_v1').slice(0,100),
+                    speed_benchmark_history: readLocalHistory('ira_speed_benchmark_history_v1').slice(0,50),
+                    router_data_snapshot: (()=>{try{return redactRouterDebugValue(JSON.parse(bridge.getRouterData()));}catch(error){return {snapshot_error:String(error?.message||error)};}})(),
                     settings: {
                         router_poll_interval_ms: safeStorage.getItem('router_freq') || 'default',
                         ping_interval_ms: safeStorage.getItem('router_ping_freq') || 'auto',
