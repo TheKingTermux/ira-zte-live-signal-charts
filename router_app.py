@@ -328,26 +328,30 @@ body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
 @keyframes prDUxFadeOut{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(5px)}}
 @media(prefers-reduced-motion:reduce){#pr-d-dashboard-panel,#pr-d-notification-panel,.ux-dialog,.ux-notice-row,.ux-widget-row,.ux-toolbar-btn,.ux-action,#dashboard-main .card-bg{animation:none!important;transition:none!important}}
 
-/* Accordion interaction fix: only the two explicitly requested sections are dropdowns. */
+/* Stable accordion header: preserve title and border in both states. */
 #dashboard-main [data-ux-accordion-widget="routerAdditional"],
 #dashboard-main [data-ux-accordion-widget="signalCriteria"]{
  position:relative;overflow:hidden;
- transition:background-color 720ms cubic-bezier(.16,1,.3,1),border-color 720ms cubic-bezier(.16,1,.3,1),box-shadow 720ms cubic-bezier(.16,1,.3,1),border-radius 720ms cubic-bezier(.16,1,.3,1);
+ border:1px solid rgba(51,65,85,.78)!important;border-radius:14px!important;
+ box-shadow:0 8px 22px rgba(0,0,0,.12)!important;
+ transition:background-color 720ms cubic-bezier(.16,1,.3,1);
 }
+#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-expanded,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-expanded{background:transparent!important}
+#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-collapsed,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-collapsed{background:rgba(15,23,42,.94)!important}
 #dashboard-main [data-ux-accordion-widget="routerAdditional"]>button,
 #dashboard-main [data-ux-accordion-widget="signalCriteria"]>button{
  display:flex!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;
- max-height:54px!important;min-height:36px!important;padding:10px 12px!important;
- transform:none!important;overflow:visible!important;cursor:pointer;position:relative;z-index:2;
+ max-height:54px!important;min-height:38px!important;height:auto!important;
+ padding:10px 12px!important;transform:none!important;overflow:visible!important;
+ cursor:pointer;position:relative;z-index:2;
+ transition:background-color 720ms cubic-bezier(.16,1,.3,1),color 250ms ease!important;
 }
-#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-expanded,
-#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-expanded{
- background:transparent!important;border-color:transparent!important;box-shadow:none!important;border-radius:0!important;
-}
-#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-collapsed,
-#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-collapsed{
- background:rgba(15,23,42,.94)!important;border:1px solid rgba(51,65,85,.78)!important;
- border-radius:14px!important;box-shadow:0 8px 22px rgba(0,0,0,.12)!important;
+#dashboard-main [data-ux-accordion-widget="routerAdditional"].ux-is-expanded>button,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"].ux-is-expanded>button{
+ max-height:54px!important;opacity:1!important;padding:10px 12px!important;
+ pointer-events:auto!important;visibility:visible!important;
 }
 #dashboard-main [data-ux-accordion-widget="routerAdditional"] #router-additional-content,
 #dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content{
@@ -359,9 +363,7 @@ body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
  max-height:0!important;opacity:0!important;transform:translateY(-7px);pointer-events:none;
 }
 #dashboard-main [data-ux-accordion-widget="routerAdditional"] #router-additional-content.ux-dashboard-expanded,
-#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content.ux-dashboard-expanded{
- opacity:1!important;transform:translateY(0);
-}
+#dashboard-main [data-ux-accordion-widget="signalCriteria"] #accordion-content.ux-dashboard-expanded{opacity:1!important;transform:translateY(0)}
 #dashboard-main [data-ux-accordion-widget="routerAdditional"]>button:focus-visible,
 #dashboard-main [data-ux-accordion-widget="signalCriteria"]>button:focus-visible{outline:2px solid #22d3ee;outline-offset:-2px}
 @media(prefers-reduced-motion:reduce){
@@ -6293,43 +6295,41 @@ reconcileUsageCounters({
      signalCriteria:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'}
    }[key];
    if(!config)return;
-   const next=!!expanded;
    const widget=document.querySelector('[data-ux-accordion-widget="'+config.widget+'"]');
    const content=widget&&widget.querySelector(config.content);
    const toggle=widget&&widget.querySelector(config.toggle);
    const arrow=widget&&widget.querySelector(config.arrow);
    if(!widget||!content||!toggle){logUx('accordion_missing_elements',key);return;}
-   const previous=uxState.accordions[key]!==false;
-   if(previous===next)return;
+   const next=!!expanded;
    uxState.accordions[key]=next;
-   widget.classList.remove('ux-accordion-opening','ux-accordion-closing');
+   widget.classList.remove('ux-is-expanded','ux-is-collapsed');
+   widget.classList.add(next?'ux-is-expanded':'ux-is-collapsed');
+   toggle.setAttribute('aria-expanded',String(next));
+   if(arrow)arrow.style.transform=next?'rotate(180deg)':'rotate(0deg)';
+   content.classList.remove('ux-dashboard-expanded','ux-dashboard-collapsed');
    if(next){
-     /* Reveal the card shell first, then expand its content. */
-     widget.classList.add('ux-is-expanded','ux-accordion-opening');
-     widget.classList.remove('ux-is-collapsed');
-     content.classList.remove('ux-dashboard-collapsed');
-     content.classList.add('ux-dashboard-expanded');
+     content.style.maxHeight='0px';
+     content.style.opacity='0';
      content.setAttribute('aria-hidden','false');
-     toggle.setAttribute('aria-expanded','true');
-     if(arrow)arrow.style.transform='rotate(180deg)';
-     requestAnimationFrame(()=>{content.style.maxHeight=content.scrollHeight+'px';});
-     setTimeout(()=>{content.style.maxHeight='';widget.classList.remove('ux-accordion-opening');},760);
+     requestAnimationFrame(()=>{
+       content.classList.add('ux-dashboard-expanded');
+       content.style.maxHeight=content.scrollHeight+'px';
+       content.style.opacity='1';
+     });
+     setTimeout(()=>{if(uxState.accordions[key])content.style.maxHeight='';},950);
    }else{
-     /* Animate the background/shell into view before closing the content. */
-     widget.classList.add('ux-is-collapsed','ux-accordion-closing');
-     widget.classList.remove('ux-is-expanded');
-     toggle.setAttribute('aria-expanded','false');
-     if(arrow)arrow.style.transform='rotate(0deg)';
-     setTimeout(()=>{
-       content.classList.remove('ux-dashboard-expanded');
+     /* Keep the header/title mounted; only animate its content closed. */
+     content.style.maxHeight=content.scrollHeight+'px';
+     content.style.opacity='1';
+     content.setAttribute('aria-hidden','true');
+     requestAnimationFrame(()=>{
        content.classList.add('ux-dashboard-collapsed');
-       content.setAttribute('aria-hidden','true');
        content.style.maxHeight='0px';
-       widget.classList.remove('ux-accordion-closing');
-     },720);
+       content.style.opacity='0';
+     });
    }
    if(persist)saveUx('pr_d_dashboard_accordions',uxState.accordions);
-   setTimeout(()=>window.dispatchEvent(new Event('resize')),next?780:1650);
+   setTimeout(()=>window.dispatchEvent(new Event('resize')),next?980:980);
    logUx('dashboard_accordion_'+key,next?'expanded':'collapsed');
  }
  function applyAccordionLayout(){
