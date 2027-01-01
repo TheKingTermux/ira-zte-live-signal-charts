@@ -48,7 +48,8 @@ internal object TktArchive {
         exportedAt: String,
         payloads: Map<String, ByteArray>,
         author: String = "Android user",
-        description: String = "Configuration and monitoring data backup"
+        description: String = "Configuration and monitoring data backup",
+        signingIdentity: TktSignature.SigningIdentity? = null
     ): ByteArray {
         require(payloads.isNotEmpty()) { "Tidak ada data aplikasi yang tersedia untuk dibackup." }
         require(payloads.size <= knownFiles.size) { "Jumlah file backup melebihi batas." }
@@ -100,11 +101,28 @@ internal object TktArchive {
             JSONObject().put("status", "unsigned"))
         if (!archiveMetadata.has("trust")) archiveMetadata.put("trust",
             JSONObject().put("status", "not_applicable"))
+        val signature = signingIdentity?.let { identity ->
+            archiveMetadata.put("signer", JSONObject()
+                .put("display_name", identity.displayName)
+                .put("identity_type", "personal")
+                .put("fingerprint", identity.fingerprint)
+                .put("algorithm", "Ed25519"))
+            archiveMetadata.put("signature", JSONObject()
+                .put("status", "valid")
+                .put("algorithm", "Ed25519")
+                .put("signer", identity.displayName))
+            archiveMetadata.put("trust", JSONObject()
+                .put("status", "unknown")
+                .put("authority", JSONObject.NULL)
+                .put("reason", "Personal identity is cryptographically valid but is not trusted by default."))
+            TktSignature.create(archiveMetadata, manifest, identity)
+        }
         val output = ByteArrayOutputStream()
         ZipOutputStream(output).use { zip ->
             // Keep metadata first and stored, matching the Windows archive convention.
             putEntry(zip, "metadata.json", archiveMetadata.toString(2).toByteArray(Charsets.UTF_8), true)
             putEntry(zip, "manifest.json", manifest.toString(2).toByteArray(Charsets.UTF_8))
+            signature?.let { putEntry(zip, "signature.json", it.toString(2).toByteArray(Charsets.UTF_8)) }
             payloads.toSortedMap().forEach { (name, bytes) -> putEntry(zip, name, bytes) }
         }
         val result = output.toByteArray()
