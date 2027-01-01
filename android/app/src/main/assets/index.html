@@ -543,7 +543,7 @@ Channel: — · Max. Association: —</div></div>
                     <button type="button" onclick="document.getElementById('router-ip-setting').scrollIntoView({behavior:'smooth',block:'start'})" class="rounded-lg border border-cyan-900/70 bg-cyan-950/30 px-2 py-2 text-[10px] font-semibold text-cyan-200">🌐 Router</button>
                     <button type="button" onclick="document.getElementById('android-tkt-backup-panel').scrollIntoView({behavior:'smooth',block:'start'})" class="rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-2 text-[10px] font-semibold text-slate-200">💾 Backup &amp; Storage</button>
                     <button type="button" onclick="document.getElementById('setting-theme').scrollIntoView({behavior:'smooth',block:'center'})" class="rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-2 text-[10px] font-semibold text-slate-200">🎨 Tampilan</button>
-                    <button type="button" onclick="document.getElementById('setting-freq').scrollIntoView({behavior:'smooth',block:'center'})" class="rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-2 text-[10px] font-semibold text-slate-200">📡 Monitoring</button>
+                    <button type="button" onclick="toggleMonitoringModal()" class="rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-2 text-[10px] font-semibold text-slate-200">📡 Monitoring</button>
                     <button type="button" onclick="document.getElementById('reset-settings-status').scrollIntoView({behavior:'smooth',block:'center'})" class="rounded-lg border border-slate-700 bg-slate-800/70 px-2 py-2 text-[10px] font-semibold text-slate-200">⚙️ Lainnya</button>
                     <button type="button" onclick="togglePingModal()" class="rounded-lg border border-cyan-900/70 bg-cyan-950/30 px-2 py-2 text-[10px] font-semibold text-cyan-200">🛠️ Ping Tools</button>
                     <button type="button" onclick="toggleSpeedModal()" class="rounded-lg border border-cyan-900/70 bg-cyan-950/30 px-2 py-2 text-[10px] font-semibold text-cyan-200">⚡ Speed Test</button>
@@ -758,6 +758,17 @@ Channel: — · Max. Association: —</div></div>
                 <button onclick="exportDiagnosticLogs()" class="w-full bg-cyan-700 hover:bg-cyan-600 text-white text-xs font-bold px-3 py-2 rounded-xl">📄 Ekspor Log Debug</button>
                 <p id="export-status" class="text-[10px] text-slate-400 min-h-[14px] break-all"></p>
             </div>
+            
+        </div>
+    </div>
+
+    <!-- Pengaturan awal: alamat IP router (muncul sekali, pertama kali aplikasi dibuka) -->
+    <div id="monitoringModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
+        <div id="monitoringBox" class="bg-slate-900 border border-slate-800 p-4 sm:p-5 rounded-2xl max-w-6xl w-full mx-2 sm:mx-4 max-h-[92vh] overflow-y-auto shadow-2xl text-slate-100 transform scale-95 transition-transform duration-200">
+            <div class="flex justify-between items-center pb-2 border-b border-slate-800 mb-3">
+                <h3 class="text-sm font-bold text-cyan-400">📡 Monitoring &amp; Router Insights</h3>
+                <button onclick="toggleMonitoringModal()" class="text-slate-400 text-xs font-bold px-2 py-1 rounded-lg bg-slate-800">✕</button>
+            </div>
             <div class="border-t border-slate-800 pt-3">
                 <h4 class="text-[11px] font-bold text-cyan-300 mb-2">Monitoring</h4>
                 <p class="text-[10px] text-slate-400 mb-2">Insight router, riwayat sinyal, daftar perangkat, event sistem, dan uptime dipisahkan dari dashboard utama.</p>
@@ -787,7 +798,6 @@ Channel: — · Max. Association: —</div></div>
         </div>
     </div>
 
-    <!-- Pengaturan awal: alamat IP router (muncul sekali, pertama kali aplikasi dibuka) -->
     <div id="routerSetupModal" class="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/85 backdrop-blur-sm opacity-0 pointer-events-none modal-transition">
         <div id="routerSetupBox" class="bg-slate-900 border border-cyan-500/40 p-5 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-cyan-500/10 text-slate-100 transform scale-95 transition-transform duration-200">
             <div class="flex items-start gap-3 pb-3 border-b border-slate-800 mb-3">
@@ -1502,6 +1512,17 @@ Channel: — · Max. Association: —</div></div>
             box.classList.toggle('scale-95', !opening);
             box.classList.toggle('scale-100', opening);
         }
+        function toggleMonitoringModal() {
+            const modal = document.getElementById('monitoringModal');
+            const box = document.getElementById('monitoringBox');
+            if (!modal || !box) return;
+            const opening = modal.classList.contains('pointer-events-none');
+            modal.classList.toggle('opacity-0', !opening);
+            modal.classList.toggle('pointer-events-none', !opening);
+            box.classList.toggle('scale-95', !opening);
+            box.classList.toggle('scale-100', opening);
+        }
+
         function toggleAboutModal() {
             const modal = document.getElementById('aboutModal');
             const box = document.getElementById('aboutBox');
@@ -2583,6 +2604,7 @@ Channel: — · Max. Association: —</div></div>
             settingsModal: () => closeSettingsModal(),
             historyModal: () => toggleHistoryModal(),
             pingModal: () => togglePingModal(),
+            monitoringModal: () => toggleMonitoringModal(),
             aboutModal: () => toggleAboutModal(),
             speedModal: () => toggleSpeedModal(),
             disconnectModal: () => closeDisconnectModal(),
