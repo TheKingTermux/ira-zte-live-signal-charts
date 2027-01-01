@@ -4249,16 +4249,26 @@ reconcileUsageCounters({
         async function fetchTelemetry() {
             if (telemetryBusy) return;   // jangan menumpuk permintaan ke router
             telemetryBusy = true;
+            const connEl = document.getElementById('status-conn');
+            const showFailure = message => {
+                if (!connEl) return;
+                connEl.textContent = message || 'Router tidak merespons';
+                connEl.className = "text-[11px] font-medium bg-red-950/40 border border-red-500/30 text-red-400 px-3 py-1 rounded-xl shadow-inner";
+            };
             try {
                 const res = await requestRouterData();
-                if (res && Object.keys(res).length > 0) {
+                if (res && res._router_fetch_ok === false) {
+                    console.error('Pengambilan data router gagal:', res._router_error || 'Penyebab tidak diketahui');
+                    updateUI({ ...res, signalbar: '0' });
+                    showFailure(res._router_error || 'Data router tidak tersedia');
+                } else if (res && Object.keys(res).length > 0) {
                     updateUI(res);
+                } else {
+                    showFailure('Router tidak mengembalikan data.');
                 }
             } catch (err) {
                 console.error("Gagal ambil data:", err);
-                const connEl = document.getElementById('status-conn');
-                connEl.innerText = "Terputus...";
-                connEl.className = "text-[11px] font-medium bg-red-950/40 border border-red-500/30 text-red-400 px-3 py-1 rounded-xl shadow-inner";
+                showFailure('Gagal membaca telemetry: ' + String(err?.message || err));
             } finally {
                 telemetryBusy = false;
             }
