@@ -7,10 +7,13 @@ import json
 import os
 from pathlib import Path
 import sys
+from datetime import datetime, timedelta, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from artifact_metadata import canonical_metadata, to_json_bytes, validate_metadata
+
+WIB = timezone(timedelta(hours=7), name="WIB")
 
 
 def main():
@@ -18,8 +21,8 @@ def main():
     parser.add_argument("--file", required=True, help="Artifact file being described")
     parser.add_argument("--title")
     parser.add_argument("--subject", default="")
-    parser.add_argument("--created", help="Explicit UTC RFC3339 creation timestamp.")
-    parser.add_argument("--modified", help="Explicit UTC RFC3339 modification timestamp.")
+    parser.add_argument("--created", help="Explicit ISO-8601 creation timestamp; use the +07:00 offset for WIB.")
+    parser.add_argument("--modified", help="Explicit ISO-8601 modification timestamp; use the +07:00 offset for WIB.")
     parser.add_argument("--author", default="TheKingTermux")
     parser.add_argument("--owner", default="TheKingTermux")
     parser.add_argument("--keywords", default="")
@@ -38,15 +41,15 @@ def main():
     if not artifact.is_file():
         parser.error(f"artifact does not exist: {artifact}")
     stat = artifact.stat()
-    created = args.created or __import__("datetime").datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    modified = args.modified or __import__("datetime").datetime.fromtimestamp(stat.st_mtime, __import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    created = args.created or datetime.fromtimestamp(getattr(stat, "st_birthtime", None) or stat.st_mtime, WIB).isoformat(timespec="seconds")
+    modified = args.modified or datetime.fromtimestamp(stat.st_mtime, WIB).isoformat(timespec="seconds")
     if args.signature_status != "valid" and args.trust_status == "trusted":
         parser.error("A signature that is not verified cannot be marked trusted.")
     if args.template:
         metadata = json.loads(Path(args.template).read_text(encoding="utf-8"))
         validate_metadata(metadata)
         metadata = dict(metadata)
-        now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+        now = datetime.now(WIB).isoformat(timespec="seconds")
         metadata["archive_id"] = args.archive_id or metadata["archive_id"]
         metadata["created"] = args.created or metadata["created"]
         metadata["modified"] = args.modified or metadata["modified"]
