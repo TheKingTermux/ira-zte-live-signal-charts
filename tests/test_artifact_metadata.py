@@ -30,6 +30,13 @@ class ArtifactMetadataTests(unittest.TestCase):
         self.assertEqual(metadata["signature"]["status"], "unsigned")
         self.assertEqual(metadata["trust"]["status"], "not_applicable")
 
+    def test_default_metadata_timestamps_use_wib_offset(self):
+        from datetime import datetime, timedelta
+        metadata = canonical_metadata(title="WIB Timestamp")
+        for field in ("created", "modified"):
+            parsed = datetime.fromisoformat(metadata[field])
+            self.assertEqual(parsed.utcoffset(), timedelta(hours=7), field)
+
     def test_unsigned_or_invalid_signature_cannot_be_marked_trusted(self):
         value = canonical_metadata(title="Test Artifact")
         value["trust"]["status"] = "trusted"
