@@ -430,7 +430,7 @@ def get_or_create_personal_identity(display_name: str | None = None):
         "public_key": _raw_public_bytes(public_key).hex(),
     }
     _atomic_private_write(key_path, _windows_dpapi_transform(raw))
-    _atomic_private_write(identity_path, canonical_json(identity) + b"\\n")
+    _atomic_private_write(identity_path, canonical_json(identity) + b"\n")
     return private_key, identity
 
 
@@ -474,7 +474,7 @@ def export_public_identity(identity=None, path=None):
             raise ValueError
     except Exception as exc:
         raise ValueError("Public identity tidak valid.") from exc
-    encoded = canonical_json(public) + b"\\n"
+    encoded = canonical_json(public) + b"\n"
     if path is not None:
         _atomic_private_write(Path(path), encoded)
     return public
@@ -524,7 +524,7 @@ def revoke_trusted_publisher(fingerprint: str):
     if len(kept) == len(entries):
         return False
     data["publishers"] = kept
-    _atomic_private_write(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8") + b"\\n")
+    _atomic_private_write(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8") + b"\n")
     return True
 
 
