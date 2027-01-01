@@ -417,14 +417,51 @@ def get_or_create_personal_identity(display_name: str | None = None):
         )
 
     if key_path.exists():
+        # The DPAPI-protected private key is the cryptographic source of truth.
+        # The adjacent JSON descriptor contains public metadata only and can be
+        # safely reconstructed if an older build wrote a stale/mismatched copy.
         private_raw = _windows_dpapi_transform(key_path.read_bytes(), decrypt=True)
         private_key = Ed25519PrivateKey.from_private_bytes(private_raw)
-        identity = json.loads(identity_path.read_text(encoding="utf-8"))
-        fingerprint = public_key_fingerprint(private_key.public_key())
-        if identity.get("fingerprint") != fingerprint:
-            raise RuntimeError("Fingerprint identitas personal tidak cocok dengan private key.")
-        if identity.get("public_key") != _raw_public_bytes(private_key.public_key()).hex():
-            raise RuntimeError("Public key identitas personal tidak cocok.")
+        public_key = private_key.public_key()
+        fingerprint = public_key_fingerprint(public_key)
+        public_hex = _raw_public_bytes(public_key).hex()
+        repaired = False
+        try:
+            identity = json.loads(identity_path.read_text(encoding="utf-8"))
+            if not isinstance(identity, dict):
+                identity = {}
+                repaired = True
+        except Exception:
+            identity = {}
+            repaired = True
+
+        if (identity.get("fingerprint") != fingerprint
+                or identity.get("public_key") != public_hex
+                or identity.get("identity_type") != "personal"):
+            # Preserve the old public descriptor for diagnosis; never overwrite
+            # or regenerate the protected private key during this repair.
+            if identity_path.exists():
+                recovery_path = identity_path.with_suffix(".recovery.json")
+                if not recovery_path.exists():
+                    try:
+                        recovery_path.write_bytes(identity_path.read_bytes())
+                    except OSError:
+                        pass
+            display_name = str(identity.get("display_name") or
+                               os.environ.get("USERNAME") or "Personal").strip()[:120] or "Personal"
+            identity = {
+                "schema": PERSONAL_IDENTITY_SCHEMA,
+                "version": PERSONAL_IDENTITY_VERSION,
+                "display_name": display_name,
+                "identity_type": "personal",
+                "algorithm": "Ed25519",
+                "fingerprint": fingerprint,
+                "public_key": public_hex,
+            }
+            _atomic_private_write(identity_path, canonical_json(identity) + b"\\n")
+            repaired = True
+        if repaired:
+            identity["_descriptor_repaired"] = True
         return private_key, identity
 
     private_key = Ed25519PrivateKey.generate()
