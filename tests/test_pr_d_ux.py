@@ -41,6 +41,13 @@ class PrDUxIntegrationTests(unittest.TestCase):
             "data-accordion-list",
             "ux-dashboard-expanded",
             "duration:isMoved?340:300",
+            "signalCharts:true",
+            "towerNetwork:true",
+            "setupAccordionWidgets()",
+            "TOWER & NETWORK INFORMATION",
+            "data-ux-accordion-content",
+            "ux-is-collapsed",
+            "720ms cubic-bezier(.16,1,.3,1)",
             "api.set_fullscreen(!nativeFullscreen)",
         ):
             with self.subTest(marker=marker):
