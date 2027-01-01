@@ -6865,9 +6865,10 @@ class Api:
         self._errors = ErrorLog()          # catatan error yang ikut diekspor ke debug JSON
         if os.name == "nt":
             handler_ok = bool(SHELL_HANDLER_STATUS.get("registered"))
+            handler_disabled = SHELL_HANDLER_STATUS.get("reason") == "disabled_internal_metadata_only"
             self._errors.add("artifact_metadata", "windows_shell_handler_registration",
-                "Windows Explorer property handler registered." if handler_ok else "Windows Explorer property handler registration unavailable.",
-                level="info" if handler_ok else "warning", **SHELL_HANDLER_STATUS)
+                "Windows Explorer integration intentionally disabled; TKT metadata remains embedded." if handler_disabled else ("Windows Explorer property handler registered." if handler_ok else "Windows Explorer property handler registration unavailable."),
+                level="info" if handler_ok or handler_disabled else "warning", **SHELL_HANDLER_STATUS)
         self._backup_manager.event_logger = self._log_backup_event
         # Catat lokasi absolut file persisten sejak startup agar folder aktif EXE jelas.
         self._log_storage_file_locations()
