@@ -5372,10 +5372,12 @@ reconcileUsageCounters({
             latestWanDiagnosticRaw={};
             for(const key of wanSafeRawKeys){const value=data?.[key];if(['string','number','boolean'].includes(typeof value))latestWanDiagnosticRaw[key]=typeof value==='string'?value.slice(0,180):value;}
             const now = new Date();
-            const hours = String(now.getHours()).padStart(2, '0');
-            const minutes = String(now.getMinutes()).padStart(2, '0');
-            const seconds = String(now.getSeconds()).padStart(2, '0');
-            const nowTime = `${hours}:${minutes}:${seconds}`;
+            const clockParts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit',
+                second: '2-digit', hourCycle: 'h23'
+            }).formatToParts(now);
+            const clock = Object.fromEntries(clockParts.map(part => [part.type, part.value]));
+            const nowTime = `${clock.hour}:${clock.minute}:${clock.second}`;
 
             const parsedSignalBar = Number.parseInt(data.signalbar, 10);
             const rawTowerConnected = Number.isFinite(parsedSignalBar) && parsedSignalBar > 0;
