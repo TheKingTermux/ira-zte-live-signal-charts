@@ -127,6 +127,10 @@ class MainActivity : Activity() {
     private var pendingTktImportPassword: String? = null
     private var pendingTktImportMode: String = "merge"
     private var pendingTktImportCategories: Set<String> = setOf("configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics")
+    private var pendingTktRestoreBytes: ByteArray? = null
+    private var pendingTktRestorePassword: String? = null
+    private var pendingTktRestoreMode: String = "merge"
+    private var pendingTktRestoreCategories: Set<String> = emptySet()
     private val requestCreateTkt = 7411
     private val requestOpenTkt = 7412
     private val requestCreateIdentity = 7413
@@ -300,6 +304,7 @@ class MainActivity : Activity() {
             requestOpenTkt -> {
                 val password = pendingTktImportPassword
                 val mode = pendingTktImportMode
+                val categories = pendingTktImportCategories
                 pendingTktImportPassword = null
                 Thread {
                     try {
@@ -314,18 +319,20 @@ class MainActivity : Activity() {
                             }
                             output.toByteArray()
                         }
-                        val result = AndroidTktBackup.restore(this, raw, password, mode, pendingTktImportCategories)
-                        errorLog.add("backup", "restore_succeeded", "Backup .tkt berhasil divalidasi dan dipulihkan.",
-                            mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(), "archive_id" to result.optString("archive_id"), "signature_status" to result.optString("signature_status"), "signature_trusted" to result.optBoolean("signature_trusted")),
-                            level = "success")
+                        val preview = AndroidTktBackup.preview(this, raw, password, categories)
+                        pendingTktRestoreBytes = raw
+                        pendingTktRestorePassword = password
+                        pendingTktRestoreMode = mode
+                        pendingTktRestoreCategories = categories
                         runOnUiThread {
-                            webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Restore selesai. Data aplikasi berhasil dipulihkan.")});", null)
-                            webView.evaluateJavascript("window.onAppResume && window.onAppResume();", null)
+                            webView.evaluateJavascript("window.onTktBackupPreview && window.onTktBackupPreview(true, ${JSONObject.quote(preview.toString())});", null)
                         }
                     } catch (error: Exception) {
-                        logError("backup", "restore_failed", error, mapOf("mode" to mode))
+                        pendingTktRestoreBytes = null
+                        pendingTktRestorePassword = null
+                        logError("backup", "preview_failed", error, mapOf("mode" to mode))
                         runOnUiThread {
-                            webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup.")});", null)
+                            webView.evaluateJavascript("window.onTktBackupPreview && window.onTktBackupPreview(false, ${JSONObject.quote(error.localizedMessage ?: "Backup tidak valid.")});", null)
                         }
                     }
                 }.start()
@@ -868,6 +875,38 @@ class MainActivity : Activity() {
                     logError("backup", "auto_restore_failed", error, mapOf("mode" to selectedMode))
                     runOnUiThread {
                         webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup otomatis.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun confirmTktBackupRestore() {
+            val bytes = pendingTktRestoreBytes
+            val password = pendingTktRestorePassword
+            val mode = pendingTktRestoreMode
+            val categories = pendingTktRestoreCategories
+            if (bytes == null) {
+                webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, 'Pilih dan validasi file backup terlebih dahulu.');", null)
+                return
+            }
+            pendingTktRestoreBytes = null
+            pendingTktRestorePassword = null
+            Thread {
+                try {
+                    val result = AndroidTktBackup.restore(this@MainActivity, bytes, password, mode, categories)
+                    errorLog.add("backup", "restore_succeeded", "Backup .tkt berhasil divalidasi dan dipulihkan.",
+                        mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(),
+                            "archive_id" to result.optString("archive_id"), "signature_status" to result.optString("signature_status"),
+                            "signature_trusted" to result.optBoolean("signature_trusted")), level = "success")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Restore selesai. Data aplikasi berhasil dipulihkan.")});", null)
+                        webView.evaluateJavascript("window.onTktBackupRestored && window.onTktBackupRestored();", null)
+                    }
+                } catch (error: Exception) {
+                    logError("backup", "restore_failed", error, mapOf("mode" to mode))
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup.")});", null)
                     }
                 }
             }.start()
