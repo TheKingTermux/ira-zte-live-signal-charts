@@ -451,14 +451,26 @@ def get_or_create_personal_identity(display_name: str | None = None):
 
 
 def get_default_signing_identity():
-    """Prefer this owner's provisioned official key; otherwise use a personal key."""
+    """Use the pinned official key only when its fingerprint is exact; otherwise use a personal key."""
     if os.name != "nt":
         raise RuntimeError("Secure signing provider belum tersedia pada platform ini.")
     root = Path(os.environ.get("LOCALAPPDATA") or Path.home())
     official_path = root / "IRA ZTE Live Signal Charts" / "tkt_signing_key.dpapi"
     legacy_pem = Path.home() / "IRA ZTE TKT Signing" / "TheKingTermux-TKT-PRIVATE.pem"
     if official_path.exists() or legacy_pem.exists():
-        key = get_or_create_windows_private_key()
+        try:
+            key = get_or_create_windows_private_key()
+        except RuntimeError as exc:
+            message = str(exc)
+            # Older builds could leave a non-official/local key in the legacy
+            # official-key slot. Never relabel or sign with it as publisher;
+            # preserve the file for diagnosis and use this Windows user's
+            # separate personal DPAPI identity instead.
+            if "bukan kunci resmi TheKingTermux" not in message and (
+                "Fingerprint private key PEM tidak cocok" not in message
+            ):
+                raise
+            return get_or_create_personal_identity()
         return key, {
             "schema": PERSONAL_IDENTITY_SCHEMA,
             "version": PERSONAL_IDENTITY_VERSION,
