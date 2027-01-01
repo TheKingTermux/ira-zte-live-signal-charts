@@ -97,7 +97,8 @@ class FrontendStartupRegressionTests(unittest.TestCase):
     def test_tkt_identity_trust_uses_copyable_custom_fingerprint_modal(self):
         self.assertIn("function showTktFingerprintTrustModal(identity)", self.source)
         self.assertIn("Copy fingerprint", self.source)
-        self.assertIn("navigator.clipboard?.writeText(fingerprint)", self.source)
+        self.assertIn("if (navigator.clipboard?.writeText)", self.source)
+        self.assertIn("await navigator.clipboard.writeText(fingerprint)", self.source)
         self.assertIn("document.execCommand('copy')", self.source)
         self.assertIn("Fingerprint SHA-256 · 64 karakter", self.source)
         self.assertIn("border-2 border-amber-500/80 p-6 rounded-2xl max-w-md", self.source)
