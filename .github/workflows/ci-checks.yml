@@ -167,10 +167,10 @@ jobs:
     permissions:
       contents: read
     name: Windows EXE and installer metadata build
-    if: github.event_name == 'pull_request' && github.event.pull_request.number == 65
+    if: github.event_name == 'pull_request'
     uses: ./.github/workflows/build-exe.yml
     with:
-      version: "ci-pr65-${{ github.run_number }}"
+      version: "ci-pr${{ github.event.pull_request.number }}-${{ github.run_number }}"
       source_ref: ${{ github.sha }}
     secrets: inherit
 
