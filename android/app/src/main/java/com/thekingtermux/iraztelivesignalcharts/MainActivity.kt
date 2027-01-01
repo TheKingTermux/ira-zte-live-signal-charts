@@ -148,6 +148,7 @@ class MainActivity : Activity() {
         }
         webView.addJavascriptInterface(RouterBridge(), "AndroidBridge")
         setContentView(webView)
+        BackupScheduler.schedule(this)
         // Verify the installed APK against its embedded canonical metadata and include
         // only safe publisher fields in the exported Debug Log.
         val artifactMetadata = ArtifactMetadataInspector.inspect(this)
