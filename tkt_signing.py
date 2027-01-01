@@ -458,7 +458,7 @@ def get_default_signing_identity():
 def export_public_identity(identity=None, path=None):
     """Export only public identity data; never export private key material."""
     if identity is None:
-        _, identity = get_or_create_personal_identity()
+        _, identity = get_default_signing_identity()
     public = {
         "schema": PERSONAL_IDENTITY_SCHEMA,
         "version": PERSONAL_IDENTITY_VERSION,
