@@ -224,6 +224,10 @@ internal object AndroidTktBackup {
             val editor = settings.edit()
             preferencesIncoming?.let { bytes ->
                 val prefs = JSONObject(bytes.toString(Charsets.UTF_8))
+                // Replace the selected preference category completely; Merge only fills missing keys.
+                if (mode == "replace") {
+                    settings.all.keys.filter { it.startsWith("chart_pref_") }.forEach(editor::remove)
+                }
                 val iterator = prefs.keys()
                 while (iterator.hasNext()) {
                     val key = iterator.next()
@@ -236,7 +240,8 @@ internal object AndroidTktBackup {
             configIncoming?.let { bytes ->
                 val config = JSONObject(bytes.toString(Charsets.UTF_8))
                 val archivedIp = config.optString("router_ip").trim()
-                if (archivedIp.isNotEmpty() && (mode == "replace" || !settings.contains("router_ip"))) {
+                // Match Windows: router IP and confirmation are device-local and always win.
+                if (!settings.contains("router_ip") && archivedIp.isNotEmpty()) {
                     require(isSafeRouterIp(archivedIp)) { "Alamat router pada backup tidak valid." }
                     editor.putString("router_ip", archivedIp)
                     editor.putBoolean("router_ip_confirmed", config.optBoolean("router_ip_confirmed", false))
@@ -289,6 +294,7 @@ internal object AndroidTktBackup {
         }
     }
 
+    /** Mirrors backup_manager.py _list_identity / _merge_values exactly: local records win conflicts. */
     private fun mergeJson(local: JSONObject, incoming: JSONObject): JSONObject {
         val result = JSONObject(local.toString())
         val keys = incoming.keys()
@@ -313,20 +319,54 @@ internal object AndroidTktBackup {
         val result = JSONArray()
         val seen = linkedSetOf<String>()
         for (source in listOf(local, incoming)) {
-            for (i in 0 until source.length()) {
-                val item = source.get(i)
-                val identity = when (item) {
-                    is JSONObject -> {
-                        val key = listOf("timestamp", "mac", "mac_address", "id", "event_id", "day", "date")
-                            .firstOrNull { item.has(it) && !item.isNull(it) }
-                        if (key != null) key + ":" + item.opt(key).toString() else item.toString()
-                    }
-                    else -> item.toString()
-                }
-                if (seen.add(identity)) result.put(item)
+            for (index in 0 until source.length()) {
+                val item = source.get(index)
+                if (seen.add(listIdentity(item))) result.put(item)
             }
         }
         return result
+    }
+
+    private fun listIdentity(item: Any?): String {
+        if (item !is JSONObject) return canonicalJson(item)
+        for (key in listOf("id", "event_id")) {
+            if (item.has(key) && !item.isNull(key) && item.opt(key).toString().isNotEmpty()) {
+                return "$key:${item.opt(key)}"
+            }
+        }
+        if (item.has("timestamp") && !item.isNull("timestamp") && item.opt("timestamp").toString().isNotEmpty()) {
+            val eventType = when {
+                item.optString("type").isNotEmpty() -> item.optString("type")
+                item.optString("event").isNotEmpty() -> item.optString("event")
+                else -> ""
+            }
+            return "timestamp:${item.opt("timestamp")}:$eventType"
+        }
+        for (key in listOf("day", "date")) {
+            if (item.has(key) && !item.isNull(key) && item.opt(key).toString().isNotEmpty()) {
+                return "$key:${item.opt(key)}"
+            }
+        }
+        if (item.has("mac") && !item.isNull("mac") && item.optString("mac").isNotEmpty()) {
+            return "mac:${item.optString("mac").trim().lowercase(Locale.ROOT)}"
+        }
+        return canonicalJson(item)
+    }
+
+    private fun canonicalJson(value: Any?): String = when (value) {
+        null, JSONObject.NULL -> "null"
+        is JSONObject -> {
+            val keys = mutableListOf<String>()
+            val iterator = value.keys()
+            while (iterator.hasNext()) keys.add(iterator.next())
+            keys.sorted().joinToString(",", "{", "}") { key ->
+                JSONObject.quote(key) + ":" + canonicalJson(value.get(key))
+            }
+        }
+        is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { canonicalJson(value.get(it)) }
+        is String -> JSONObject.quote(value)
+        is Boolean, is Number -> value.toString()
+        else -> JSONObject.quote(value.toString())
     }
 
     private fun ByteArray.firstBytesAreEncrypted(): Boolean {
