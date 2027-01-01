@@ -818,6 +818,7 @@ Channel: — · Max. Association: —</div></div>
                         <span class="text-lg font-bold text-slate-100"><span id="speed-download">—</span> <span class="text-[10px] font-normal text-slate-500">Mbps</span></span>
                     </div>
                     <p id="speed-download-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
+                    <div class="grid grid-cols-3 gap-2 mt-2 text-center text-[9px]"><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">MIN</div><div id="speed-dl-min" class="font-semibold text-slate-200">—</div></div><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">AVG</div><div id="speed-dl-avg" class="font-semibold text-slate-200">—</div></div><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">MAX</div><div id="speed-dl-max" class="font-semibold text-slate-200">—</div></div></div>
                 </div>
                 <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
                     <div class="flex items-baseline justify-between">
@@ -825,6 +826,7 @@ Channel: — · Max. Association: —</div></div>
                         <span class="text-lg font-bold text-slate-100"><span id="speed-upload">—</span> <span class="text-[10px] font-normal text-slate-500">Mbps</span></span>
                     </div>
                     <p id="speed-upload-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
+                    <div class="grid grid-cols-3 gap-2 mt-2 text-center text-[9px]"><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">MIN</div><div id="speed-ul-min" class="font-semibold text-slate-200">—</div></div><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">AVG</div><div id="speed-ul-avg" class="font-semibold text-slate-200">—</div></div><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">MAX</div><div id="speed-ul-max" class="font-semibold text-slate-200">—</div></div></div>
                 </div>
                 <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3">
                     <div class="flex items-baseline justify-between">
@@ -832,6 +834,7 @@ Channel: — · Max. Association: —</div></div>
                         <span class="text-lg font-bold text-slate-100"><span id="speed-latency">—</span> <span class="text-[10px] font-normal text-slate-500">ms</span></span>
                     </div>
                     <p id="speed-latency-status" class="text-[10px] text-slate-500 mt-1">Menunggu giliran</p>
+                    <div class="grid grid-cols-3 gap-2 mt-2 text-center text-[9px]"><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">MIN</div><div id="speed-lat-min" class="font-semibold text-slate-200">—</div></div><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">AVG</div><div id="speed-lat-avg" class="font-semibold text-slate-200">—</div></div><div class="rounded bg-slate-900/70 p-1"><div class="text-slate-500">MAX</div><div id="speed-lat-max" class="font-semibold text-slate-200">—</div></div></div>
                 </div>
             </div>
             <div class="rounded-xl border border-slate-800 bg-slate-950/50 p-3 mt-3">
@@ -4494,6 +4497,8 @@ reconcileUsageCounters({
                     if (!view.done[kind]) {
                         view.done[kind] = true;
                         document.getElementById(meta.value).innerText = Number(result.avg).toFixed(meta.decimals);
+                        const statPrefix = kind === 'download' ? 'dl' : kind === 'upload' ? 'ul' : 'lat';
+                        [['min',result.min],['avg',result.avg],['max',result.max]].forEach(([stat,value])=>{const node=document.getElementById('speed-'+statPrefix+'-'+stat);if(node&&value!==undefined&&value!==null)node.textContent=Number(value).toFixed(meta.decimals);});
                         document.getElementById(meta.status).innerText = 'Selesai · min ' + Number(result.min).toFixed(meta.decimals) + ' / maks ' + Number(result.max).toFixed(meta.decimals)
                             + (kind === 'latency' && result.jitter !== undefined ? ' · jitter ' + result.jitter + ' ms' : '');
                         // Angka besar hanya diisi hasil tahap yang MASIH aktif; bila tahap berikutnya sudah berjalan,
@@ -4558,6 +4563,8 @@ reconcileUsageCounters({
                 Object.keys(SPEED_PHASES).forEach(kind => {
                     document.getElementById(SPEED_PHASES[kind].value).innerText = '—';
                     document.getElementById(SPEED_PHASES[kind].status).innerText = 'Menunggu giliran';
+                    const prefix=kind==='download'?'dl':kind==='upload'?'ul':'lat';
+                    ['min','avg','max'].forEach(stat=>{const node=document.getElementById('speed-'+prefix+'-'+stat);if(node)node.textContent='—';});
                 });
                 const started = JSON.parse(bridge.startSpeedTest());
                 if (!started || !started.success) throw new Error((started && started.error) || 'Gagal memulai speed test');
