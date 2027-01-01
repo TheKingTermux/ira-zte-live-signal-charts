@@ -2628,7 +2628,6 @@ Channel: — · Max. Association: —</div></div>
             (settingsCategoryNodes[activeSettingsCategory] || []).forEach(({node, placeholder, originalDisplay}) => {
                 if (placeholder.parentNode) placeholder.parentNode.insertBefore(node, placeholder);
                 node.style.display = 'none';
-                placeholder.remove();
             });
             activeSettingsCategory = null;
             closeModal('settingsCategoryModal', 'settingsCategoryBox');
