@@ -22,6 +22,7 @@ internal object AndroidTktBackup {
     )
     private val allCategories = categoryByFile.values.toSet()
 
+    @Synchronized
     fun create(context: Context, password: String? = null, categories: Set<String> = allCategories): ByteArray {
         val payloads = linkedMapOf<String, ByteArray>()
         dataFiles.filter { categoryByFile[it]?.let { category -> category in categories } == true }.forEach { name ->
@@ -69,6 +70,7 @@ internal object AndroidTktBackup {
         return encrypted
     }
 
+    @Synchronized
     fun automaticBackupStatus(context: Context): JSONObject {
         val directory = File(context.filesDir, "auto-backups")
         val backups = directory.listFiles { file ->
@@ -86,6 +88,7 @@ internal object AndroidTktBackup {
             .put("directory_available", directory.isDirectory)
     }
 
+    @Synchronized
     fun deleteAutomaticBackups(context: Context): JSONObject {
         val directory = File(context.filesDir, "auto-backups")
         val backups = directory.listFiles { file ->
@@ -103,6 +106,7 @@ internal object AndroidTktBackup {
             .put("deleted_count", deleted).put("failures", failures)
     }
 
+    @Synchronized
     fun preview(context: Context, raw: ByteArray, password: String?, categories: Set<String>): JSONObject {
         require(raw.isNotEmpty() && raw.size <= TktArchive.MAX_ARCHIVE_BYTES) { "Ukuran backup tidak valid." }
         require(categories.isNotEmpty() && categories.all { it in allCategories }) { "Pilih minimal satu kategori." }
@@ -137,6 +141,7 @@ internal object AndroidTktBackup {
             .put("missing_optional_files", inspection.manifest.optJSONArray("missing_optional_files") ?: JSONArray())
     }
 
+    @Synchronized
     fun restoreLatestAutoBackup(context: Context, mode: String, categories: Set<String> = allCategories): JSONObject {
         val directory = File(context.filesDir, "auto-backups")
         val latest = directory.listFiles { file ->
@@ -150,6 +155,7 @@ internal object AndroidTktBackup {
         return result
     }
 
+    @Synchronized
     fun restore(context: Context, raw: ByteArray, password: String?, mode: String, categories: Set<String> = allCategories): JSONObject {
         require(mode == "merge" || mode == "replace") { "Mode restore tidak valid." }
         val plain = if (raw.firstBytesAreEncrypted()) {
@@ -237,15 +243,11 @@ internal object AndroidTktBackup {
                     }
                 }
             }
-            configIncoming?.let { bytes ->
-                val config = JSONObject(bytes.toString(Charsets.UTF_8))
-                val archivedIp = config.optString("router_ip").trim()
-                // Match Windows: router IP and confirmation are device-local and always win.
-                if (!settings.contains("router_ip") && archivedIp.isNotEmpty()) {
-                    require(isSafeRouterIp(archivedIp)) { "Alamat router pada backup tidak valid." }
-                    editor.putString("router_ip", archivedIp)
-                    editor.putBoolean("router_ip_confirmed", config.optBoolean("router_ip_confirmed", false))
-                }
+            // config.json currently contains only device-specific router selection on Android.
+            // Windows intentionally preserves router_ip locally; never import another device's
+            // router address, including in Replace mode.
+            if (configIncoming != null) {
+                JSONObject(configIncoming.toString(Charsets.UTF_8))
             }
             require(editor.commit()) { "Tidak dapat menyimpan pengaturan hasil restore." }
         } catch (error: Exception) {
