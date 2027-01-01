@@ -55,7 +55,12 @@ class TktTrustStoreTests(unittest.TestCase):
              ) as create_personal:
             result = tkt_signing.get_default_signing_identity()
 
-        self.assertIs(result, personal)
+        self.assertIs(result[0], personal[0])
+        self.assertEqual(result[1]["identity_type"], "personal")
+        self.assertEqual(
+            result[1]["_selection_warning"],
+            "legacy_key_not_official_personal_identity_selected",
+        )
         create_personal.assert_called_once_with()
 
     def test_unrelated_official_key_error_does_not_silently_fallback(self):
