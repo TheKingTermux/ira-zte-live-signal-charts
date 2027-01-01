@@ -27,7 +27,7 @@ import ssl
 from collections import deque
 from urllib.parse import urlsplit
 from backup_manager import TktBackupManager
-from artifact_shell_handler import register_tkt_property_handler
+from tkt_signing import (get_default_signing_identity, export_public_identity, import_public_identity,\n                         add_trusted_publisher, revoke_trusted_publisher, list_trusted_identities)\nfrom artifact_shell_handler import register_tkt_property_handler
 
 APP_VERSION = "1.1-dev.3"
 SHELL_HANDLER_STATUS = register_tkt_property_handler()
@@ -6855,6 +6855,7 @@ class Api:
         self._data_usage_file = self._config_file.with_name("data_usage.json")
         self._backup_manager = TktBackupManager(_user_config_dir(), app_version=APP_VERSION)
         self._pending_backup_import = None
+        self._pending_tkt_public_identity = None
         self._wan_diagnostics_file = self._config_file.with_name("wan_diagnostics.json")
         self._wan_diagnostics_lock = threading.RLock()
         self._history_lock = threading.Lock()
@@ -7045,6 +7046,112 @@ class Api:
             return self._backup_manager.status()
         except Exception as exc:
             self._errors.add("backup", "status_failed", f"{type(exc).__name__}: {exc}", level="warning")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_status(self):
+        """Return the current public identity and trusted-key list, never private material."""
+        try:
+            _, identity = get_default_signing_identity()
+            trusted = list_trusted_identities()
+            self._errors.add("backup_identity", "identity_status_loaded",
+                             "Status signing identity berhasil dibaca.",
+                             level="info", identity_type=identity.get("identity_type"),
+                             fingerprint=identity.get("fingerprint"),
+                             trusted_count=len(trusted))
+            return {"success": True, "identity": export_public_identity(identity), "trusted": trusted}
+        except Exception as exc:
+            self._errors.add("backup_identity", "identity_status_failed",
+                             f"{type(exc).__name__}: {exc}", level="warning")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}",
+                    "trusted": list_trusted_identities()}
+
+    def backup_identity_export_dialog(self):
+        try:
+            _, identity = get_default_signing_identity()
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            filename = "IRA-ZTE-Identity-" + str(identity.get("fingerprint", "")[:12]) + ".tkt-identity.json"
+            dialog_type = webview.FileDialog.SAVE if hasattr(webview, "FileDialog") else webview.SAVE_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()), save_filename=filename,
+                file_types=("TKT Public Identity (*.tkt-identity.json)", "JSON (*.json)"),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0])
+            if chosen.suffix.lower() != ".json":
+                chosen = chosen.with_suffix(".tkt-identity.json")
+            export_public_identity(identity, chosen)
+            self._errors.add("backup_identity", "public_identity_exported",
+                             "Public identity berhasil diekspor; private key tidak disertakan.",
+                             level="success", fingerprint=identity.get("fingerprint"))
+            return {"success": True, "path": str(chosen), "fingerprint": identity.get("fingerprint")}
+        except Exception as exc:
+            self._errors.add("backup_identity", "public_identity_export_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_import_dialog(self):
+        try:
+            windows = getattr(webview, "windows", None) or []
+            if not windows:
+                return {"success": False, "error": "Jendela aplikasi belum siap."}
+            dialog_type = webview.FileDialog.OPEN if hasattr(webview, "FileDialog") else webview.OPEN_DIALOG
+            result = windows[0].create_file_dialog(
+                dialog_type, directory=str(self._default_export_dir()),
+                file_types=("TKT Public Identity (*.json)", "JSON (*.json)"),
+            )
+            if not result:
+                return {"success": False, "cancelled": True}
+            chosen = Path(result if isinstance(result, (str, os.PathLike)) else result[0]).resolve()
+            identity = import_public_identity(chosen)
+            self._pending_tkt_public_identity = identity
+            self._errors.add("backup_identity", "public_identity_import_preview",
+                             "Public identity dibaca; belum dipercaya sampai fingerprint dikonfirmasi.",
+                             level="info", fingerprint=identity.get("fingerprint"))
+            return {"success": True, "identity": identity,
+                    "message": "Identity belum dipercaya. Cocokkan fingerprint melalui jalur terpisah."}
+        except Exception as exc:
+            self._pending_tkt_public_identity = None
+            self._errors.add("backup_identity", "public_identity_import_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_trust_pending(self, confirmed_fingerprint=""):
+        try:
+            identity = self._pending_tkt_public_identity
+            if not identity:
+                return {"success": False, "error": "Impor public identity terlebih dahulu."}
+            expected = str(identity.get("fingerprint") or "").lower()
+            supplied = str(confirmed_fingerprint or "").lower().replace(":", "").strip()
+            if not supplied or supplied != expected:
+                return {"success": False, "error": "Fingerprint konfirmasi tidak cocok."}
+            add_trusted_publisher(expected, identity.get("display_name") or "Personal")
+            self._pending_tkt_public_identity = None
+            self._errors.add("backup_identity", "personal_identity_trusted",
+                             "Personal identity dipercaya setelah fingerprint dikonfirmasi.",
+                             level="success", fingerprint=expected)
+            return {"success": True, "trusted": list_trusted_identities()}
+        except Exception as exc:
+            self._errors.add("backup_identity", "personal_identity_trust_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
+            return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
+
+    def backup_identity_revoke(self, fingerprint="", confirmed_fingerprint=""):
+        try:
+            target = str(fingerprint or "").lower().replace(":", "").strip()
+            confirmed = str(confirmed_fingerprint or "").lower().replace(":", "").strip()
+            if not target or target != confirmed:
+                return {"success": False, "error": "Ketik fingerprint lengkap untuk mengonfirmasi pencabutan."}
+            changed = revoke_trusted_publisher(target)
+            self._errors.add("backup_identity", "personal_identity_revoked",
+                             "Trust personal identity dicabut." if changed else "Fingerprint tidak ditemukan di trust store.",
+                             level="warning", fingerprint=target, changed=changed)
+            return {"success": True, "revoked": changed, "trusted": list_trusted_identities()}
+        except Exception as exc:
+            self._errors.add("backup_identity", "personal_identity_revoke_failed",
+                             f"{type(exc).__name__}: {exc}", level="error")
             return {"success": False, "error": f"{type(exc).__name__}: {exc}"}
 
     def backup_operation_status(self):
