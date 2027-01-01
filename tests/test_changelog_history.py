@@ -71,7 +71,9 @@ class ChangelogHistoryTests(unittest.TestCase):
                 raise RuntimeError("GitHub unavailable")
 
         with patch("router_app.requests.get", return_value=FailedResponse([])):
-            result = Api.__new__(Api).get_release_history()
+            api = Api.__new__(Api)
+            api._errors = Mock()
+            result = api.get_release_history()
 
         self.assertFalse(result["success"])
         self.assertIn("GitHub unavailable", result["error"])
