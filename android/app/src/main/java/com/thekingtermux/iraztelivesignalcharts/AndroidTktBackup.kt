@@ -176,7 +176,7 @@ internal object AndroidTktBackup {
         val root = context.filesDir
         val settings = context.getSharedPreferences("ira_settings", Context.MODE_PRIVATE)
         val oldSettings = settings.all
-        val recoveryDir = File(root, "auto-backups").apply { if (!exists() && !mkdirs()) error("Tidak dapat membuat direktori recovery.") }
+        val recoveryDir = File(root, "recovery").apply { if (!exists() && !mkdirs()) error("Tidak dapat membuat direktori recovery.") }
         val current = linkedMapOf<String, ByteArray>()
         applicable.keys.forEach { name ->
             val file = File(root, name)
@@ -188,7 +188,7 @@ internal object AndroidTktBackup {
             if (settings.contains("router_ip_confirmed")) localConfig.put("router_ip_confirmed", settings.getBoolean("router_ip_confirmed", false))
             if (localConfig.length() > 0) current["config.json"] = localConfig.toString().toByteArray(Charsets.UTF_8)
         }
-        if (current.isNotEmpty()) {
+        if (mode == "replace" && current.isNotEmpty()) {
             val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
             val recoveryPayloads = current.mapValues { it.value }
             val recoveryZip = TktArchive.build(
