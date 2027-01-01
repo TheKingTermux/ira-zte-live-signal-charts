@@ -2902,11 +2902,12 @@ Channel: — · Max. Association: —</div></div>
                     }
                     const trustError = String(trusted?.error || 'Trust identity gagal.');
                     if (/fingerprint.*(tidak cocok|tidak sesuai)|konfirmasi.*tidak cocok/i.test(trustError)) {
-                        await showTktConfirmModal({
+                        const retry = await showTktConfirmModal({
                             title: 'FINGERPRINT TIDAK COCOK',
                             message: 'Fingerprint yang dimasukkan tidak sama dengan fingerprint identity yang diimpor. Identity belum dipercaya. Periksa kembali fingerprint, lalu coba lagi.',
                             icon: '⚠️', tone: 'red', acceptLabel: 'Verifikasi Ulang'
                         });
+                        if (!retry) return backupStatusText('Trust identity dibatalkan.');
                         continue;
                     }
                     throw new Error(trustError);
@@ -3025,6 +3026,7 @@ Channel: — · Max. Association: —</div></div>
                 box.className = 'bg-slate-900 border-2 border-' + (amber ? 'amber' : 'orange') + '-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-' + (amber ? 'amber' : 'orange') + '-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
                 accept.className = 'bg-' + (amber ? 'amber' : 'orange') + '-600 hover:bg-' + (amber ? 'amber' : 'orange') + '-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
                 heading.textContent = title;
+                body.className = 'text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5';
                 body.textContent = message;
                 iconNode.textContent = icon;
                 accept.textContent = acceptLabel;
@@ -3075,6 +3077,7 @@ Channel: — · Max. Association: —</div></div>
                 accept.className = 'bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
                 cancel.className = 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95';
                 heading.textContent = title;
+                body.className = 'text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5';
                 iconNode.textContent = '↻';
                 accept.textContent = 'Restart Sekarang';
                 cancel.textContent = 'Tutup';
