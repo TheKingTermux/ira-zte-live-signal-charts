@@ -2898,8 +2898,8 @@ Channel: — · Max. Association: —</div></div>
                 await Promise.all([loadPersistentHistoryFile(),loadDataUsageFile(),loadMonitoringFiles()]);
                 renderSignalHistory();
                 renderNetworkQualityHistory();
-                renderDataUsage?.();
-                renderConnectedDevices?.();
+                window.renderDataUsage?.();
+                window.renderConnectedDevices?.();
                 if(splashReady&&routerConfig.configured)fetchTelemetry();
             } catch(error) { console.error('Gagal memuat ulang data setelah restore:',error); }
         };
