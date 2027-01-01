@@ -55,12 +55,13 @@ class PrDUxIntegrationTests(unittest.TestCase):
 
     def test_dashboard_defaults_and_all_accordion_titles_remain_available(self):
         for marker in (
-            "accordions:{signalCharts:true,internetPing:true,towerNetwork:true,routerAdditional:false,signalCriteria:false}",
+            "accordions:{signalCharts:true,internetPing:true,routerAdditional:false,signalCriteria:false}",
             "internetPing:{widget:'internetPing'",
             "makeHeader(ping,'internetPing','INTERNET PING')",
             "{key:'internetPing',label:'Internet Ping'}",
-            "['signalCharts','internetPing','towerNetwork','routerAdditional','signalCriteria']",
-            "All dashboard section titles remain visible",
+            "['signalCharts','internetPing','routerAdditional','signalCriteria']",
+            "Tower keeps its original title and card background; it is never an accordion.",
+            "PR D final accordion contract: headers and borders remain stable in every state.",
             "visibility:visible!important",
         ):
             with self.subTest(marker=marker):
