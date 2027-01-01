@@ -106,6 +106,21 @@ class FrontendStartupRegressionTests(unittest.TestCase):
         self.assertIn("backup_identity_trust_pending(entered)", self.source)
         identity_flow = self.source.split("async function importTktPublicIdentity()", 1)[1].split("async function revokeTktPublicIdentity()", 1)[0]
         self.assertNotIn("window.prompt(", identity_flow)
+        self.assertIn("FINGERPRINT TIDAK COCOK", identity_flow)
+        self.assertIn("continue;", identity_flow)
+        self.assertIn("IDENTITY BERHASIL DIPERCAYA", identity_flow)
+        self.assertIn("identityName", identity_flow)
+
+    def test_tkt_backup_export_shows_restart_countdown_after_verified_export(self):
+        export_flow = self.source.split("async function exportTktBackup()", 1)[1].split("async function previewTktBackup()", 1)[0]
+        self.assertIn("BACKUP BERHASIL DIBUAT", export_flow)
+        self.assertIn("showTktRestartCountdownModal", export_flow)
+        self.assertIn("seconds: 10", export_flow)
+        countdown = self.source.split("function showTktRestartCountdownModal", 1)[1].split("async function restoreTktBackup()", 1)[0]
+        self.assertIn("Aplikasi akan restart dalam ", countdown)
+        self.assertIn("setInterval(", countdown)
+        self.assertIn("api.reload_application()", countdown)
+        self.assertIn("backup_restart_countdown_started", countdown)
 
 
     def test_signal_history_defaults_to_one_hour_but_keeps_all_option(self):
