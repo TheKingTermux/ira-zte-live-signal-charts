@@ -49,6 +49,23 @@ import javax.crypto.spec.GCMParameterSpec
  * (hitungan "count"); nilai panjang dipotong dan nama berisi authorization/cookie/token/password/secret
  * disamarkan.
  */
+private fun formatLocalAndWib(date: Date): String {
+    val zone = java.util.TimeZone.getDefault()
+    val offset = zone.getOffset(date.time)
+    val local = SimpleDateFormat("dd MMM yyyy HH:mm:ss", Locale("id", "ID")).format(date)
+    val label = when (offset) {
+        7 * 60 * 60 * 1000 -> "WIB"
+        8 * 60 * 60 * 1000 -> "WITA"
+        9 * 60 * 60 * 1000 -> "WIT"
+        else -> zone.getDisplayName(zone.inDaylightTime(date), java.util.TimeZone.SHORT, Locale.US)
+    }
+    if (label == "WIB") return "$local WIB"
+    val wib = SimpleDateFormat("dd MMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID")).apply {
+        timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+    }.format(date)
+    return "$local $label | $wib"
+}
+
 class ErrorLog(private val maxEntries: Int = 200) {
     private val entries = ArrayList<JSONObject>()
     private val index = HashMap<String, JSONObject>()
@@ -77,9 +94,7 @@ class ErrorLog(private val maxEntries: Int = 200) {
         source: String, operation: String, message: String, details: Map<String, Any?> = emptyMap(),
         dedupeKey: String? = null, level: String = "error",
     ) {
-        val formatter = SimpleDateFormat("dd MMMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
-        formatter.timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
-        val now = formatter.format(Date())
+        val now = formatLocalAndWib(Date())
         if (dedupeKey != null) {
             val existing = index[dedupeKey]
             if (existing != null) {
@@ -1317,9 +1332,7 @@ class MainActivity : Activity() {
                 val timeout = timeoutSeconds.coerceIn(0, 86400)
                 if (timeout > 0) {
                     details["timeout_seconds"] = timeout
-                    val formatter = SimpleDateFormat("dd MMMM yyyy HH:mm:ss 'WIB'", Locale("id", "ID"))
-                    formatter.timeZone = java.util.TimeZone.getTimeZone("Asia/Jakarta")
-                    details["expires_at"] = formatter.format(Date(System.currentTimeMillis() + timeout * 1000L))
+                    details["expires_at"] = formatLocalAndWib(Date(System.currentTimeMillis() + timeout * 1000L))
                 }
             }
             if (trigger in setOf("manual", "auto", "active")) details["trigger"] = trigger
