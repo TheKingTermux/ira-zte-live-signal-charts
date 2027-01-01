@@ -1026,7 +1026,7 @@ Channel: — · Max. Association: —</div></div>
         <div id="tktConfirmBox" role="alertdialog" aria-modal="true" aria-labelledby="tkt-confirm-title" aria-describedby="tkt-confirm-message" class="bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250">
             <div id="tkt-confirm-icon" class="w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold">⚠️</div>
             <h3 id="tkt-confirm-title" class="text-lg font-bold text-amber-400 text-center mb-2">PERINGATAN BACKUP</h3>
-            <p id="tkt-confirm-message" class="text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5"></p>
+            <div id="tkt-confirm-message" class="text-xs text-slate-300 text-center leading-relaxed whitespace-pre-line mb-5"></div>
             <div class="grid grid-cols-2 gap-2">
                 <button id="tkt-confirm-cancel" type="button" class="bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95">Batalkan</button>
                 <button id="tkt-confirm-accept" type="button" class="bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95">Lanjutkan</button>
