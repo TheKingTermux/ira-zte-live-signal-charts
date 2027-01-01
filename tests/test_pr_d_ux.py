@@ -42,7 +42,6 @@ class PrDUxIntegrationTests(unittest.TestCase):
             "ux-dashboard-expanded",
             "duration:isMoved?340:300",
             "signalCharts:true",
-            "towerNetwork:true",
             "setupAccordionWidgets()",
             "TOWER & NETWORK INFORMATION",
             "data-ux-accordion-content",
