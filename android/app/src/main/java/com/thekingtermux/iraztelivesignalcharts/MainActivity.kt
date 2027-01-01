@@ -128,6 +128,7 @@ class MainActivity : Activity() {
     private var pendingTktImportMode: String = "merge"
     private val requestCreateTkt = 7411
     private val requestOpenTkt = 7412
+    private val requestCreateIdentity = 7413
 
     // True bila proses renderer WebView dimatikan sistem; saat itu WebView lama tak bisa dipakai lagi.
     private var rendererGone = false
@@ -219,6 +220,9 @@ class MainActivity : Activity() {
             } else if (requestCode == requestOpenTkt) {
                 pendingTktImportPassword = null
                 webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, 'Import backup dibatalkan.');", null)
+            } else if (requestCode == requestCreateIdentity) {
+                pendingTktExportBytes = null
+                webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, 'Ekspor identitas dibatalkan.');", null)
             }
             return
         }
@@ -238,6 +242,24 @@ class MainActivity : Activity() {
                         logError("backup", "export_write", error)
                         runOnUiThread {
                             webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyimpan backup.")});", null)
+                        }
+                    }
+                }.start()
+            }
+            requestCreateIdentity -> {
+                val bytes = pendingTktExportBytes
+                pendingTktExportBytes = null
+                Thread {
+                    try {
+                        requireNotNull(bytes) { "Data identitas publik tidak tersedia." }
+                        contentResolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(true, 'Identitas publik berhasil diekspor.');", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("tkt_identity", "export_public_identity", error)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal mengekspor identitas.")});", null)
                         }
                     }
                 }.start()
@@ -697,6 +719,56 @@ class MainActivity : Activity() {
     }
 
     inner class RouterBridge {
+        @JavascriptInterface
+        fun getTktIdentityStatus(): String = try {
+            TktIdentity.identityStatus(this@MainActivity).toString()
+        } catch (error: Exception) {
+            logError("tkt_identity", "read_identity_status", error)
+            JSONObject().put("error", error.localizedMessage ?: "Identitas tidak tersedia.").toString()
+        }
+
+        @JavascriptInterface
+        fun exportTktPublicIdentity() {
+            Thread {
+                try {
+                    val bytes = (TktIdentity.exportPublicIdentity(this@MainActivity).toString(2) + "\\n").toByteArray(Charsets.UTF_8)
+                    pendingTktExportBytes = bytes
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, "IRA-ZTE-TKT-Public-Identity.json")
+                    }
+                    runOnUiThread { startActivityForResult(intent, requestCreateIdentity) }
+                } catch (error: Exception) {
+                    logError("tkt_identity", "prepare_public_identity_export", error)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyiapkan identitas.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun trustTktPublicIdentity(raw: String?): String = try {
+            require(!raw.isNullOrBlank()) { "Data public identity wajib diisi." }
+            val result = TktIdentity.trustPublicIdentity(this@MainActivity, raw)
+            errorLog.add("tkt_identity", "publisher_trusted", "Public identity berhasil diverifikasi dan dipercaya.",
+                mapOf("fingerprint" to result.optString("fingerprint"), "pinned" to result.optBoolean("pinned")), level = "success")
+            result.put("success", true).toString()
+        } catch (error: Exception) {
+            logError("tkt_identity", "trust_public_identity", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Identitas tidak valid.").toString()
+        }
+
+        @JavascriptInterface
+        fun revokeTktPublicIdentity(fingerprint: String?): String = try {
+            val removed = TktIdentity.revokeFingerprint(this@MainActivity, fingerprint.orEmpty())
+            JSONObject().put("success", true).put("revoked", removed).toString()
+        } catch (error: Exception) {
+            logError("tkt_identity", "revoke_public_identity", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Gagal mencabut identitas.").toString()
+        }
+
         @JavascriptInterface
         fun exportTktBackup(password: String?) {
             Thread {
