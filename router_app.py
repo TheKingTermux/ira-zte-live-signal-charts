@@ -328,6 +328,45 @@ body.ux-fullscreen #dashboard-main{scrollbar-gutter:auto}
 @keyframes prDUxFadeOut{from{opacity:1;transform:translateY(0)}to{opacity:0;transform:translateY(5px)}}
 @media(prefers-reduced-motion:reduce){#pr-d-dashboard-panel,#pr-d-notification-panel,.ux-dialog,.ux-notice-row,.ux-widget-row,.ux-toolbar-btn,.ux-action,#dashboard-main .card-bg{animation:none!important;transition:none!important}}
 
+/* PR D final accordion contract: headers and borders remain stable in every state. */
+#dashboard-main [data-ux-accordion-widget]{
+ border:1px solid rgba(51,65,85,.78)!important;border-radius:14px!important;
+ transition:background-color 720ms cubic-bezier(.16,1,.3,1),border-color 720ms cubic-bezier(.16,1,.3,1),box-shadow 720ms cubic-bezier(.16,1,.3,1)!important;
+}
+#dashboard-main [data-ux-accordion-widget].ux-is-expanded{
+ background:transparent!important;border-color:rgba(51,65,85,.78)!important;
+ box-shadow:none!important;border-radius:14px!important;
+}
+#dashboard-main [data-ux-accordion-widget].ux-is-collapsed{
+ background:rgba(15,23,42,.94)!important;border-color:rgba(51,65,85,.78)!important;
+ box-shadow:0 8px 22px rgba(0,0,0,.12)!important;border-radius:14px!important;
+}
+#dashboard-main [data-ux-accordion-widget]>.ux-accordion-header,
+#dashboard-main [data-ux-accordion-widget]>button[data-ux-accordion-toggle],
+#dashboard-main #router-additional-data>button,
+#dashboard-main [data-ux-accordion-widget="signalCriteria"]>button{
+ display:flex!important;visibility:visible!important;opacity:1!important;
+ pointer-events:auto!important;max-height:54px!important;min-height:38px!important;
+ height:auto!important;padding:10px 12px!important;transform:none!important;
+ overflow:visible!important;cursor:pointer;position:relative;z-index:2;
+}
+#dashboard-main [data-ux-accordion-widget]>.ux-accordion-header{
+ width:100%;align-items:center;justify-content:space-between;gap:1rem;
+ background:transparent;color:#67e8f9;border:0;font-size:11px;font-weight:800;
+ letter-spacing:.045em;text-align:left;
+}
+#dashboard-main [data-ux-accordion-widget] #router-additional-content,
+#dashboard-main [data-ux-accordion-widget] #accordion-content,
+#dashboard-main [data-ux-accordion-content]{
+ display:block!important;overflow:hidden;max-height:6000px;opacity:1;
+ transition:max-height 900ms cubic-bezier(.16,1,.3,1),opacity 700ms ease,transform 900ms ease;
+}
+#dashboard-main [data-ux-accordion-widget] #router-additional-content.ux-dashboard-collapsed,
+#dashboard-main [data-ux-accordion-widget] #accordion-content.ux-dashboard-collapsed,
+#dashboard-main [data-ux-accordion-content].ux-dashboard-collapsed{
+ max-height:0!important;opacity:0!important;transform:translateY(-7px);pointer-events:none;
+}
+#dashboard-main [data-ux-accordion-widget].ux-is-expanded>button{max-height:54px!important;opacity:1!important;padding:10px 12px!important;pointer-events:auto!important;visibility:visible!important}
 /* Stable accordion header: preserve title and border in both states. */
 #dashboard-main [data-ux-accordion-widget="routerAdditional"],
 #dashboard-main [data-ux-accordion-widget="signalCriteria"]{
@@ -6184,7 +6223,7 @@ reconcileUsageCounters({
 /* PR D — Windows-first dashboard and UX controls. */
 (function(){
  const PREFIX='ira_pr_d_';
- const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{routerAdditional:false,signalCriteria:false}};
+ const DEFAULTS={compact:false,widgets:[],notifications:[],accordions:{signalCharts:true,internetPing:true,routerAdditional:false,signalCriteria:false}};
  let uxState={...DEFAULTS};
  const safeJson=(v,f)=>{try{return JSON.parse(v)}catch(_){return f}};
  function logUx(event,details){
@@ -6225,6 +6264,7 @@ reconcileUsageCounters({
  }
  function widgetLabel(el,i){
    if(el.querySelector&&el.querySelector('#chartRsrp'))return '5G Signal Charts';
+   if(el.querySelector&&el.querySelector('#chartPing'))return 'Internet Ping';
    const text=(el.innerText||el.textContent||'').replace(/\s+/g,' ').trim();
    const title=el.querySelector('h2,h3,h4,[class*="font-bold"],[class*="font-semibold"]');
    return (title&&title.textContent||text||('Bagian '+(i+1))).trim().slice(0,64);
@@ -6249,18 +6289,36 @@ reconcileUsageCounters({
  }
  function setupAccordionWidgets(){
    const root=document.getElementById('dashboard-main');if(!root)return;
-   /* 5G charts and Internet Ping are plain dashboard sections: no generated title/dropdown. */
+   /* Signal charts and Internet Ping get independent, persistent dropdowns without changing their contents. */
    const nodes=widgetNodes();
    const charts=nodes.find(el=>el.querySelector&&el.querySelector('#chartRsrp'));
    const ping=nodes.find(el=>el.querySelector&&el.querySelector('#chartPing'));
-   [charts,ping].forEach(el=>{
-     if(!el)return;
-     delete el.dataset.uxAccordionWidget;
-     const generated=el.querySelector(':scope > [data-ux-accordion-toggle]');
-     if(generated)generated.remove();
-     const wrapped=el.querySelector(':scope > [data-ux-accordion-content]');
-     if(wrapped){while(wrapped.firstChild)el.insertBefore(wrapped.firstChild,wrapped);wrapped.remove();}
-   });
+   const makeHeader=(widget,key,label)=>{
+     if(!widget)return;
+     widget.dataset.uxAccordionWidget=key;
+     let content=widget.querySelector(':scope > [data-ux-accordion-content]');
+     let button=widget.querySelector(':scope > [data-ux-accordion-toggle]');
+     if(!content){
+       content=document.createElement('div');
+       content.id='pr-d-'+key+'-content';
+       content.dataset.uxAccordionContent='1';
+       while(widget.firstChild)content.appendChild(widget.firstChild);
+       widget.appendChild(content);
+     }
+     if(!button){
+       button=document.createElement('button');
+       button.type='button';
+       button.className='ux-accordion-header';
+       button.dataset.uxAccordionToggle=key;
+       const title=document.createElement('span');title.textContent=label;
+       const arrow=document.createElement('span');arrow.className='ux-accordion-arrow';arrow.id='pr-d-'+key+'-arrow';arrow.textContent='▼';
+       button.append(title,arrow);
+       widget.insertBefore(button,content);
+     }
+     button.addEventListener('click',()=>setAccordionState(key,!uxState.accordions[key],true));
+   };
+   makeHeader(charts,'signalCharts','5G SIGNAL CHARTS');
+   makeHeader(ping,'internetPing','INTERNET PING');
    /* Tower keeps its original title and card background; it is never an accordion. */
    const tower=nodes.find(el=>(el.innerText||'').includes('TOWER & NETWORK INFORMATION'));
    if(tower){
@@ -6291,6 +6349,8 @@ reconcileUsageCounters({
  }
  function setAccordionState(key,expanded,persist=true){
    const config={
+     signalCharts:{widget:'signalCharts',content:'#pr-d-signalCharts-content',toggle:'[data-ux-accordion-toggle="signalCharts"]',arrow:'#pr-d-signalCharts-arrow'},
+     internetPing:{widget:'internetPing',content:'#pr-d-internetPing-content',toggle:'[data-ux-accordion-toggle="internetPing"]',arrow:'#pr-d-internetPing-arrow'},
      routerAdditional:{widget:'routerAdditional',content:'#router-additional-content',toggle:'#router-additional-toggle',arrow:'#router-additional-arrow'},
      signalCriteria:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'}
    }[key];
@@ -6333,9 +6393,14 @@ reconcileUsageCounters({
    logUx('dashboard_accordion_'+key,next?'expanded':'collapsed');
  }
  function applyAccordionLayout(){
-   ['routerAdditional','signalCriteria'].forEach(key=>{
+   ['signalCharts','internetPing','routerAdditional','signalCriteria'].forEach(key=>{
      const expanded=uxState.accordions[key]!==false;
-     const config=key==='routerAdditional'?{widget:'routerAdditional',content:'#router-additional-content',toggle:'#router-additional-toggle',arrow:'#router-additional-arrow'}:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'};
+     const config={
+       signalCharts:{widget:'signalCharts',content:'#pr-d-signalCharts-content',toggle:'[data-ux-accordion-toggle="signalCharts"]',arrow:'#pr-d-signalCharts-arrow'},
+       internetPing:{widget:'internetPing',content:'#pr-d-internetPing-content',toggle:'[data-ux-accordion-toggle="internetPing"]',arrow:'#pr-d-internetPing-arrow'},
+       routerAdditional:{widget:'routerAdditional',content:'#router-additional-content',toggle:'#router-additional-toggle',arrow:'#router-additional-arrow'},
+       signalCriteria:{widget:'signalCriteria',content:'#accordion-content',toggle:'#signal-criteria-toggle',arrow:'#accordion-arrow'}
+     }[key];
      const widget=document.querySelector('[data-ux-accordion-widget="'+config.widget+'"]');
      const content=widget&&widget.querySelector(config.content);
      const toggle=widget&&widget.querySelector(config.toggle);
@@ -6376,7 +6441,6 @@ reconcileUsageCounters({
    if(accordionList){accordionList.textContent='';[
      {key:'signalCharts',label:'5G Signal Charts'},
      {key:'internetPing',label:'Internet Ping'},
-     {key:'towerNetwork',label:'Tower and Network Information'},
      {key:'routerAdditional',label:'Data Router Tambahan'},
      {key:'signalCriteria',label:'Kriteria Penilaian Kualitas Sinyal 5G'}
    ].forEach(item=>{
