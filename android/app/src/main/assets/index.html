@@ -3139,13 +3139,65 @@ Channel: — · Max. Association: —</div></div>
         document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){animateUsageRollover('day');animateUsageRollover('month');}});
         function updateUI(data) {
             renderRouterAdditionalData(data);
+        function getNestedValue(obj, path) {
+            return path.split('.').reduce((value, key) => value && typeof value === 'object' ? value[key] : undefined, obj);
+        }
+        function hasNestedKey(obj, path) {
+            const parts = path.split('.');
+            let current = obj;
+            for (const key of parts) {
+                if (!current || typeof current !== 'object' || !Object.prototype.hasOwnProperty.call(current, key)) return false;
+                current = current[key];
+            }
+            return true;
+        }
+
         function renderRouterAdditionalData(data) {
-            const auth=data&&data._authenticated===true; let needed=false;
-            const pick=keys=>{for(const k of keys){const v=data?data[k]:null;if(v!==null&&v!==undefined&&String(v).trim()!=='')return {value:v};}return null;};
-            const card=(id,item,detail)=>{const v=document.getElementById(id),d=document.getElementById(id+'-detail');if(!v)return;v.textContent=item?String(item.value):(auth?'Belum tersedia':'Login untuk melihat');if(d)d.textContent=item?detail:(auth?'Data tidak dikirim router/firmware':'Login router diperlukan');if(!item&&!auth)needed=true;};
-            card('extra-wan-ip',pick(['mwan_wanlan1_wan_ipaddr','ipv4_address']),'Alamat IP dari jaringan operator');
-            const gw=pick(['mwan_wanlan1_wan_gateway']),ipd=document.getElementById('extra-wan-ip-detail');if(ipd&&gw)ipd.textContent='Gateway: '+gw.value;if(!gw&&!auth)needed=true;
-            card('extra-wan-dns',pick(['mwan_wanlan1_prefer_dns_auto','mwan_wanlan1_standby_dns_auto']),'DNS utama/cadangan');
+            const loginNotice = document.getElementById('router-additional-login');
+            const authenticated = data?._authenticated === true;
+            let loginNeeded = false;
+            const pick = (keys) => {
+                for (const key of keys) {
+                    if (!hasNestedKey(data || {}, key)) continue;
+                    const value = getNestedValue(data || {}, key);
+                    if (value !== null && value !== undefined && String(value).trim() !== '') return { value, key };
+                }
+                return null;
+            };
+            const setCard = (id, found, detailText, protectedData = true) => {
+                const valueEl = document.getElementById(id);
+                const detailEl = document.getElementById(id + '-detail');
+                if (!valueEl) return;
+                if (found) {
+                    valueEl.textContent = String(found.value);
+                    if (detailEl && detailText) detailEl.textContent = detailText;
+                    return;
+                }
+                valueEl.textContent = protectedData && !authenticated ? 'Login untuk melihat' : 'Belum tersedia';
+                if (detailEl) detailEl.textContent = protectedData && !authenticated
+                    ? 'Login router diperlukan untuk meminta data ini'
+                    : 'Router/firmware belum mengirimkan data ini';
+                if (protectedData && !authenticated) loginNeeded = true;
+            };
+            setCard('extra-wan-ip', pick(['mwan_wanlan1_wan_ipaddr', 'ipv4_address']), 'Alamat IP dari jaringan operator');
+            const gateway = pick(['mwan_wanlan1_wan_gateway']);
+            const wanIpDetail = document.getElementById('extra-wan-ip-detail');
+            if (gateway) {
+                if (wanIpDetail) wanIpDetail.textContent = `Gateway: ${gateway.value}`;
+            } else {
+                if (wanIpDetail) wanIpDetail.textContent = authenticated ? 'Gateway belum tersedia' : 'Login router diperlukan untuk melihat gateway';
+                if (!authenticated) loginNeeded = true;
+            }
+            const preferredDns = pick(['mwan_wanlan1_prefer_dns_auto']);
+            const standbyDns = pick(['mwan_wanlan1_standby_dns_auto']);
+            const selectedDns = preferredDns || standbyDns;
+            setCard('extra-wan-dns', selectedDns,
+                preferredDns
+                    ? `DNS cadangan: ${standbyDns ? standbyDns.value : 'Belum tersedia'}`
+                    : standbyDns
+                        ? 'DNS utama kosong; menggunakan DNS cadangan'
+                        : 'DNS utama dan cadangan router',
+                true);
             const wifiField = key => pick([key])?.value;
             const wifiOn = wifiField('wifi_onoff');
             const wifiGlobal = wifiOn === undefined ? 'Status tidak tersedia' : (String(wifiOn) === '1' ? 'ON' : 'OFF');
@@ -3156,8 +3208,8 @@ Channel: — · Max. Association: —</div></div>
                 return String(disabled) === '1' ? 'OFF' : 'ON';
             };
             const authLabel = value => value === undefined ? '—' : String(value);
-            const renderWifiBand = (band, ssidKey, authKey, disabledKey, countKey) => {
-                const ssid = wifiField(ssidKey), auth = wifiField(authKey), count = wifiField(countKey);
+            const renderWifiBand = (band, ssidKey, authKey, disabledKey) => {
+                const ssid = wifiField(ssidKey), auth = wifiField(authKey);
                 const nameEl = document.getElementById('extra-wifi-' + band);
                 const detailEl = document.getElementById('extra-wifi-' + band + '-detail');
                 const statusEl = document.getElementById('extra-wifi-' + band + '-status');
@@ -3166,26 +3218,71 @@ Channel: — · Max. Association: —</div></div>
                 if (statusEl) { const isOn = status === 'ON', isOff = status === 'OFF'; statusEl.className = 'wifi-status-pill ' + (isOn ? 'wifi-status-on' : isOff ? 'wifi-status-off' : 'wifi-status-unknown'); statusEl.textContent = isOn ? '✓ ON' : isOff ? '✕ OFF' : '—'; }
                 const channel = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_channel');
                 const maxassoc = wifiField('wifi_radio' + (band === '24' ? '2' : '5') + '_maxassoc');
-                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + ' · Perangkat: ' + (count === undefined ? '—' : String(count)) + '\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
+                if (detailEl) detailEl.textContent = 'Auth: ' + authLabel(auth) + '\\nChannel: ' + (channel ?? '—') + ' · Max. Association: ' + (maxassoc ?? '—');
             };
-            renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled','total_num_24g');
-            renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled','total_num_5g');
+            renderWifiBand('24','main2g_ssid','main2g_authmode','radio2_disabled');
+            renderWifiBand('5','main5g_ssid','main5g_authmode','radio5_disabled');
             const total = wifiField('access_total_num'), wireless = wifiField('wireless_num'), lan = wifiField('lan_num'), offline = wifiField('offline_num');
             const users = document.getElementById('extra-wifi-users'), usersDetail = document.getElementById('extra-wifi-users-detail');
             if (users) users.textContent = total === undefined ? '—' : String(total) + ' perangkat';
-            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—') + ' · Wi-Fi: ' + wifiGlobal;
-            const fmt=x=>{let n=Number(x);if(!Number.isFinite(n))return String(x);if(n<1024)return Math.round(n)+' B';const u=['KB','MB','GB','TB'];let i=-1;while(n>=1024&&i<3){n/=1024;i++;}return n.toFixed(2)+' '+u[i];};
-            const setDirectionDetail=(el,downText,upText)=>{if(!el)return;el.replaceChildren();const downEl=document.createElement('span');downEl.className='text-sky-300';downEl.textContent='↓ '+downText+' download';const sep=document.createTextNode(' · ');const upEl=document.createElement('span');upEl.className='text-violet-300';upEl.textContent='↑ '+upText+' upload';el.append(downEl,sep,upEl);};
-            const period=(p,r,t)=>{const a=pick([r]),b=pick([t]),v=document.getElementById('extra-'+p+'-usage'),d=document.getElementById('extra-'+p+'-detail');if(a||b){const rx=Math.max(0,Number(a?.value||0)),tx=Math.max(0,Number(b?.value||0)),total=rx+tx;if(v){if(p==='day'||p==='month')renderUsagePeriodValue(p,v,total,fmt);else v.textContent=fmt(total);}setDirectionDetail(d,a?fmt(a.value):'—',b?fmt(b.value):'—');}else{if(v)v.textContent=auth?'Belum tersedia':'Login untuk melihat';if(d)d.textContent=auth?'Data periode tidak tersedia':'Login router diperlukan';if(!auth)needed=true;}};
-            const down=pick(['real_rx_speed']),up=pick(['real_tx_speed']),dl=document.getElementById('extra-realtime-download'),ul=document.getElementById('extra-realtime-upload');
-            if(down||up){recordUsageSpeed(down?.value||0,up?.value||0);const m=x=>(Number(x)*8/1000000).toFixed(2);if(dl)dl.textContent=down?m(down.value):'—';if(ul)ul.textContent=up?m(up.value):'—';}else{const unavailable=auth?'Belum tersedia':'Login untuk melihat';if(dl)dl.textContent=unavailable;if(ul)ul.textContent=unavailable;if(!auth)needed=true;}
-            reconcileUsageCounters({
+            if (usersDetail) usersDetail.textContent = 'Wi-Fi: ' + (wireless ?? '—') + ' · LAN: ' + (lan ?? '—') + ' · Offline: ' + (offline ?? '—');
+
+            const formatBytes = (raw) => {
+                const n = Number(raw);
+                if (!Number.isFinite(n)) return String(raw);
+                if (n < 1024) return `${Math.round(n)} B`;
+                const units = ['KB', 'MB', 'GB', 'TB'];
+                let amount = n, unit = -1;
+                while (amount >= 1024 && unit < units.length - 1) { amount /= 1024; unit++; }
+                return `${amount.toFixed(2)} ${units[unit]}`;
+            };
+            const setDirectionalDetail = (element, downloadText, uploadText) => {
+                if (!element) return;
+                element.replaceChildren();
+                const download = document.createElement('span');
+                download.className = 'text-sky-300';
+                download.textContent = `↓ ${downloadText} download`;
+                const separator = document.createTextNode('  ·  ');
+                const upload = document.createElement('span');
+                upload.className = 'text-violet-300';
+                upload.textContent = `↑ ${uploadText} upload`;
+                element.append(download, separator, upload);
+            };
+            const renderPeriod = (period, rxKey, txKey) => {
+                const rx=pick([rxKey]),tx=pick([txKey]),valueEl=document.getElementById(`extra-${period}-usage`),detailEl=document.getElementById(`extra-${period}-detail`);
+                if(rx||tx){const down=Math.max(0,Number(rx?.value||0)),up=Math.max(0,Number(tx?.value||0)),total=down+up;if(valueEl){if(period==='day'||period==='month')renderUsagePeriodValue(period,valueEl,total,formatBytes);else valueEl.textContent=formatBytes(total);}setDirectionalDetail(detailEl,rx?formatBytes(rx.value):'—',tx?formatBytes(tx.value):'—');}
+                else{if(valueEl)valueEl.textContent=authenticated?'Belum tersedia':'Login untuk melihat';if(detailEl)detailEl.textContent=authenticated?'Data periode ini tidak dikirim router/firmware':'Login router diperlukan untuk meminta statistik';if(!authenticated)loginNeeded=true;}
+            };
+            const realRxSpeed = pick(['real_rx_speed']);
+            const realTxSpeed = pick(['real_tx_speed']);
+            const speedDownloadEl = document.getElementById('extra-realtime-download');
+            const speedUploadEl = document.getElementById('extra-realtime-upload');
+            const speedDetailEl = document.getElementById('extra-realtime-speed-detail');
+            const toMbps = (bytesPerSecond) => {
+                const value = Number(bytesPerSecond);
+                return Number.isFinite(value) ? (value * 8 / 1000000).toFixed(2) : String(bytesPerSecond);
+            };
+            if (realRxSpeed || realTxSpeed) {
+                recordUsageSpeed(realRxSpeed?.value || 0, realTxSpeed?.value || 0);
+                if (speedDownloadEl) speedDownloadEl.textContent = realRxSpeed ? toMbps(realRxSpeed.value) : '—';
+                if (speedUploadEl) speedUploadEl.textContent = realTxSpeed ? toMbps(realTxSpeed.value) : '—';
+                if (speedDetailEl) speedDetailEl.textContent = `Mbps${!realRxSpeed || !realTxSpeed ? ' · sebagian nilai belum tersedia' : ''}`;
+            } else {
+                const unavailable = authenticated ? 'Belum tersedia' : 'Login untuk melihat';
+                if (speedDownloadEl) speedDownloadEl.textContent = unavailable;
+                if (speedUploadEl) speedUploadEl.textContent = unavailable;
+                if (speedDetailEl) speedDetailEl.textContent = authenticated ? 'Router belum mengirim kecepatan realtime' : 'Login router diperlukan untuk meminta data';
+                if (!authenticated) loginNeeded = true;
+            }
+reconcileUsageCounters({
                 dayRx:pick(['day_rx_bytes'])?.value,dayTx:pick(['day_tx_bytes'])?.value,
                 monthRx:pick(['month_rx_bytes'])?.value,monthTx:pick(['month_tx_bytes'])?.value,
                 totalRx:pick(['total_rx_bytes'])?.value,totalTx:pick(['total_tx_bytes'])?.value
             });
-            period('total','total_rx_bytes','total_tx_bytes');period('day','day_rx_bytes','day_tx_bytes');period('month','month_rx_bytes','month_tx_bytes');
-            const notice=document.getElementById('router-additional-login');if(notice)notice.classList.toggle('hidden',!needed);
+                        renderPeriod('total', 'total_rx_bytes', 'total_tx_bytes');
+            renderPeriod('day', 'day_rx_bytes', 'day_tx_bytes');
+            renderPeriod('month', 'month_rx_bytes', 'month_tx_bytes');
+            if (loginNotice) loginNotice.classList.toggle('hidden', !loginNeeded);
             renderUsageHistoryCharts();
             renderRouterInsights(data);
         }
