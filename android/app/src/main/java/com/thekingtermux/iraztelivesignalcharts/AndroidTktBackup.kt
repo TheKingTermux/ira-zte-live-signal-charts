@@ -47,7 +47,8 @@ internal object AndroidTktBackup {
         }.getOrNull() ?: "unknown"
         val zip = TktArchive.build(
             JSONObject(), version, "android", exportedAt, payloads,
-            "Android user", "Configuration and monitoring data backup"
+            "Android user", "Configuration and monitoring data backup",
+            signingIdentity = TktIdentity.loadOrCreate(context)
         )
         val encrypted = password?.takeIf { it.isNotEmpty() }?.let {
             TktEncryption.encrypt(zip, it.toCharArray())
