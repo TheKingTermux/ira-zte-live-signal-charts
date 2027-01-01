@@ -153,6 +153,15 @@ def verify_signature(metadata: dict, manifest: dict, signature: dict | None,
         fingerprint = public_key_fingerprint(public_key)
         if fingerprint != signature.get("signer_fingerprint"):
             raise ValueError("Fingerprint public key tidak cocok.")
+        signer = metadata.get("signer") if isinstance(metadata, dict) else None
+        if isinstance(signer, dict):
+            declared_fingerprint = str(signer.get("fingerprint") or "").lower().replace(":", "")
+            if declared_fingerprint != fingerprint:
+                raise ValueError("Fingerprint signer metadata tidak cocok dengan kunci penanda tangan.")
+            if signer.get("identity_type") == "official" and fingerprint != OFFICIAL_PUBLISHER_FINGERPRINT:
+                raise ValueError("Metadata mengklaim publisher resmi tetapi fingerprint bukan kunci resmi.")
+            if signer.get("identity_type") not in {"official", "personal"}:
+                raise ValueError("Jenis signing identity tidak dikenal.")
         public_key.verify(raw_signature, signature_payload(metadata, manifest))
         trusted = fingerprint in set(trusted_fingerprints or ())
         return {
