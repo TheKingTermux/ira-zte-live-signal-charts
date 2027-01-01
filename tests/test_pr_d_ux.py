@@ -37,6 +37,10 @@ class PrDUxIntegrationTests(unittest.TestCase):
             "return '5G Signal Charts'",
             "def set_fullscreen(self, enabled)",
             "window.toggle_fullscreen()",
+            "pr_d_dashboard_accordions",
+            "data-accordion-list",
+            "ux-dashboard-expanded",
+            "scale(.92)",
             "api.set_fullscreen(!nativeFullscreen)",
         ):
             with self.subTest(marker=marker):
