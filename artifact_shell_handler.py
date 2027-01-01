@@ -165,6 +165,18 @@ def register_tkt_property_handler() -> dict:
         clsid, machine_server = _read_machine_registration()
         if not Path(machine_server).is_file():
             raise FileNotFoundError(f"Registered TKT handler DLL does not exist: {machine_server}")
+
+        # Preserve the existing per-user metadata handler for source artifacts.
+        # The native DLL skips machine-wide .tkt writes when the HKLM mapping
+        # already exists, so this call is safe without elevation.
+        stage = "register_user_artifact_handler"
+        user_register = ctypes.WinDLL(str(target), use_last_error=True).DllRegisterServer
+        user_register.restype = ctypes.c_long
+        user_register_hr = user_register()
+        result["user_artifact_handler_registered"] = user_register_hr >= 0
+        if user_register_hr < 0:
+            result["user_artifact_handler_hresult"] = f"0x{user_register_hr & 0xffffffff:08X}"
+
         result.update(
             registered=True,
             reason="registered" if result["elevation_attempted"] else "already_registered",
