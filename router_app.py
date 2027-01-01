@@ -6099,9 +6099,9 @@ reconcileUsageCounters({
        return;
      }
    }catch(e){logUx('settings_load_failed',String(e&&e.message||e));}
-   uxState.compact=localStorage.getItem(PREFIX+'compact')==='1';
-   uxState.widgets=safeJson(localStorage.getItem(PREFIX+'widgets')||'[]',[]);
-   uxState.notifications=safeJson(localStorage.getItem(PREFIX+'notifications')||'[]',[]);
+   uxState.compact=safeStorage.getItem(PREFIX+'compact')==='1';
+   uxState.widgets=safeJson(safeStorage.getItem(PREFIX+'widgets')||'[]',[]);
+   uxState.notifications=safeJson(safeStorage.getItem(PREFIX+'notifications')||'[]',[]);
  }
  async function saveUx(key,value){
    const text=typeof value==='string'?value:JSON.stringify(value);
@@ -6110,7 +6110,7 @@ reconcileUsageCounters({
      if(api&&typeof api.set_ui_setting==='function'){
        const r=await api.set_ui_setting(key,text);
        if(!r||!r.success)throw new Error(r&&r.error||'Penyimpanan ditolak');
-     }else localStorage.setItem(PREFIX+key.replace('pr_d_',''),text);
+     }else safeStorage.setItem(PREFIX+key.replace('pr_d_',''),text);
      logUx('setting_saved',key);
      return true;
    }catch(e){logUx('setting_save_failed',key+': '+String(e&&e.message||e));return false;}
