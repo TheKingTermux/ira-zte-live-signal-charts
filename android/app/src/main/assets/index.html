@@ -2908,6 +2908,7 @@ Channel: — · Max. Association: —</div></div>
                     wan_outage_history: readLocalHistory('ira_auto_reconnect_history_v1').slice(0,100),
                     speed_benchmark_history: readLocalHistory('ira_speed_benchmark_history_v1').slice(0,50),
                     router_data_snapshot: (()=>{try{return redactRouterDebugValue(JSON.parse(bridge.getRouterData()));}catch(error){return {snapshot_error:String(error?.message||error)};}})(),
+                    router_manifest_debug: buildRouterManifestDebugSnapshot(),
                     settings: {
                         router_poll_interval_ms: safeStorage.getItem('router_freq') || 'default',
                         ping_interval_ms: safeStorage.getItem('router_ping_freq') || 'auto',
@@ -3152,7 +3153,95 @@ Channel: — · Max. Association: —</div></div>
             return true;
         }
 
+        const routerFieldManifest = [{"label": "Response sample ID 23", "keys": ["current_wan_status", "opms_wan_mode", "opms_wan_auto_mode", "current_wan_interface", "ipv6_link_local_addr", "mwan_wanlan1_link_state", "mwan_wanlan1_link_mode", "mwan_wanlan1_status", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_ipv6_wan_ipaddr", "mwan_wanlan1_ipv6_wan_gateway", "mwan_wanlan1_ipv6_prefer_dns_auto", "mwan_wanlan1_ipv6_standby_dns_auto", "mwan_wanlan1_linkup_speed", "mwan_wanlan1_linkdown_speed", "mwan_wanlan1_cable_wan_connected_time", "tar_keylog_result", "tar_keylog_name", "tcpdump_running", "modem_log_running", "get_keylog_type_result"]}, {"label": "Response sample ID 24", "keys": ["cid", "enable", "type", "value", "ratio", "overflow"]}, {"label": "Response sample ID 25", "keys": ["cid", "real_time", "real_tx_bytes", "real_rx_bytes", "real_tx_packets", "real_rx_packets", "real_tx_drop_packets", "real_rx_drop_packets", "real_tx_error_packets", "real_rx_error_packets", "real_tx_speed", "real_rx_speed", "real_max_tx_speed", "real_max_rx_speed", "month_time", "month_tx_bytes", "month_rx_bytes", "month_tx_packets", "month_rx_packets", "month_tx_drop_packets", "month_rx_drop_packets", "month_tx_error_packets", "month_rx_error_packets", "total_time", "total_tx_bytes", "total_rx_bytes", "total_tx_packets", "total_rx_packets", "total_tx_drop_packets", "total_rx_drop_packets", "total_tx_error_packets", "total_rx_error_packets", "day_time", "day_tx_bytes", "day_rx_bytes", "day_tx_packets", "day_rx_packets", "day_tx_drop_packets", "day_rx_drop_packets", "day_tx_error_packets", "day_rx_error_packets"]}, {"label": "Response sample ID 26", "keys": ["pin_status", "pinnumber", "puknumber", "pin_puk_at_wait", "pin_manage_result", "pin_manage_at_wait", "pin_save_flag", "devui_get_sim_info", "sim_states", "sim_iccid", "sim_gid1", "sim_gid1_string", "sim_imsi", "msisdn", "mdm_mcc", "mdm_mnc", "spn_name_data", "spn_b1_flag", "spn_b2_flag", "Language", "modem_main_state", "wlan_mac_address", "Operator", "switch_card_status", "current_sim_slot", "seecom_card_carrier_type", "seecom_card_flag"]}, {"label": "Response sample ID 27", "keys": ["net_select", "net_select_mode", "network_type", "domain_stat", "signalbar", "simcard_roam", "wan_active_band", "rmcc", "rmnc", "network_provider", "network_provider_fullname", "nr5g_cell_id", "nr5g_pci", "nr5g_action_channel", "lac_code", "nr5g_action_band", "nr5g_bandwidth", "ltecasig", "lteca", "nrca", "lteca_state", "lte_neighbor_cell", "nr_neighbor_cell", "lock_lte_cell", "lock_nr_cell", "lte_band_lock", "gw_band_lock", "lte_band", "nr5g_nsa_band_lock", "nr5g_sa_band_lock", "nr5g_nrdc_band_lock", "nitz_sync_flag", "nitz_timezone", "nr5g_rsrp", "nr5g_rsrq", "nr5g_snr", "nr5g_rssi", "lte_rsrp", "lte_rsrq", "lte_rssi", "lte_snr", "rscp", "rssi", "ecio", "nitz_long_name", "nitz_short_name"]}, {"label": "Response sample ID 30", "keys": ["access_total_num", "lan_num", "wireless_num", "offline_num", "guest_num_24g", "guest_num_5g", "guest_num_6g", "total_num_5g", "total_num_24g"]}, {"label": "Response sample ID 31", "keys": ["switch", "starttime", "endtime", "is_nightmode"]}, {"label": "Response sample ID 32", "keys": ["new_version_state", "current_upgrade_state", "dm_pkg_total_size", "dm_download_pkg_size", "DM_REMIND_TIMES", "dm_new_version", "dm_description", "dm_update_successful_time", "dm_print_mode", "dm_last_remind_time"]}, {"label": "Response sample ID 33", "keys": ["dfs_status", "load_status", "mesh_deployed", "mesh_deploying_status", "mesh_set_status", "wifi_onoff", "lbd_enable", "mlo_enable", "main2g_ssid", "main2g_authmode", "main5g_ssid", "main5g_authmode", "wifi_start_mode", "radio2", "radio5", "radio2_disabled", "radio5_disabled"]}, {"label": "Response sample ID 34", "keys": ["privacy_read_flag"]}, {"label": "Response sample ID 35", "keys": ["cid", "connect_mode", "enable", "roam_enable", "roll_connect_status", "connect_status", "connect_fail_count", "ipv4_dev_name", "ipv4_address", "ipv4_gateway", "ipv4_netmask", "ipv4_dns_prefer", "ipv4_dns_standby", "ipv6_dev_name", "ipv6_address", "ipv6_gateway", "ipv6_dns_prefer", "ipv6_dns_standby"]}, {"label": "Response sample ID 36", "keys": ["values"]}, {"label": "Response sample ID 66", "keys": ["opms_wan_mode", "error_code", "pppoe_wan_mode_info", "static_wan_mode_info", "pppoe_move_info", "bridge_wan_mode_info"]}, {"label": "Response sample ID 67", "keys": ["current_wan_status", "opms_wan_mode", "opms_wan_auto_mode", "current_wan_interface", "ipv6_link_local_addr", "mwan_wanlan1_link_state", "mwan_wanlan1_link_mode", "mwan_wanlan1_status", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_ipv6_wan_ipaddr", "mwan_wanlan1_ipv6_wan_gateway", "mwan_wanlan1_ipv6_prefer_dns_auto", "mwan_wanlan1_ipv6_standby_dns_auto", "mwan_wanlan1_linkup_speed", "mwan_wanlan1_linkdown_speed", "mwan_wanlan1_cable_wan_connected_time", "tar_keylog_result", "tar_keylog_name", "tcpdump_running", "modem_log_running", "get_keylog_type_result"]}, {"label": "Response sample ID 69", "keys": ["net_select", "net_select_mode", "network_type", "domain_stat", "signalbar", "simcard_roam", "wan_active_band", "rmcc", "rmnc", "network_provider", "network_provider_fullname", "nr5g_cell_id", "nr5g_pci", "nr5g_action_channel", "lac_code", "nr5g_action_band", "nr5g_bandwidth", "ltecasig", "lteca", "nrca", "lteca_state", "lte_neighbor_cell", "nr_neighbor_cell", "lock_lte_cell", "lock_nr_cell", "lte_band_lock", "gw_band_lock", "lte_band", "nr5g_nsa_band_lock", "nr5g_sa_band_lock", "nr5g_nrdc_band_lock", "nitz_sync_flag", "nitz_timezone", "nr5g_rsrp", "nr5g_rsrq", "nr5g_snr", "nr5g_rssi", "lte_rsrp", "lte_rsrq", "lte_rssi", "lte_snr", "rscp", "rssi", "ecio", "nitz_long_name", "nitz_short_name"]}, {"label": "WAN mode response (sample ID 633)", "keys": ["opms_wan_mode", "error_code", "pppoe_wan_mode_info.username", "pppoe_wan_mode_info.password", "pppoe_wan_mode_info.pppoe_vlan_switch", "pppoe_wan_mode_info.pppoe_vlan_id", "pppoe_wan_mode_info.pppoe_vlan_mode", "pppoe_wan_mode_info.pppoe_multi_vlan_switch", "pppoe_wan_mode_info.pppoe_multi_tr069_vlan_id", "pppoe_wan_mode_info.pppoe_multi_internet_vlan_id", "pppoe_wan_mode_info.pppoe_multi_vlan_type", "pppoe_wan_mode_info.keepalive", "static_wan_mode_info.ipaddr", "static_wan_mode_info.netmask", "static_wan_mode_info.gateway", "static_wan_mode_info.predns", "static_wan_mode_info.stbdns", "pppoe_move_info.pppoe_move_status", "pppoe_move_info.pppoe_move_username", "pppoe_move_info.pppoe_move_password", "bridge_wan_mode_info.wan_ippass_device_type", "bridge_wan_mode_info.wan_ippass_device_mac"]}, {"label": "WAN status response (sample ID 634)", "keys": ["current_wan_status", "opms_wan_mode", "opms_wan_auto_mode", "current_wan_interface", "ipv6_link_local_addr", "mwan_wanlan1_link_state", "mwan_wanlan1_link_mode", "mwan_wanlan1_status", "mwan_wanlan1_wan_ifname", "mwan_wanlan1_wan_ipaddr", "mwan_wanlan1_wan_netmask", "mwan_wanlan1_wan_gateway", "mwan_wanlan1_prefer_dns_auto", "mwan_wanlan1_standby_dns_auto", "mwan_wanlan1_ipv6_wan_ipaddr", "mwan_wanlan1_ipv6_wan_gateway", "mwan_wanlan1_ipv6_prefer_dns_auto", "mwan_wanlan1_ipv6_standby_dns_auto", "mwan_wanlan1_linkup_speed", "mwan_wanlan1_linkdown_speed", "mwan_wanlan1_cable_wan_connected_time", "tar_keylog_result", "tar_keylog_name", "tcpdump_running", "modem_log_running", "get_keylog_type_result"]}];
+        const sensitiveRouterFields = new Set(['sim_iccid', 'sim_imsi', 'msisdn', 'wlan_mac_address', 'pppoe_wan_mode_info.password', 'pppoe_move_info.pppoe_move_password']);
+        let latestRouterData = {};
+        function redactRouterDebugValue(value) {
+            if (Array.isArray(value)) return value.map(redactRouterDebugValue);
+            if (!value || typeof value !== 'object') return value;
+            const result = {};
+            for (const [key, child] of Object.entries(value)) {
+                const privateKey = sensitiveRouterFields.has(key) || /(^|\\.)(password|sim_iccid|sim_imsi|msisdn|wlan_mac_address)$/i.test(key);
+                result[key] = privateKey ? '[REDACTED]' : redactRouterDebugValue(child);
+            }
+            return result;
+        }
+        function buildRouterManifestDebugSnapshot() {
+            const groups = [];
+            let availableCount = 0;
+            let missingCount = 0;
+            for (const group of routerFieldManifest) {
+                const fields = [];
+                for (const name of group.keys) {
+                    const available = hasNestedKey(latestRouterData, name);
+                    const rawValue = available ? getNestedValue(latestRouterData, name) : null;
+                    const isSensitive = sensitiveRouterFields.has(name) || /(^|\\.)(password|sim_iccid|sim_imsi|msisdn|wlan_mac_address)$/i.test(name);
+                    const redacted = Boolean(available && isSensitive);
+                    const empty = available && (rawValue === '' || rawValue === null);
+                    fields.push({
+                        name,
+                        available,
+                        status: !available ? 'not_in_current_response' : (empty ? 'present_but_empty' : 'present'),
+                        value: !available ? null : (redacted ? '[REDACTED]' : rawValue),
+                        redacted
+                    });
+                    if (available) availableCount++; else missingCount++;
+                }
+                groups.push({ label: group.label, fields });
+            }
+            return {
+                source_requests: ['zwrt_router.api / router_get_status_no_auth', 'zwrt_zte_mdm.api / get_sim_info_before', 'zte_nwinfo_api / nwinfo_get_netinfo', 'zwrt_wlan / report'],
+                explanation: 'Fields absent from all current responses are listed with value=null and status=not_in_current_response; this does not prove router firmware lacks the endpoint.',
+                summary: { available_fields: availableCount, not_in_current_response: missingCount },
+                groups,
+                endpoint_responses: redactRouterDebugValue(latestRouterData._ubus_responses || {})
+            };
+        }
+        function getNestedValue(obj, path) {
+            return path.split('.').reduce((value, key) => value && typeof value === 'object' ? value[key] : undefined, obj);
+        }
+        function hasNestedKey(obj, path) {
+            const parts = path.split('.');
+            let current = obj;
+            for (const key of parts) {
+                if (!current || typeof current !== 'object' || !Object.prototype.hasOwnProperty.call(current, key)) return false;
+                current = current[key];
+            }
+            return true;
+        }
+        const routerFieldsAlreadyShown = new Set([
+            'signalbar', 'nr5g_pci', 'nr5g_action_channel', 'nr5g_cell_id', 'network_type',
+            'wan_active_band', 'nr5g_rsrp', 'nr5g_rsrq', 'nr5g_snr', 'nr5g_rssi',
+            'lte_rsrp', 'lte_rsrq', 'lte_rssi', 'lte_snr', 'rssi', 'rscp', 'ecio'
+        ]);
+        const routerAdditionalLabels = {
+            current_wan_status: 'Status WAN', current_wan_interface: 'Interface WAN',
+            mwan_wanlan1_wan_ipaddr: 'IP WAN', ipv4_address: 'IP WAN IPv4',
+            ipv4_gateway: 'Gateway WAN', ipv4_netmask: 'Subnet WAN',
+            main2g_ssid: 'Nama Wi-Fi 2.4 GHz', main5g_ssid: 'Nama Wi-Fi 5 GHz',
+            access_total_num: 'Total perangkat terhubung', wireless_num: 'Perangkat Wi-Fi terhubung',
+            day_rx_bytes: 'Pemakaian harian — download (byte)', day_tx_bytes: 'Pemakaian harian — upload (byte)',
+            month_rx_bytes: 'Pemakaian bulanan — download (byte)', month_tx_bytes: 'Pemakaian bulanan — upload (byte)',
+            total_rx_bytes: 'Total download (byte)', total_tx_bytes: 'Total upload (byte)',
+            real_rx_speed: 'Kecepatan download saat ini (B/s)', real_tx_speed: 'Kecepatan upload saat ini (B/s)',
+            guest_num_24g: 'Tamu Wi-Fi 2.4 GHz', guest_num_5g: 'Tamu Wi-Fi 5 GHz'
+        };
+        const routerAdditionalAuthGroups = new Set([
+            'Response sample ID 24', 'Response sample ID 25', 'Response sample ID 30',
+            'Response sample ID 33', 'Response sample ID 35', 'Response sample ID 66',
+            'Response sample ID 67'
+        ]);
+        function classifyRouterAdditionalField(key, manifestLabel) {
+            if (/wan|ipv4|ipv6|gateway|netmask|dns|pppoe/i.test(key)) return 'WAN & Internet';
+            if (/wifi|wlan|ssid|radio|wireless|guest|total_num|access_total|lan_num/i.test(key)) return 'Wi-Fi & pengguna';
+            if (/day_|week_|month_|total_(rx|tx)|real_(rx|tx)|usage|limit|traffic/i.test(key)) return 'Pemakaian data';
+            if (/sim|imsi|iccid|msisdn|pin|puk|carrier|operator/i.test(key)) return 'SIM';
+            if (/signal|rsrp|rsrq|snr|rssi|band|cell|pci|arfcn|network|neighbor|nr5g|lte/i.test(key)) return 'Jaringan seluler';
+            return (manifestLabel || 'Lainnya').replace(/Response sample ID /, 'Data router ');
+        }
+
         function renderRouterAdditionalData(data) {
+            latestRouterData = (data && typeof data === 'object') ? data : {};
             const loginNotice = document.getElementById('router-additional-login');
             const authenticated = data?._authenticated === true;
             let loginNeeded = false;
