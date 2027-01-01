@@ -14,10 +14,17 @@ internal object AndroidTktBackup {
     private val dataFiles = listOf(
         "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json"
     )
+    private val categoryByFile = mapOf(
+        "config.json" to "configuration", "preferences.json" to "preferences",
+        "history.json" to "monitoring", "device.json" to "devices",
+        "keylog.json" to "events", "data_usage.json" to "data_usage",
+        "wan_diagnostics.json" to "wan_diagnostics"
+    )
+    private val allCategories = categoryByFile.values.toSet()
 
-    fun create(context: Context, password: String? = null): ByteArray {
+    fun create(context: Context, password: String? = null, categories: Set<String> = allCategories): ByteArray {
         val payloads = linkedMapOf<String, ByteArray>()
-        dataFiles.forEach { name ->
+        dataFiles.filter { categoryByFile[it] in categories }.forEach { name ->
             val file = File(context.filesDir, name)
             if (file.isFile) {
                 require(file.length() <= TktArchive.MAX_FILE_BYTES) { "$name melebihi batas ukuran backup." }
@@ -32,13 +39,13 @@ internal object AndroidTktBackup {
         if (settings.contains("router_ip_confirmed")) {
             config.put("router_ip_confirmed", settings.getBoolean("router_ip_confirmed", false))
         }
-        if (config.length() > 0) payloads["config.json"] = config.toString(2).toByteArray(Charsets.UTF_8)
+        if (config.length() > 0 && "configuration" in categories) payloads["config.json"] = config.toString(2).toByteArray(Charsets.UTF_8)
 
         val preferences = JSONObject()
         settings.all.entries.filter { it.key.startsWith("chart_pref_") && it.value is String }
             .sortedBy { it.key }
             .forEach { preferences.put(it.key.removePrefix("chart_pref_"), it.value as String) }
-        if (preferences.length() > 0) payloads["preferences.json"] = preferences.toString(2).toByteArray(Charsets.UTF_8)
+        if (preferences.length() > 0 && "preferences" in categories) payloads["preferences.json"] = preferences.toString(2).toByteArray(Charsets.UTF_8)
         require(payloads.isNotEmpty()) { "Tidak ada data aplikasi yang tersedia untuk dibackup." }
 
         val exportedAt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssXXX", Locale.US).format(Date())
@@ -96,7 +103,7 @@ internal object AndroidTktBackup {
             .put("deleted_count", deleted).put("failures", failures)
     }
 
-    fun restoreLatestAutoBackup(context: Context, mode: String): JSONObject {
+    fun restoreLatestAutoBackup(context: Context, mode: String, categories: Set<String> = allCategories): JSONObject {
         val directory = File(context.filesDir, "auto-backups")
         val latest = directory.listFiles { file ->
             file.isFile && file.name.startsWith("IRA-ZTE-Auto-") && file.extension == "tkt"
@@ -104,22 +111,23 @@ internal object AndroidTktBackup {
             ?: throw IllegalStateException("Belum ada backup otomatis yang tersedia.")
         require(latest.length() <= TktArchive.MAX_ARCHIVE_BYTES) { "Backup otomatis melebihi batas ukuran." }
         val bytes = latest.readBytes()
-        val result = restore(context, bytes, null, mode)
+        val result = restore(context, bytes, null, mode, categories)
         result.put("backup_file", latest.name)
         return result
     }
 
-    fun restore(context: Context, raw: ByteArray, password: String?, mode: String): JSONObject {
+    fun restore(context: Context, raw: ByteArray, password: String?, mode: String, categories: Set<String> = allCategories): JSONObject {
         require(mode == "merge" || mode == "replace") { "Mode restore tidak valid." }
         val plain = if (raw.firstBytesAreEncrypted()) {
             require(!password.isNullOrEmpty()) { "Backup terenkripsi. Masukkan password backup." }
             TktEncryption.decrypt(raw, password.toCharArray())
         } else raw
         val inspection = TktArchive.inspect(plain, TktIdentity.loadTrustedFingerprints(context))
+        require(categories.isNotEmpty() && categories.all { it in allCategories }) { "Kategori backup tidak valid atau belum dipilih." }
         val applicable = inspection.files.filterKeys {
-            it in dataFiles
+            categoryByFile[it] in categories && it in dataFiles
         }
-        require(applicable.isNotEmpty() || inspection.files.containsKey("preferences.json")) {
+        require(applicable.isNotEmpty() || ("preferences" in categories && inspection.files.containsKey("preferences.json"))) {
             "Backup tidak memiliki data yang dapat dipulihkan."
         }
 
@@ -171,7 +179,7 @@ internal object AndroidTktBackup {
                 require(temp.renameTo(destination)) { "Tidak dapat menerapkan $name." }
             }
 
-            inspection.files["preferences.json"]?.let { bytes ->
+            inspection.files["preferences.json"]?.takeIf { "preferences" in categories }?.let { bytes ->
                 val prefs = JSONObject(bytes.toString(Charsets.UTF_8))
                 val editor = settings.edit()
                 val iterator = prefs.keys()
