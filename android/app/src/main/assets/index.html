@@ -973,6 +973,13 @@ Channel: — · Max. Association: —</div></div>
         // di WebView (halaman dari string HTML). Tanpa ini satu error saja
         // menghentikan inisialisasi dan status terus "Menghubungkan...".
         const safeStorage = (function() {
+            const PORTABLE_PREF_KEYS = [
+                'auto_update_check', 'router_freq', 'router_ping_freq', 'router_theme',
+                'suppress_internet_popup', 'suppress_tower_popup', 'update_channel',
+                'update_hidden_series', 'update_skipped_tag', 'signal_history_paused',
+                'quality_history_paused', 'history_pointer_details_hidden', 'usage_history_paused',
+                'signal_history_paused_phase', 'quality_history_paused_phase', 'usage_history_paused_phase'
+            ];
             const mem = {};
             let ok = false;
             try {
@@ -982,20 +989,30 @@ Channel: — · Max. Association: —</div></div>
             } catch (e) { ok = false; }
             return {
                 getItem: function(k) {
-                    if (ok) { try { return window.localStorage.getItem(k); } catch (e) {} }
-                    return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null;
+                    if (ok) { try { const value = window.localStorage.getItem(k); if (value !== null) return value; } catch (e) {} }
+                    if (Object.prototype.hasOwnProperty.call(mem, k)) return mem[k];
+                    try {
+                        if (window.AndroidBridge && window.AndroidBridge.getChartPreference && PORTABLE_PREF_KEYS.includes(k)) {
+                            const value = window.AndroidBridge.getChartPreference(k);
+                            if (value !== null && value !== undefined && value !== '') { mem[k] = String(value); return mem[k]; }
+                        }
+                    } catch (e) {}
+                    return null;
                 },
                 setItem: function(k, v) {
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+                    try { if (window.AndroidBridge && window.AndroidBridge.setChartPreference && PORTABLE_PREF_KEYS.includes(k)) window.AndroidBridge.setChartPreference(k, String(v)); } catch (e) {}
                 },
                 removeItem: function(k) {
                     delete mem[k];
                     if (ok) { try { window.localStorage.removeItem(k); } catch (e) {} }
+                    try { if (window.AndroidBridge && window.AndroidBridge.setChartPreference && PORTABLE_PREF_KEYS.includes(k)) window.AndroidBridge.setChartPreference(k, ''); } catch (e) {}
                 },
                 restore: function(k, v) {
                     mem[k] = String(v);
                     if (ok) { try { window.localStorage.setItem(k, String(v)); } catch (e) {} }
+                    try { if (window.AndroidBridge && window.AndroidBridge.setChartPreference && PORTABLE_PREF_KEYS.includes(k)) window.AndroidBridge.setChartPreference(k, String(v)); } catch (e) {}
                 },
                 clearPreferences: function() {
                     const keys = [
@@ -2280,7 +2297,7 @@ Channel: — · Max. Association: —</div></div>
         function toggleQualityScoreAnimation(){qualityScoreAnimationPaused=!qualityScoreAnimationPaused;setChartAnimationPhase('quality_history_paused',qualityScoreAnimationPaused,qualityScoreHistoryChart);safeStorage.setItem("quality_history_paused",String(qualityScoreAnimationPaused));try{window.AndroidBridge?.setChartPreference?.("quality_history_paused",String(qualityScoreAnimationPaused));}catch(_){}const button=document.getElementById('quality-score-animation-toggle');if(button)button.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
         function toggleHistoryPointerDetails(){historyPointerDetailsHidden=!historyPointerDetailsHidden;safeStorage.setItem("history_pointer_details_hidden",String(historyPointerDetailsHidden));try{window.AndroidBridge?.setChartPreference?.("history_pointer_details_hidden",String(historyPointerDetailsHidden));}catch(_){}updateHistoryPointerButtons();Object.values(signalHistoryCharts).forEach(chart=>{if(chart)chart.draw();});if(qualityScoreHistoryChart)qualityScoreHistoryChart.draw();}
         function updateHistoryPointerButtons(){document.querySelectorAll('.history-pointer-toggle').forEach(button=>{button.textContent=historyPointerDetailsHidden?'Detail pointer: OFF':'Detail pointer: ON';button.setAttribute('aria-pressed',String(historyPointerDetailsHidden));});}
-        function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['signal_history_paused','quality_history_paused','usage_history_paused','history_pointer_details_hidden','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
+        function loadChartPreferences(){try{if(window.AndroidBridge?.getChartPreference){['auto_update_check','router_freq','router_ping_freq','router_theme','suppress_internet_popup','suppress_tower_popup','update_channel','update_hidden_series','update_skipped_tag','signal_history_paused','quality_history_paused','usage_history_paused','history_pointer_details_hidden','signal_history_paused_phase','quality_history_paused_phase','usage_history_paused_phase'].forEach(key=>{const value=window.AndroidBridge.getChartPreference(key);if(value!==null&&value!==undefined&&value!=='')safeStorage.restore(key,String(value));});}}catch(error){console.warn('Gagal memuat preferensi grafik:',error);}signalHistoryAnimationPaused=safeStorage.getItem('signal_history_paused')==='true';qualityScoreAnimationPaused=safeStorage.getItem('quality_history_paused')==='true';usageHistoryAnimationPaused=safeStorage.getItem('usage_history_paused')==='true';historyPointerDetailsHidden=safeStorage.getItem('history_pointer_details_hidden')==='true';updateHistoryPointerButtons();const a=document.getElementById('signal-history-animation-toggle'),b=document.getElementById('quality-score-animation-toggle'),u=document.getElementById('usage-history-animation-toggle');if(a)a.textContent=signalHistoryAnimationPaused?'Play animasi':'Pause animasi';if(b)b.textContent=qualityScoreAnimationPaused?'Play animasi':'Pause animasi';if(u)u.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';}
         function toggleUsageHistoryAnimation(){usageHistoryAnimationPaused=!usageHistoryAnimationPaused;const usageChart=Object.values(usageHistoryCharts).find(Boolean);setChartAnimationPhase('usage_history_paused',usageHistoryAnimationPaused,usageChart);const button=document.getElementById('usage-history-animation-toggle');if(button)button.textContent=usageHistoryAnimationPaused?'Play animasi':'Pause animasi';Object.values(usageHistoryCharts).forEach(chart=>{if(chart)chart.draw();});}
         function renderSignalHistory() {
             const period = document.getElementById('signal-history-period')?.value || '86400000';
