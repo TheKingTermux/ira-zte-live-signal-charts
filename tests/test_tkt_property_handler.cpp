@@ -106,6 +106,28 @@ static bool check_via_property_system(const std::wstring& path, const wchar_t* a
     return ok;
 }
 
+static bool set_registry_default(HKEY root, const std::wstring& keyPath, const std::wstring& value) {
+    HKEY key = nullptr;
+    LONG rc = RegCreateKeyExW(root, keyPath.c_str(), 0, nullptr, 0, KEY_SET_VALUE, nullptr, &key, nullptr);
+    if (rc != ERROR_SUCCESS) return false;
+    rc = RegSetValueExW(key, nullptr, 0, REG_SZ,
+                        reinterpret_cast<const BYTE*>(value.c_str()),
+                        static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
+    RegCloseKey(key);
+    return rc == ERROR_SUCCESS;
+}
+
+static bool register_machine_handler(const std::wstring& dllPath) {
+    const std::wstring clsid = L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}";
+    const std::wstring clsidKey = L"SOFTWARE\\Classes\\CLSID\\" + clsid;
+    const std::wstring serverKey = clsidKey + L"\\InprocServer32";
+    const std::wstring handlerKey = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt";
+    return set_registry_default(HKEY_LOCAL_MACHINE, clsidKey, L"TKT Backup Property Handler") &&
+           set_registry_default(HKEY_LOCAL_MACHINE, serverKey, dllPath) &&
+           set_registry_default(HKEY_LOCAL_MACHINE, handlerKey, clsid) &&
+           set_registry_default(HKEY_LOCAL_MACHINE, serverKey + L"\\ThreadingModel", L"Apartment");
+}
+
 static bool check_script(const std::wstring& path, const wchar_t* signature = L"unsigned", const wchar_t* trust = L"not_applicable") {
     IInitializeWithFile* init = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_TktScriptPropertyHandler, nullptr, CLSCTX_INPROC_SERVER,
@@ -152,16 +174,18 @@ int wmain(int argc, wchar_t** argv) {
     if (!registerServer || !unregisterServer || FAILED(registerServer())) {
         FreeLibrary(dll); CoUninitialize(); return 13;
     }
-    // Verify the Property System association Explorer actually consults.
-    const wchar_t* associationPath = L"Software\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt";
+    // Install the machine-wide registration that Windows Property System actually consults.
+    // CI runs elevated; production installs this through the signed installer.
+    const bool machineRegistrationOk = register_machine_handler(argv[1]);
+    const wchar_t* associationPath = L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt";
     HKEY associationKey = nullptr;
-    LONG associationOpen = RegOpenKeyExW(HKEY_CURRENT_USER, associationPath, 0, KEY_QUERY_VALUE, &associationKey);
+    LONG associationOpen = RegOpenKeyExW(HKEY_LOCAL_MACHINE, associationPath, 0, KEY_QUERY_VALUE, &associationKey);
     wchar_t associationClsid[128]{}; DWORD associationBytes = sizeof(associationClsid), associationType = 0;
     LONG associationRead = associationOpen == ERROR_SUCCESS
         ? RegQueryValueExW(associationKey, nullptr, nullptr, &associationType, (BYTE*)associationClsid, &associationBytes)
         : associationOpen;
     if (associationKey) RegCloseKey(associationKey);
-    const bool associationOk = associationRead == ERROR_SUCCESS && associationType == REG_SZ &&
+    const bool associationOk = machineRegistrationOk && associationRead == ERROR_SUCCESS && associationType == REG_SZ &&
         _wcsicmp(associationClsid, L"{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}") == 0;
     std::wstring root(argv[2]);
     bool scriptOk = check_script(root + L"\\sample.py");
@@ -177,6 +201,8 @@ int wmain(int argc, wchar_t** argv) {
     bool explorerEncryptedOk = check_via_property_system(
         encryptedTkt, L"CI-ENCRYPTED-TKT-ARCHIVE", L"present-unverified", L"unknown");
     HRESULT unregisterHr = unregisterServer();
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\PropertySystem\\PropertyHandlers\\.tkt");
+    RegDeleteTreeW(HKEY_LOCAL_MACHINE, L"SOFTWARE\\Classes\\CLSID\\{8D56B2A1-74F3-4C1A-9B81-5D42910A7731}");
     FreeLibrary(dll);
     CoUninitialize();
     if (!associationOk || !scriptOk || !peOk || !tktOk || !encryptedOk ||
