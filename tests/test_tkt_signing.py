@@ -55,6 +55,30 @@ class TktSigningTests(unittest.TestCase):
             verify_signature(self.metadata, changed, self.signature)["valid"]
         )
 
+    def test_signer_metadata_must_match_verified_key(self):
+        fingerprint = public_key_fingerprint(self.private_key.public_key())
+        metadata = dict(self.metadata, signer={
+            "display_name": "TheKingTermux",
+            "identity_type": "official",
+            "fingerprint": fingerprint,
+            "algorithm": "Ed25519",
+        })
+        signature = create_signature(metadata, self.manifest, self.private_key)
+        result = verify_signature(metadata, self.manifest, signature, {fingerprint})
+        self.assertEqual(result["status"], "invalid")
+        self.assertIn("publisher resmi", result["reason"])
+
+        metadata["signer"] = {
+            "display_name": "Alice",
+            "identity_type": "personal",
+            "fingerprint": "0" * 64,
+            "algorithm": "Ed25519",
+        }
+        signature = create_signature(metadata, self.manifest, self.private_key)
+        result = verify_signature(metadata, self.manifest, signature, {fingerprint})
+        self.assertEqual(result["status"], "invalid")
+        self.assertIn("Fingerprint signer", result["reason"])
+
     def test_legacy_archive_is_unsigned_not_corrupt(self):
         result = verify_signature(self.metadata, self.manifest, None)
         self.assertEqual(result["status"], "unsigned")
