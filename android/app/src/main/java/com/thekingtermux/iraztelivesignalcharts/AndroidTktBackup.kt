@@ -61,6 +61,19 @@ internal object AndroidTktBackup {
         return encrypted
     }
 
+    fun restoreLatestAutoBackup(context: Context, mode: String): JSONObject {
+        val directory = File(context.filesDir, "auto-backups")
+        val latest = directory.listFiles { file ->
+            file.isFile && file.name.startsWith("IRA-ZTE-Auto-") && file.extension == "tkt"
+        }?.maxWithOrNull(compareBy<File> { it.lastModified() }.thenBy { it.name })
+            ?: throw IllegalStateException("Belum ada backup otomatis yang tersedia.")
+        require(latest.length() <= TktArchive.MAX_ARCHIVE_BYTES) { "Backup otomatis melebihi batas ukuran." }
+        val bytes = latest.readBytes()
+        val result = restore(context, bytes, null, mode)
+        result.put("backup_file", latest.name)
+        return result
+    }
+
     fun restore(context: Context, raw: ByteArray, password: String?, mode: String): JSONObject {
         require(mode == "merge" || mode == "replace") { "Mode restore tidak valid." }
         val plain = if (raw.firstBytesAreEncrypted()) {
