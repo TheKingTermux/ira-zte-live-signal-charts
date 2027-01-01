@@ -555,6 +555,7 @@ def list_trusted_identities():
                 })
         except Exception:
             pass
+    known = {item["fingerprint"] for item in result}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         for item in data.get("publishers", []):
@@ -562,8 +563,9 @@ def list_trusted_identities():
                 continue
             fingerprint = str(item.get("fingerprint") or "").lower().replace(":", "")
             if len(fingerprint) == 64 and all(ch in "0123456789abcdef" for ch in fingerprint):
-                if fingerprint == OFFICIAL_PUBLISHER_FINGERPRINT:
+                if fingerprint in known:
                     continue
+                known.add(fingerprint)
                 result.append({
                     "display_name": str(item.get("label") or "Personal")[:120],
                     "identity_type": "personal",
