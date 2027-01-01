@@ -36,7 +36,9 @@ internal object TktArchive {
     data class Inspection(
         val metadata: JSONObject,
         val manifest: JSONObject,
-        val files: Map<String, ByteArray>
+        val files: Map<String, ByteArray>,
+        val signature: JSONObject?,
+        val signatureStatus: TktSignature.Result
     )
 
     fun build(
@@ -170,7 +172,12 @@ internal object TktArchive {
                 "Validasi ukuran/checksum gagal untuk $name."
             }
         }
-        return Inspection(metadata, manifest, payloads)
+        val signature = contents["signature.json"]?.let { JSONObject(it.toString(Charsets.UTF_8)) }
+        val signatureStatus = TktSignature.verify(metadata, manifest, signature)
+        require(signatureStatus.valid || signatureStatus.status == "unsigned") {
+            "Signature backup tidak valid: ${signatureStatus.reason ?: "verifikasi gagal"}"
+        }
+        return Inspection(metadata, manifest, payloads, signature, signatureStatus)
     }
 
     private fun putEntry(zip: ZipOutputStream, name: String, bytes: ByteArray, stored: Boolean = false) {
