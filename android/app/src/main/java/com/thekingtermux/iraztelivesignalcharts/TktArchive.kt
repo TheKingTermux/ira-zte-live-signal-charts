@@ -130,7 +130,7 @@ internal object TktArchive {
         return result
     }
 
-    fun inspect(raw: ByteArray): Inspection {
+    fun inspect(raw: ByteArray, trustedFingerprints: Set<String> = emptySet()): Inspection {
         require(raw.isNotEmpty() && raw.size <= MAX_ARCHIVE_BYTES) {
             "Ukuran arsip backup tidak valid."
         }
@@ -191,7 +191,7 @@ internal object TktArchive {
             }
         }
         val signature = contents["signature.json"]?.let { JSONObject(it.toString(Charsets.UTF_8)) }
-        val signatureStatus = TktSignature.verify(metadata, manifest, signature)
+        val signatureStatus = TktSignature.verify(metadata, manifest, signature, trustedFingerprints)
         require(signatureStatus.valid || signatureStatus.status == "unsigned") {
             "Signature backup tidak valid: ${signatureStatus.reason ?: "verifikasi gagal"}"
         }
