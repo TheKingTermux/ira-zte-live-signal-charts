@@ -281,7 +281,14 @@ internal object AndroidTktBackup {
         for (source in listOf(local, incoming)) {
             for (i in 0 until source.length()) {
                 val item = source.get(i)
-                val identity = item.toString()
+                val identity = when (item) {
+                    is JSONObject -> {
+                        val key = listOf("timestamp", "mac", "mac_address", "id", "event_id", "day", "date")
+                            .firstOrNull { item.has(it) && !item.isNull(it) }
+                        if (key != null) key + ":" + item.opt(key).toString() else item.toString()
+                    }
+                    else -> item.toString()
+                }
                 if (seen.add(identity)) result.put(item)
             }
         }
