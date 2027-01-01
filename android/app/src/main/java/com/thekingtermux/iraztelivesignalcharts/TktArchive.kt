@@ -96,17 +96,17 @@ internal object TktArchive {
             .put("modified", exportedAt)
             .put("created_at", exportedAt)
             .put("modified_at", exportedAt)
-            .put("keywords", org.json.JSONArray().put("TKT").put("Backup").put("IRA ZTE Live Signal Charts"))
-            .put("copyright", "Copyright (c) TheKingTermux")
+            .put("keywords", org.json.JSONArray().put("Backup").put("IRA ZTE Live Signal Charts").put("TKT"))
+            .put("copyright", if (signingIdentity != null) "Copyright (c) Android Personal" else "Backup created by application user")
             .put("property_schema", "org.thekingtermux.artifact-metadata/v1")
         if (archiveMetadata.optString("archive_id").isBlank()) {
             archiveMetadata.put("archive_id", "TKT-" + java.util.UUID.randomUUID().toString()
                 .replace("-", "").uppercase(Locale.ROOT).take(24))
         }
         if (!archiveMetadata.has("signature")) archiveMetadata.put("signature",
-            JSONObject().put("status", "unsigned").put("algorithm", JSONObject.NULL).put("signer", JSONObject.NULL).put("verified_at", JSONObject.NULL))
+            JSONObject().put("status", "present").put("algorithm", "Ed25519").put("signer", JSONObject.NULL).put("verified_at", JSONObject.NULL))
         if (!archiveMetadata.has("trust")) archiveMetadata.put("trust",
-            JSONObject().put("status", "not_applicable").put("authority", JSONObject.NULL).put("reason", JSONObject.NULL))
+            JSONObject().put("status", "unknown").put("authority", JSONObject.NULL).put("reason", "Signer trust is evaluated separately from signature validity."))
         val signature = signingIdentity?.let { identity ->
             archiveMetadata.put("signer", JSONObject()
                 .put("display_name", identity.displayName)
@@ -114,14 +114,14 @@ internal object TktArchive {
                 .put("fingerprint", identity.fingerprint)
                 .put("algorithm", "Ed25519"))
             archiveMetadata.put("signature", JSONObject()
-                .put("status", "valid")
+                .put("status", "present")
                 .put("algorithm", "Ed25519")
-                .put("signer", identity.displayName)
+                .put("signer", JSONObject.NULL)
                 .put("verified_at", JSONObject.NULL))
             archiveMetadata.put("trust", JSONObject()
                 .put("status", "unknown")
                 .put("authority", JSONObject.NULL)
-                .put("reason", "Personal identity is cryptographically valid but is not trusted by default."))
+                .put("reason", "Signer trust is evaluated separately from signature validity."))
             TktSignature.create(archiveMetadata, manifest, identity)
         }
         val output = ByteArrayOutputStream()
