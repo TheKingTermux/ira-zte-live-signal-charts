@@ -576,6 +576,15 @@ Channel: — · Max. Association: —</div></div>
                     <div id="android-tkt-backup-panel" class="rounded-xl border border-cyan-900/60 bg-cyan-950/10 p-3 space-y-2 hidden">
                         <div class="text-[11px] font-semibold text-cyan-300">Backup &amp; Restore Android (.tkt)</div>
                         <p class="text-[10px] text-slate-400">Backup lintas Windows ↔ Android. Password opsional; jika diisi minimal 10 karakter dan arsip dienkripsi AES-256-GCM. Backup otomatis lokal berjalan harian dengan retensi maksimal 7 file.</p>
+                        <div class="rounded-lg border border-slate-700 bg-slate-950/60 p-2 space-y-2">
+                            <div class="text-[10px] font-semibold text-slate-200">Identitas Penanda Tangan Ed25519</div>
+                            <p id="android-tkt-identity-status" class="text-[9px] text-slate-400 break-all">Memuat identitas lokal…</p>
+                            <button onclick="exportAndroidTktPublicIdentity()" class="w-full bg-indigo-700 hover:bg-indigo-600 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Ekspor Identitas Publik (.json)</button>
+                            <textarea id="android-tkt-public-identity" rows="3" placeholder="Tempel isi file public identity .json untuk memverifikasi fingerprint…" class="w-full bg-slate-950 border border-slate-700 text-[9px] text-slate-200 p-2 rounded-lg"></textarea>
+                            <button onclick="trustAndroidTktPublicIdentity()" class="w-full bg-slate-700 hover:bg-slate-600 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Validasi &amp; Percayai Identitas</button>
+                            <input id="android-tkt-revoke-fingerprint" type="text" maxlength="64" placeholder="Fingerprint untuk dicabut (64 hex)" class="w-full bg-slate-950 border border-slate-700 text-[9px] text-slate-200 p-2 rounded-lg">
+                            <button onclick="revokeAndroidTktPublicIdentity()" class="w-full bg-rose-800 hover:bg-rose-700 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Cabut Kepercayaan Fingerprint</button>
+                        </div>
                         <input id="android-tkt-password" type="password" autocomplete="new-password" maxlength="256" placeholder="Password backup (opsional; min. 10 karakter)" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
                         <select id="android-tkt-restore-mode" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
                             <option value="merge">Restore: Merge (data lokal menang saat konflik)</option>
@@ -4112,6 +4121,7 @@ Channel: — · Max. Association: —</div></div>
         function initAndroidTktBackupUI() {
             const panel = document.getElementById('android-tkt-backup-panel');
             if (panel) panel.classList.toggle('hidden', !(window.AndroidBridge && typeof AndroidBridge.exportTktBackup === 'function'));
+            refreshAndroidTktIdentityStatus();
         }
         function androidTktBackupStatus(message, failed) {
             const node = document.getElementById('android-tkt-backup-status');
@@ -4147,6 +4157,43 @@ Channel: — · Max. Association: —</div></div>
             try { AndroidBridge.restoreLatestAutomaticTktBackup(mode); }
             catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai pemulihan backup otomatis.', true); }
         }
+        function refreshAndroidTktIdentityStatus() {
+            const node=document.getElementById('android-tkt-identity-status');
+            if(!node||!window.AndroidBridge?.getTktIdentityStatus)return;
+            try {
+                const status=JSON.parse(AndroidBridge.getTktIdentityStatus());
+                const identity=status.identity||{};
+                const trusted=status.trusted_publishers||[];
+                node.textContent=(identity.display_name||'Android Personal')+' · '+(identity.fingerprint||'Fingerprint tidak tersedia')+
+                    '\\nPublisher dipercaya: '+trusted.map(item=>(item.display_name||'Personal')+' ('+String(item.fingerprint||'').slice(0,12)+'…)').join(', ');
+            } catch(error) { node.textContent='Gagal memuat identitas: '+(error?.message||error); }
+        }
+        function exportAndroidTktPublicIdentity() {
+            try { AndroidBridge.exportTktPublicIdentity(); }
+            catch(error) { androidTktBackupStatus(error?.message||'Gagal mengekspor identitas publik.',true); }
+        }
+        function trustAndroidTktPublicIdentity() {
+            const raw=document.getElementById('android-tkt-public-identity')?.value||'';
+            try {
+                const result=JSON.parse(AndroidBridge.trustTktPublicIdentity(raw));
+                if(!result.success)throw new Error(result.error||'Identitas tidak valid.');
+                androidTktBackupStatus('Fingerprint berhasil diverifikasi dan dipercaya: '+result.fingerprint,false);
+                refreshAndroidTktIdentityStatus();
+            } catch(error) { androidTktBackupStatus(error?.message||'Gagal mempercayai identitas.',true); }
+        }
+        function revokeAndroidTktPublicIdentity() {
+            const fingerprint=document.getElementById('android-tkt-revoke-fingerprint')?.value||'';
+            try {
+                const result=JSON.parse(AndroidBridge.revokeTktPublicIdentity(fingerprint));
+                if(!result.success)throw new Error(result.error||'Gagal mencabut trust.');
+                androidTktBackupStatus(result.revoked?'Kepercayaan fingerprint dicabut.':'Fingerprint tidak ditemukan.',false);
+                refreshAndroidTktIdentityStatus();
+            } catch(error) { androidTktBackupStatus(error?.message||'Gagal mencabut trust.',true); }
+        }
+        window.onTktIdentityExport=function(ok,message) {
+            androidTktBackupStatus(message,!ok);
+            if(ok)refreshAndroidTktIdentityStatus();
+        };
 </script>
 </body>
 </html>
