@@ -25,6 +25,66 @@ class TktTrustStoreTests(unittest.TestCase):
         self.assertTrue(trusted["trusted"])
         self.assertEqual(trusted["status"], "trusted")
 
+    def test_non_official_legacy_key_falls_back_to_personal_identity(self):
+        class FakePath:
+            def __init__(self, value):
+                self.value = str(value)
+
+            @classmethod
+            def home(cls):
+                return cls("HOME")
+
+            def __truediv__(self, other):
+                return FakePath(self.value + "/" + str(other))
+
+            def exists(self):
+                return True
+
+        personal = (object(), {"identity_type": "personal", "display_name": "Test"})
+        with patch.object(tkt_signing.os, "name", "nt"), \
+             patch.object(tkt_signing, "Path", FakePath), \
+             patch.object(
+                 tkt_signing,
+                 "get_or_create_windows_private_key",
+                 side_effect=RuntimeError(
+                     "Kunci TKT lokal bukan kunci resmi TheKingTermux."
+                 ),
+             ), \
+             patch.object(
+                 tkt_signing, "get_or_create_personal_identity", return_value=personal
+             ) as create_personal:
+            result = tkt_signing.get_default_signing_identity()
+
+        self.assertIs(result, personal)
+        create_personal.assert_called_once_with()
+
+    def test_unrelated_official_key_error_does_not_silently_fallback(self):
+        class FakePath:
+            def __init__(self, value):
+                self.value = str(value)
+
+            @classmethod
+            def home(cls):
+                return cls("HOME")
+
+            def __truediv__(self, other):
+                return FakePath(self.value + "/" + str(other))
+
+            def exists(self):
+                return True
+
+        with patch.object(tkt_signing.os, "name", "nt"), \
+             patch.object(tkt_signing, "Path", FakePath), \
+             patch.object(
+                 tkt_signing,
+                 "get_or_create_windows_private_key",
+                 side_effect=RuntimeError("DPAPI access denied"),
+             ), \
+             patch.object(tkt_signing, "get_or_create_personal_identity") as personal:
+            with self.assertRaisesRegex(RuntimeError, "DPAPI access denied"):
+                tkt_signing.get_default_signing_identity()
+            personal.assert_not_called()
+
     def test_trust_store_requires_valid_sha256_fingerprint(self):
         with tempfile.TemporaryDirectory() as temp:
             store = Path(temp) / "trusted_publishers.json"
