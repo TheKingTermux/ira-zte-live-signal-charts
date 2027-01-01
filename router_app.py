@@ -2761,50 +2761,70 @@ Channel: — · Max. Association: —</div></div>
                     resolve(null);
                     return;
                 }
-                heading.className = 'text-lg font-bold text-violet-300 text-center mb-2';
-                iconNode.className = 'w-12 h-12 bg-violet-500/10 text-violet-300 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
-                box.className = 'bg-slate-900 border-2 border-violet-500/80 p-5 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-violet-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
-                accept.className = 'bg-violet-600 hover:bg-violet-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+
+                // Match the shared restore-confirmation modal: same shell, spacing,
+                // amber warning treatment, and action-button proportions.
+                heading.className = 'text-lg font-bold text-amber-400 text-center mb-2';
+                iconNode.className = 'w-12 h-12 bg-amber-500/10 text-amber-400 rounded-xl flex items-center justify-center mx-auto mb-3 text-2xl font-bold';
+                box.className = 'bg-slate-900 border-2 border-amber-500/80 p-6 rounded-2xl max-w-md w-full mx-4 max-h-[94vh] overflow-y-auto shadow-2xl shadow-amber-500/20 text-slate-100 transform scale-95 transition-transform duration-250';
+                accept.className = 'bg-amber-600 hover:bg-amber-500 text-white font-semibold py-2.5 px-4 rounded-xl text-xs shadow-lg transition-all active:scale-95';
+                cancel.className = 'bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold py-2.5 px-4 rounded-xl text-xs transition-all active:scale-95';
                 heading.textContent = 'VERIFIKASI FINGERPRINT IDENTITY';
                 iconNode.textContent = '🔐';
                 accept.textContent = 'Verifikasi & Trust';
                 cancel.textContent = 'Batalkan';
+                body.className = 'text-xs text-slate-300 text-left leading-relaxed mb-5';
                 body.replaceChildren();
 
-                const intro = document.createElement('span');
-                intro.textContent = 'Cocokkan fingerprint ' + (identity.display_name || 'identity') + ' melalui jalur terpisah sebelum mempercayainya.';
-                const fingerprintLabel = document.createElement('span');
-                fingerprintLabel.className = 'block text-left text-[10px] text-slate-400 mt-4 mb-1';
-                fingerprintLabel.textContent = 'Fingerprint SHA-256 (64 karakter)';
+                const intro = document.createElement('p');
+                intro.className = 'text-center text-xs text-slate-300 leading-relaxed mb-4';
+                intro.textContent = 'Pastikan fingerprint milik ' + (identity.display_name || 'identity') + ' cocok dengan sumber tepercaya melalui jalur terpisah sebelum memberikan trust.';
+
+                const fingerprintCard = document.createElement('div');
+                fingerprintCard.className = 'rounded-xl border border-amber-500/30 bg-slate-950/80 p-3';
+                const fingerprintLabel = document.createElement('div');
+                fingerprintLabel.className = 'flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-amber-300 mb-2';
+                fingerprintLabel.textContent = 'Fingerprint SHA-256 · 64 karakter';
+
                 const fingerprintView = document.createElement('textarea');
                 fingerprintView.readOnly = true;
                 fingerprintView.rows = 3;
                 fingerprintView.value = fingerprint.match(/.{1,32}/g).join('\\n');
                 fingerprintView.setAttribute('aria-label', 'Fingerprint lengkap untuk disalin');
-                fingerprintView.className = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-[11px] leading-relaxed font-mono text-violet-200 select-text break-all resize-none';
+                fingerprintView.className = 'w-full rounded-lg border border-slate-700 bg-slate-900 p-3 text-[11px] leading-relaxed font-mono text-amber-100 select-text break-all resize-none focus:outline-none focus:ring-2 focus:ring-amber-500/30';
+
                 const copyRow = document.createElement('div');
-                copyRow.className = 'flex items-center justify-between gap-2 mt-2';
+                copyRow.className = 'flex flex-wrap items-center justify-between gap-2 mt-3';
                 const copyButton = document.createElement('button');
                 copyButton.type = 'button';
-                copyButton.className = 'bg-slate-700 hover:bg-slate-600 text-white rounded-lg px-3 py-2 text-[10px] font-semibold';
-                copyButton.textContent = 'Copy fingerprint';
+                copyButton.className = 'inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 rounded-lg px-3 py-2 text-[10px] font-semibold transition-all active:scale-95';
+                copyButton.textContent = '⧉  Copy fingerprint';
                 const copyStatus = document.createElement('span');
                 copyStatus.className = 'text-[10px] text-slate-400';
                 copyRow.append(copyButton, copyStatus);
+                fingerprintCard.append(fingerprintLabel, fingerprintView, copyRow);
+
+                const inputSection = document.createElement('div');
+                inputSection.className = 'mt-4';
                 const inputLabel = document.createElement('label');
-                inputLabel.className = 'block text-left text-[10px] text-slate-400 mt-4 mb-1';
-                inputLabel.textContent = 'Tempel fingerprint yang sudah diverifikasi';
+                inputLabel.className = 'block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-2';
+                inputLabel.textContent = 'Konfirmasi fingerprint';
                 const input = document.createElement('input');
                 input.type = 'text';
                 input.autocomplete = 'off';
                 input.autocapitalize = 'off';
                 input.spellcheck = false;
                 input.maxLength = 95;
-                input.placeholder = 'Paste 64 karakter fingerprint di sini';
+                input.placeholder = 'Tempel 64 karakter fingerprint di sini';
                 input.setAttribute('aria-label', 'Konfirmasi fingerprint identity');
-                input.className = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-[11px] font-mono text-slate-100 select-text';
+                input.className = 'w-full rounded-lg border border-slate-700 bg-slate-950 p-3 text-[11px] font-mono text-slate-100 select-text placeholder:text-slate-600 focus:outline-none focus:border-amber-500 focus:ring-2 focus:ring-amber-500/20';
                 inputLabel.appendChild(input);
-                body.append(intro, fingerprintLabel, fingerprintView, copyRow, inputLabel, input);
+                inputSection.append(inputLabel, input);
+
+                const hint = document.createElement('p');
+                hint.className = 'text-[10px] text-slate-500 leading-relaxed mt-3';
+                hint.textContent = 'Fingerprint yang disalin hanya untuk memudahkan pencocokan. Tetap verifikasi nilainya dari kanal lain; jangan langsung mempercayai fingerprint yang hanya berasal dari file identity ini.';
+                body.append(intro, fingerprintCard, inputSection, hint);
 
                 const copyFingerprint = async () => {
                     try {
