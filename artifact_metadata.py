@@ -21,9 +21,36 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
+def _local_datetime(value=None) -> datetime:
+    if value is None: return datetime.now().astimezone()
+    if isinstance(value, datetime): return value.astimezone()
+    return datetime.fromtimestamp(float(value), timezone.utc).astimezone()
+
+
+def _timezone_label(value: datetime) -> str:
+    offset = value.utcoffset()
+    if offset == timedelta(hours=7): return "WIB"
+    if offset == timedelta(hours=8): return "WITA"
+    if offset == timedelta(hours=9): return "WIT"
+    return value.tzname() or "LOCAL"
+
+
+def local_now() -> str:
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def local_display(value=None, separator=" | ") -> str:
+    local = _local_datetime(value)
+    label = _timezone_label(local)
+    rendered = local.strftime("%d %b %Y %H:%M:%S") + " " + label
+    if label == "WIB": return rendered
+    wib = local.astimezone(timezone(timedelta(hours=7), name="WIB"))
+    return rendered + separator + wib.strftime("%d %b %Y %H:%M:%S WIB")
+
+
 def wib_now() -> str:
-    """Return an ISO-8601 timestamp with the WIB (+07:00) offset."""
-    return datetime.now(timezone(timedelta(hours=7), name="WIB")).isoformat(timespec="seconds")
+    """Backward-compatible alias; timestamp now uses the device-local offset."""
+    return local_now()
 
 
 def canonical_metadata(*, title: str, subject: str = "", author: str | None = None,
