@@ -16,6 +16,11 @@ internal object PersistentAndroidDiagnostics {
     private const val MAX_ENTRIES = 200
     private val lock = Any()
     private val secretKey = Regex("authorization|cookie|token|password|secret|api[-_]?key|sim_iccid|sim_imsi|msisdn", RegexOption.IGNORE_CASE)
+    private val secretValue = Regex("(password|token|cookie|authorization|secret|api[-_]?key)(\\s*[=:]\\s*)[\"']?[^,\\s\"'&}]+", RegexOption.IGNORE_CASE)
+    private val bearerValue = Regex("Bearer\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE)
+
+    private fun sanitize(value: String): String =
+        bearerValue.replace(secretValue.replace(value.take(600), "$1$2[REDACTED]"), "Bearer [REDACTED]")
 
     fun append(
         context: Context,
@@ -41,19 +46,28 @@ internal object PersistentAndroidDiagnostics {
                 .put("level", level)
                 .put("source", source.take(80))
                 .put("operation", operation.take(100))
-                .put("message", message.take(600))
+                 .put("message", sanitize(message))
                 .put("details", safeDetails))
             val trimmed = JSONArray()
             for (i in (entries.length() - MAX_ENTRIES).coerceAtLeast(0) until entries.length()) {
                 trimmed.put(entries.get(i))
             }
             val temp = File(context.filesDir, "$FILE_NAME.tmp")
+            val backup = File(context.filesDir, "$FILE_NAME.bak")
             FileOutputStream(temp).use { stream ->
                 stream.write(trimmed.toString().toByteArray(Charsets.UTF_8))
                 stream.fd.sync()
             }
-            if (file.exists()) file.delete()
-            temp.renameTo(file)
+            if (file.exists()) {
+                if (backup.exists() && !backup.delete()) { temp.delete(); return@synchronized }
+                if (!file.renameTo(backup)) { temp.delete(); return@synchronized }
+            }
+            if (!temp.renameTo(file)) {
+                temp.delete()
+                if (backup.exists() && !file.exists()) backup.renameTo(file)
+                return@synchronized
+            }
+            if (backup.exists()) backup.delete()
         } catch (_: Exception) {
             // Diagnostics must never break the application or background backup.
         }
@@ -62,7 +76,14 @@ internal object PersistentAndroidDiagnostics {
     fun read(context: Context): JSONArray = synchronized(lock) {
         try {
             val file = File(context.filesDir, FILE_NAME)
-            if (file.isFile) JSONArray(file.readText(Charsets.UTF_8)) else JSONArray()
+            val backup = File(context.filesDir, "$FILE_NAME.bak")
+            try {
+                if (file.isFile) JSONArray(file.readText(Charsets.UTF_8))
+                else if (backup.isFile) JSONArray(backup.readText(Charsets.UTF_8))
+                else JSONArray()
+            } catch (_: Exception) {
+                if (backup.isFile) JSONArray(backup.readText(Charsets.UTF_8)) else JSONArray()
+            }
         } catch (_: Exception) {
             JSONArray()
         }
@@ -70,7 +91,7 @@ internal object PersistentAndroidDiagnostics {
 
     private fun safeValue(value: Any?): Any = when (value) {
         null -> JSONObject.NULL
-        is String -> value.take(600)
+        is String -> sanitize(value)
         is Number, is Boolean -> value
         else -> value.toString().take(600)
     }
