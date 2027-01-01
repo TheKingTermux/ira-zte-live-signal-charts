@@ -2588,32 +2588,35 @@ Channel: — · Max. Association: —</div></div>
             if (definition.parent?.includes(selector)) return element.parentElement;
             return element;
         }
+        function prepareSettingsCategoryNodes() {
+            if (Object.keys(settingsCategoryNodes).length) return;
+            Object.entries(SETTINGS_CATEGORY_DEFINITIONS).forEach(([key, item]) => {
+                settingsCategoryNodes[key] = [];
+                item.selectors.forEach(selector => {
+                    const node = resolveSettingsCategoryNode(selector, item);
+                    if (node && !Object.values(settingsCategoryNodes).flat().some(entry => entry.node === node)) {
+                        const placeholder = document.createComment('settings-category-' + key);
+                        node.parentNode.insertBefore(placeholder, node);
+                        settingsCategoryNodes[key].push({node, placeholder, wasHidden: node.classList.contains('hidden'), originalDisplay: node.style.display});
+                        node.style.display = 'none';
+                    }
+                });
+            });
+        }
         function openSettingsCategory(category) {
             const definition = SETTINGS_CATEGORY_DEFINITIONS[category];
             const content = document.getElementById('settings-category-content');
             const title = document.getElementById('settings-category-title');
             const monitoringLink = document.getElementById('settings-category-monitoring-link');
             if (!definition || !content || !title) return;
+            prepareSettingsCategoryNodes();
             if (activeSettingsCategory) closeSettingsCategory(false);
-            if (!Object.keys(settingsCategoryNodes).length) {
-                Object.entries(SETTINGS_CATEGORY_DEFINITIONS).forEach(([key, item]) => {
-                    settingsCategoryNodes[key] = [];
-                    item.selectors.forEach(selector => {
-                        const node = resolveSettingsCategoryNode(selector, item);
-                        if (node && !settingsCategoryNodes[key].some(entry => entry.node === node)) {
-                            const placeholder = document.createComment('settings-category-' + key);
-                            node.parentNode.insertBefore(placeholder, node);
-                            node.classList.add('hidden');
-                            settingsCategoryNodes[key].push({node, placeholder});
-                        }
-                    });
-                });
-            }
             if (typeof closeSettingsModal === 'function') closeSettingsModal();
             title.textContent = definition.title;
             content.replaceChildren();
-            settingsCategoryNodes[category].forEach(({node}) => {
-                node.classList.remove('hidden');
+            settingsCategoryNodes[category].forEach(({node, wasHidden, originalDisplay}) => {
+                node.style.display = originalDisplay;
+                if (!wasHidden) node.classList.remove('hidden');
                 content.appendChild(node);
             });
             if (monitoringLink) monitoringLink.classList.toggle('hidden', category !== 'monitoring');
@@ -2622,9 +2625,9 @@ Channel: — · Max. Association: —</div></div>
         }
         function closeSettingsCategory(returnToMenu = true) {
             if (!activeSettingsCategory) return;
-            (settingsCategoryNodes[activeSettingsCategory] || []).forEach(({node, placeholder}) => {
+            (settingsCategoryNodes[activeSettingsCategory] || []).forEach(({node, placeholder, originalDisplay}) => {
                 if (placeholder.parentNode) placeholder.parentNode.insertBefore(node, placeholder);
-                node.classList.add('hidden');
+                node.style.display = 'none';
                 placeholder.remove();
             });
             activeSettingsCategory = null;
@@ -2633,6 +2636,7 @@ Channel: — · Max. Association: —</div></div>
         }
 
         function openSettingsModal() {
+            prepareSettingsCategoryNodes();
             const modal = document.getElementById('settingsModal');
             if (!modal || !modal.classList.contains('pointer-events-none')) return;
             
