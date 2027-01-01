@@ -400,6 +400,14 @@ class TktBackupManager:
                 signer_name=signing_identity.get("display_name"),
                 signer_fingerprint=signing_identity.get("fingerprint"),
             )
+            if signing_identity.get("_descriptor_repaired"):
+                self._log_event(
+                    "personal_identity_descriptor_repaired",
+                    "Metadata public identity personal dipulihkan dari private key DPAPI yang berhasil dibuka; private key tidak diubah.",
+                    level="warning",
+                    identity_type="personal",
+                    signer_fingerprint=signing_identity.get("fingerprint"),
+                )
             if signing_identity.get("_selection_warning"):
                 self._log_event(
                     "official_key_mismatch_personal_fallback",
