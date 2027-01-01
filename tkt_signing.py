@@ -232,14 +232,13 @@ def get_or_create_windows_private_key(storage_path=None):
                 raise RuntimeError("Sumber PEM bukan file reguler; tidak dihapus otomatis.")
             pem_path.unlink()
         except OSError as exc:
-            # Signing can continue because the DPAPI copy is already verified, but
-            # the user must be warned that a plaintext copy remains on disk.
-            import logging
-            logging.getLogger("ira_zte.backup").critical(
-                "TKT plaintext PEM cleanup failed (error_type=%s). "
-                "Remove the local PEM file manually; no key material was logged.",
-                type(exc).__name__,
-            )
+            # Fail closed: never sign while the known plaintext source remains.
+            # The verified DPAPI copy is retained, so the next run can retry cleanup.
+            raise RuntimeError(
+                "Kunci sudah tersimpan dan terverifikasi dengan DPAPI, tetapi "
+                "file PEM plaintext belum berhasil dihapus. Hapus file PEM secara "
+                "manual sebelum mengekspor backup."
+            ) from exc
 
     def _load_and_validate(raw):
         key_obj = Ed25519PrivateKey.from_private_bytes(raw)
