@@ -15,8 +15,7 @@ class TktPersonalIdentityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             paths = (root / "identity.dpapi", root / "identity.json")
-            with patch.object(tkt_signing, "personal_identity_paths", return_value=paths), \\
-                 patch.object(tkt_signing, "_windows_dpapi_transform", side_effect=lambda data, decrypt=False: data):
+            with patch.object(tkt_signing, "personal_identity_paths", return_value=paths), patch.object(tkt_signing, "_windows_dpapi_transform", side_effect=lambda data, decrypt=False: data):
                 first_key, first_identity = tkt_signing.get_or_create_personal_identity("Alice")
                 second_key, second_identity = tkt_signing.get_or_create_personal_identity("Ignored")
             self.assertEqual(first_identity["fingerprint"], second_identity["fingerprint"])
