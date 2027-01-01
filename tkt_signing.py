@@ -50,37 +50,26 @@ def trusted_publisher_store_path() -> Path:
     return root / "IRA ZTE Live Signal Charts" / "trusted_publishers.json"
 
 
-def load_trusted_fingerprints() -> set[str]:
+def load_trusted_fingerprints(include_local_identity: bool = False) -> set[str]:
     path = trusted_publisher_store_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         entries = data.get("publishers", [])
         stored = {str(item.get("fingerprint", "")).lower().replace(":", "")
                   for item in entries if isinstance(item, dict) and item.get("fingerprint")}
-        # The official publisher key is pinned in the application, not learned from an archive.
         trusted = stored | {OFFICIAL_PUBLISHER_FINGERPRINT}
-        # The current user's own protected identity is trusted locally by construction.
-        # A different device must still import and explicitly trust its public fingerprint.
-        if os.name == "nt":
-            try:
-                _, local_identity = get_default_signing_identity()
-                trusted.add(local_identity["fingerprint"])
-            except Exception:
-                pass
-        return trusted
     except FileNotFoundError:
         trusted = {OFFICIAL_PUBLISHER_FINGERPRINT}
     except Exception:
         # Fail closed for user-added entries, but retain the compiled-in official pin.
         trusted = {OFFICIAL_PUBLISHER_FINGERPRINT}
-    if os.name == "nt":
+    if include_local_identity and os.name == "nt":
         try:
             _, local_identity = get_default_signing_identity()
             trusted.add(local_identity["fingerprint"])
         except Exception:
             pass
     return trusted
-
 
 def add_trusted_publisher(fingerprint: str, label: str) -> Path:
     """Explicit local trust action; caller must independently verify fingerprint."""
