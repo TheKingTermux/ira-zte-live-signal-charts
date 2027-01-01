@@ -154,6 +154,7 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(RouterBridge(), "AndroidBridge")
         setContentView(webView)
         BackupScheduler.schedule(this)
+        PersistentAndroidDiagnostics.append(this, "backup", "scheduler_registered", "Daily WorkManager backup and startup catch-up were registered.", "info")
         // Verify the installed APK against its embedded canonical metadata and include
         // only safe publisher fields in the exported Debug Log.
         val artifactMetadata = ArtifactMetadataInspector.inspect(this)
@@ -1187,7 +1188,13 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun getErrorLog(): String = errorLog.snapshot()
+        fun getErrorLog(): String {
+            val combined = JSONArray(errorLog.snapshot())
+            val persistent = PersistentAndroidDiagnostics.read(this@MainActivity)
+            for (index in 0 until persistent.length()) combined.put(persistent.get(index))
+            while (combined.length() > 400) combined.remove(0)
+            return combined.toString()
+        }
 
         // ---- Speed test Ookla (native; hasil dibaca halaman dengan polling getSpeedTestStatus) ----
         @JavascriptInterface
