@@ -284,25 +284,36 @@ class TktBackupManagerTests(unittest.TestCase):
             self.assertTrue(_pid_is_alive(4321))
         open_process.assert_called_once_with(0x1000, False, 4321)
 
-    def test_windows_scheduler_registers_periodic_and_logon_triggers(self):
+    def test_windows_scheduler_registers_daily_task_and_non_elevated_logon_fallback(self):
         from types import SimpleNamespace
-        from unittest.mock import patch
+        from unittest.mock import patch, MagicMock
+        import sys
+        class FakeKey:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+        fake_winreg = SimpleNamespace(
+            HKEY_CURRENT_USER=1, KEY_SET_VALUE=2, REG_SZ=3,
+            CreateKeyEx=MagicMock(return_value=FakeKey()),
+            SetValueEx=MagicMock(),
+        )
         with patch("backup_manager.os.name", "nt"), \
              patch("backup_manager.sys.frozen", True, create=True), \
              patch("backup_manager.sys.executable", r"C:\\Program Files\\IRA.exe"), \
-             patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=0, stderr="", stdout="")) as run:
+             patch("backup_manager.subprocess.run", return_value=SimpleNamespace(returncode=0, stderr="", stdout="")) as run, \
+             patch.dict(sys.modules, {"winreg": fake_winreg}):
             result = self.manager.ensure_windows_task()
         self.assertTrue(result["success"], result)
-        self.assertEqual(run.call_count, 2)
-        calls = [call.args[0] for call in run.call_args_list]
-        self.assertIn("DAILY", calls[0])
-        self.assertIn("00:00", calls[0])
-        self.assertIn("/MO", calls[0])
-        self.assertIn("1", calls[0])
-        self.assertIn("ONLOGON", calls[1])
-        self.assertIn("--auto-backup", calls[0][calls[0].index("/TR") + 1])
+        self.assertEqual(run.call_count, 1)
+        args = run.call_args.args[0]
+        self.assertIn("DAILY", args)
+        self.assertIn("00:00", args)
+        self.assertIn("/MO", args)
+        self.assertIn("1", args)
+        self.assertIn("--auto-backup", args[args.index("/TR") + 1])
+        fake_winreg.CreateKeyEx.assert_called_once()
+        self.assertIn("--auto-backup", fake_winreg.SetValueEx.call_args.args[-1])
 
-    def test_windows_scheduler_uses_per_user_logon_fallback_when_access_is_denied(self):
+    def test_windows_scheduler_keeps_logon_fallback_when_daily_task_is_denied(self):
         from types import SimpleNamespace
         from unittest.mock import patch, MagicMock
         import sys
