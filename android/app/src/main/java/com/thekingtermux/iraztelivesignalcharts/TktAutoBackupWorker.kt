@@ -73,7 +73,8 @@ internal class TktAutoBackupWorker(
             exportedAt = exportedAt,
             payloads = payloads,
             author = "Android user",
-            description = "Automatic local application backup"
+            description = "Automatic local application backup",
+            signingIdentity = TktIdentity.loadOrCreate(applicationContext)
         )
         // Verify the complete archive before it becomes part of the retention set.
         TktArchive.inspect(archive)
