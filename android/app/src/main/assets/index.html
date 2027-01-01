@@ -585,6 +585,15 @@ Channel: — · Max. Association: —</div></div>
                             <input id="android-tkt-revoke-fingerprint" type="text" maxlength="64" placeholder="Fingerprint untuk dicabut (64 hex)" class="w-full bg-slate-950 border border-slate-700 text-[9px] text-slate-200 p-2 rounded-lg">
                             <button onclick="revokeAndroidTktPublicIdentity()" class="w-full bg-rose-800 hover:bg-rose-700 text-white text-[10px] font-bold px-3 py-2 rounded-lg">Cabut Kepercayaan Fingerprint</button>
                         </div>
+                        <div class="grid grid-cols-2 gap-1 text-[9px] text-slate-300">
+                            <label><input type="checkbox" data-tkt-category value="configuration" checked> Konfigurasi</label>
+                            <label><input type="checkbox" data-tkt-category value="preferences" checked> Preferensi</label>
+                            <label><input type="checkbox" data-tkt-category value="monitoring" checked> Histori &amp; kualitas</label>
+                            <label><input type="checkbox" data-tkt-category value="devices" checked> Perangkat</label>
+                            <label><input type="checkbox" data-tkt-category value="events" checked> Event / keylog</label>
+                            <label><input type="checkbox" data-tkt-category value="data_usage" checked> Data usage</label>
+                            <label class="col-span-2"><input type="checkbox" data-tkt-category value="wan_diagnostics" checked> WAN diagnostics</label>
+                        </div>
                         <input id="android-tkt-password" type="password" autocomplete="new-password" maxlength="256" placeholder="Password backup (opsional; min. 10 karakter)" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
                         <select id="android-tkt-restore-mode" class="w-full bg-slate-950 border border-slate-700 text-xs text-slate-200 p-2 rounded-lg">
                             <option value="merge">Restore: Merge (data lokal menang saat konflik)</option>
@@ -4150,6 +4159,9 @@ Channel: — · Max. Association: —</div></div>
                 node.className = 'text-[10px] min-h-[14px] ' + (failed ? 'text-rose-300' : 'text-emerald-300');
             }
         }
+        function selectedAndroidTktCategories() {
+            return Array.from(document.querySelectorAll('[data-tkt-category]:checked')).map(node=>node.value);
+        }
         function exportAndroidTktBackup() {
             const password = document.getElementById('android-tkt-password')?.value || '';
             if (password && password.length < 10) {
@@ -4157,14 +4169,14 @@ Channel: — · Max. Association: —</div></div>
                 return;
             }
             androidTktBackupStatus('Menyiapkan dan memverifikasi arsip .tkt…', false);
-            try { AndroidBridge.exportTktBackup(password); }
+            try { AndroidBridge.exportTktBackup(password, JSON.stringify(selectedAndroidTktCategories())); }
             catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai ekspor backup.', true); }
         }
         function importAndroidTktBackup() {
             const password = document.getElementById('android-tkt-password')?.value || '';
             const mode = document.getElementById('android-tkt-restore-mode')?.value || 'merge';
             androidTktBackupStatus('Pilih file .tkt yang akan diperiksa…', false);
-            try { AndroidBridge.importTktBackup(password, mode); }
+            try { AndroidBridge.importTktBackup(password, mode, JSON.stringify(selectedAndroidTktCategories())); }
             catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai import backup.', true); }
         }
         window.onTktBackupExport = function(ok, message) { androidTktBackupStatus(message, !ok); };
@@ -4174,7 +4186,7 @@ Channel: — · Max. Association: —</div></div>
         function restoreLatestAndroidAutoBackup() {
             const mode = document.getElementById('android-tkt-restore-mode')?.value || 'merge';
             androidTktBackupStatus('Memverifikasi backup otomatis terbaru…', false);
-            try { AndroidBridge.restoreLatestAutomaticTktBackup(mode); }
+            try { AndroidBridge.restoreLatestAutomaticTktBackup(mode, JSON.stringify(selectedAndroidTktCategories())); }
             catch (error) { androidTktBackupStatus(error?.message || 'Gagal memulai pemulihan backup otomatis.', true); }
         }
         function refreshAndroidTktIdentityStatus() {
