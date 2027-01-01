@@ -1032,7 +1032,7 @@ class TktBackupManager:
             # Keep scheduled actions stable when a Portable EXE is moved.
             # Refresh this per-user launcher on each normal app start.
             if getattr(sys, "frozen", False):
-                executable = Path(sys.executable).expanduser().resolve()
+                executable = self.data_dir.__class__(sys.executable).expanduser().resolve()
                 if not executable.is_file():
                     self._log_event("scheduler_executable_missing",
                                     "Portable EXE tidak ditemukan; jadwal backup tidak diubah.",
@@ -1042,7 +1042,7 @@ class TktBackupManager:
                 launch_args = [str(executable), "--auto-backup"]
             else:
                 executable = Path(sys.executable).expanduser().resolve()
-                script = Path(sys.argv[0]).expanduser().resolve()
+                script = self.data_dir.__class__(sys.argv[0]).expanduser().resolve()
                 missing = [str(path) for path in (executable, script) if not path.is_file()]
                 if missing:
                     self._log_event("scheduler_launcher_target_missing",
@@ -1064,7 +1064,7 @@ class TktBackupManager:
             )
             _atomic_write(launcher_path, launcher_content.encode("utf-8"))
             command_processor = os.environ.get("COMSPEC") or str(
-                Path(os.environ.get("WINDIR", r"C:\\Windows")) / "System32" / "cmd.exe"
+                self.data_dir.__class__(os.environ.get("WINDIR", r"C:\\Windows")) / "System32" / "cmd.exe"
             )
             command = f'"{command_processor}" /d /s /c ""{launcher_path}""'
             self._log_event("scheduler_launcher_prepared",
