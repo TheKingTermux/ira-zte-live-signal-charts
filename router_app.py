@@ -27,7 +27,11 @@ import ssl
 from collections import deque
 from urllib.parse import urlsplit
 from backup_manager import TktBackupManager
-from tkt_signing import (get_default_signing_identity, export_public_identity, import_public_identity,\n                         add_trusted_publisher, revoke_trusted_publisher, list_trusted_identities)\nfrom artifact_shell_handler import register_tkt_property_handler
+from tkt_signing import (
+    get_default_signing_identity, export_public_identity, import_public_identity,
+    add_trusted_publisher, revoke_trusted_publisher, list_trusted_identities,
+)
+from artifact_shell_handler import register_tkt_property_handler
 
 APP_VERSION = "1.1-dev.3"
 SHELL_HANDLER_STATUS = register_tkt_property_handler()
