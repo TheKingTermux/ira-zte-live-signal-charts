@@ -234,7 +234,9 @@ class MainActivity : Activity() {
                 webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, 'Ekspor backup dibatalkan.');", null)
             } else if (requestCode == requestOpenTkt) {
                 pendingTktImportPassword = null
-                webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, 'Import backup dibatalkan.');", null)
+                pendingTktRestoreBytes = null
+                pendingTktRestorePassword = null
+                webView.evaluateJavascript("window.onTktBackupPreview && window.onTktBackupPreview(false, 'Pemilihan backup dibatalkan.');", null)
             } else if (requestCode == requestCreateIdentity) {
                 pendingTktExportBytes = null
                 webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, 'Ekspor identitas dibatalkan.');", null)
