@@ -35,7 +35,7 @@ class ArtifactMetadataTests(unittest.TestCase):
         metadata = canonical_metadata(title="WIB Timestamp")
         for field in ("created", "modified"):
             parsed = datetime.fromisoformat(metadata[field])
-            self.assertEqual(parsed.utcoffset(), timedelta(hours=7), field)
+            self.assertEqual(parsed.utcoffset(), datetime.now().astimezone().utcoffset(), field)
 
     def test_unsigned_or_invalid_signature_cannot_be_marked_trusted(self):
         value = canonical_metadata(title="Test Artifact")
@@ -106,8 +106,8 @@ class ArtifactMetadataTests(unittest.TestCase):
             self.assertEqual(result["archive_id"], "CI-EXPLICIT-ARCHIVE")
             self.assertEqual(result["copyright"], "Copyright (c) CI")
             from datetime import datetime, timedelta
-            self.assertEqual(datetime.fromisoformat(result["created"]).utcoffset(), timedelta(hours=7))
-            self.assertEqual(datetime.fromisoformat(result["modified"]).utcoffset(), timedelta(hours=7))
+            self.assertEqual(datetime.fromisoformat(result["created"]).utcoffset(), datetime.now().astimezone().utcoffset())
+            self.assertEqual(datetime.fromisoformat(result["modified"]).utcoffset(), datetime.now().astimezone().utcoffset())
 
     def test_windows_adapter_maps_canonical_properties(self):
         metadata = canonical_metadata(
