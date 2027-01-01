@@ -58,12 +58,28 @@ def load_trusted_fingerprints() -> set[str]:
         stored = {str(item.get("fingerprint", "")).lower().replace(":", "")
                   for item in entries if isinstance(item, dict) and item.get("fingerprint")}
         # The official publisher key is pinned in the application, not learned from an archive.
-        return stored | {OFFICIAL_PUBLISHER_FINGERPRINT}
+        trusted = stored | {OFFICIAL_PUBLISHER_FINGERPRINT}
+        # The current user's own protected identity is trusted locally by construction.
+        # A different device must still import and explicitly trust its public fingerprint.
+        if os.name == "nt":
+            try:
+                _, local_identity = get_default_signing_identity()
+                trusted.add(local_identity["fingerprint"])
+            except Exception:
+                pass
+        return trusted
     except FileNotFoundError:
-        return {OFFICIAL_PUBLISHER_FINGERPRINT}
+        trusted = {OFFICIAL_PUBLISHER_FINGERPRINT}
     except Exception:
         # Fail closed for user-added entries, but retain the compiled-in official pin.
-        return {OFFICIAL_PUBLISHER_FINGERPRINT}
+        trusted = {OFFICIAL_PUBLISHER_FINGERPRINT}
+    if os.name == "nt":
+        try:
+            _, local_identity = get_default_signing_identity()
+            trusted.add(local_identity["fingerprint"])
+        except Exception:
+            pass
+    return trusted
 
 
 def add_trusted_publisher(fingerprint: str, label: str) -> Path:
@@ -537,6 +553,19 @@ def list_trusted_identities():
         "fingerprint": OFFICIAL_PUBLISHER_FINGERPRINT,
         "pinned": True,
     }]
+    if os.name == "nt":
+        try:
+            _, local_identity = get_default_signing_identity()
+            if local_identity.get("identity_type") == "personal" and local_identity.get("fingerprint") != OFFICIAL_PUBLISHER_FINGERPRINT:
+                result.append({
+                    "display_name": local_identity.get("display_name", "Personal"),
+                    "identity_type": "personal",
+                    "fingerprint": local_identity["fingerprint"],
+                    "pinned": False,
+                    "self": True,
+                })
+        except Exception:
+            pass
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
         for item in data.get("publishers", []):
