@@ -121,7 +121,7 @@ internal object TktSignature {
      * so that single extra byte invalidates otherwise-correct Ed25519 signatures.
      */
     private fun canonicalString(value: String): String =
-        JSONObject.quote(value).replace("\\\\/", "/")
+        JSONObject.quote(value).replace("\\/", "/")
 
     private fun canonical(value: Any?): String = when (value) {
         null, JSONObject.NULL -> "null"
