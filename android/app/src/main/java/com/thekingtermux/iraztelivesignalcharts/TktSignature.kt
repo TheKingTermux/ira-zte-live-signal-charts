@@ -113,6 +113,16 @@ internal object TktSignature {
             canonical(signedManifest).toByteArray(Charsets.UTF_8)
     }
 
+    /**
+     * Match Python json.dumps(..., ensure_ascii=False, sort_keys=True,
+     * separators=(",", ":")) byte-for-byte. Android JSONObject.quote escapes
+     * forward slashes as \\/ on supported platform versions, while Python
+     * leaves them unescaped. The artifact metadata schema URI contains a slash,
+     * so that single extra byte invalidates otherwise-correct Ed25519 signatures.
+     */
+    private fun canonicalString(value: String): String =
+        JSONObject.quote(value).replace("\\\\/", "/")
+
     private fun canonical(value: Any?): String = when (value) {
         null, JSONObject.NULL -> "null"
         is JSONObject -> {
@@ -120,13 +130,13 @@ internal object TktSignature {
             val iterator = value.keys()
             while (iterator.hasNext()) keys.add(iterator.next())
             keys.sorted().joinToString(",", "{", "}") { key ->
-                JSONObject.quote(key) + ":" + canonical(value.get(key))
+                canonicalString(key) + ":" + canonical(value.get(key))
             }
         }
         is JSONArray -> (0 until value.length()).joinToString(",", "[", "]") { index -> canonical(value.get(index)) }
-        is String -> JSONObject.quote(value)
+        is String -> canonicalString(value)
         is Boolean, is Number -> value.toString()
-        else -> JSONObject.quote(value.toString())
+        else -> canonicalString(value.toString())
     }
 
     private fun String.hex(): ByteArray {
