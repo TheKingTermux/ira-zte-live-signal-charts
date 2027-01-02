@@ -5201,7 +5201,7 @@ reconcileUsageCounters({
                 ];
                 if(preview.signature_status==='valid_untrusted')lines.push('PERINGATAN: signature valid tetapi publisher belum dipercaya.');
                 if(preview.signature_status==='unsigned')lines.push('PERINGATAN: arsip tidak memiliki signature digital.');
-                if(details)details.textContent=lines.join('\\n');
+                if(details)details.textContent=lines.join('\n');
                 if(panel)panel.classList.remove('hidden');
                 androidTktBackupStatus('Arsip valid. Periksa preview sebelum melanjutkan restore.',false);
             } catch(error) {
