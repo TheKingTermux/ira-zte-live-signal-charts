@@ -70,14 +70,19 @@ class ErrorLog(private val maxEntries: Int = 200) {
     private val entries = ArrayList<JSONObject>()
     private val index = HashMap<String, JSONObject>()
     private var sequence = 0
-    private val secretName = Regex("authorization|cookie|token|password|secret|api[-_]?key", RegexOption.IGNORE_CASE)
+    private val secretName = Regex("authorization|cookie|token|password|secret|api[-_]?key|private[_-]?key|session", RegexOption.IGNORE_CASE)
+    private val secretValue = Regex("(password|token|cookie|authorization|secret|api[-_]?key|private[_-]?key|session[_-]?token)(\\s*[=:]\\s*)[\"']?[^,\\s\"'&}]+", RegexOption.IGNORE_CASE)
+    private val bearerValue = Regex("Bearer\\s+[A-Za-z0-9._~+/-]+=*", RegexOption.IGNORE_CASE)
+
+    private fun sanitizeText(value: String): String =
+        bearerValue.replace(secretValue.replace(value.take(600), "$1$2[REDACTED]"), "Bearer [REDACTED]")
 
     private fun clean(value: Any?, depth: Int = 0): Any? {
         if (depth > 4) return "…"
         return when (value) {
             null -> JSONObject.NULL
             is Boolean, is Int, is Long, is Double, is Float -> value
-            is String -> if (value.length <= 600) value else value.substring(0, 600) + "…"
+            is String -> sanitizeText(value)
             is Map<*, *> -> JSONObject().also { out ->
                 for ((key, item) in value.entries.take(60)) {
                     val name = key.toString()
@@ -123,6 +128,18 @@ class ErrorLog(private val maxEntries: Int = 200) {
 class MainActivity : Activity() {
     private lateinit var webView: WebView
     private val repository = "TheKingTermux/ira-zte-live-signal-charts"
+    private var pendingTktExportBytes: ByteArray? = null
+    private var pendingTktImportPassword: String? = null
+    private var pendingTktImportMode: String = "merge"
+    private var pendingTktImportCategories: Set<String> = setOf("configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics")
+    private var pendingTktRestoreBytes: ByteArray? = null
+    private var pendingTktRestorePassword: String? = null
+    private var pendingTktRestoreMode: String = "merge"
+    private var pendingTktRestoreCategories: Set<String> = emptySet()
+    private val requestCreateTkt = 7411
+    private val requestOpenTkt = 7412
+    private val requestCreateIdentity = 7413
+    private val requestOpenIdentity = 7414
 
     // True bila proses renderer WebView dimatikan sistem; saat itu WebView lama tak bisa dipakai lagi.
     private var rendererGone = false
@@ -130,6 +147,8 @@ class MainActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        errorLog.add("lifecycle", "activity_created", "MainActivity created.", mapOf("saved_state_present" to (savedInstanceState != null)), level = "info")
+        PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_created", "MainActivity created.", "info", mapOf("saved_state_present" to (savedInstanceState != null)))
         // Latar gelap sejak awal agar tidak ada kilatan putih sebelum splash screen tampil.
         window.setBackgroundDrawable(ColorDrawable(Color.parseColor("#020617")))
         webView = WebView(this)
@@ -142,12 +161,16 @@ class MainActivity : Activity() {
             // WebView dengan mulus. Tanpa penanganan ini aplikasi ikut crash dan dibuka dari awal.
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
                 rendererGone = true
+                errorLog.add("lifecycle", "webview_renderer_gone", "WebView renderer process terminated; Activity recreation requested.", mapOf("renderer_gone" to true), level = "warning")
+                PersistentAndroidDiagnostics.append(this@MainActivity, "lifecycle", "webview_renderer_gone", "WebView renderer process terminated; Activity recreation requested.", "warning", mapOf("renderer_gone" to true))
                 runOnUiThread { recreate() }
                 return true
             }
         }
         webView.addJavascriptInterface(RouterBridge(), "AndroidBridge")
         setContentView(webView)
+        BackupScheduler.schedule(this)
+        PersistentAndroidDiagnostics.append(this, "backup", "scheduler_registered", "Daily WorkManager backup and startup catch-up were registered.", "info")
         // Verify the installed APK against its embedded canonical metadata and include
         // only safe publisher fields in the exported Debug Log.
         val artifactMetadata = ArtifactMetadataInspector.inspect(this)
@@ -187,19 +210,154 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        errorLog.add("lifecycle", "activity_resumed", "MainActivity resumed.", level = "info")
+        PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_resumed", "MainActivity resumed.", "info")
         webView.onResume()
         // Segarkan data langsung saat kembali dari aplikasi lain, tanpa memuat ulang halaman.
-        webView.evaluateJavascript("window.onAppResume && window.onAppResume();", null)
+        webView.evaluateJavascript("window.onTktBackupRestored && window.onTktBackupRestored();", null)
     }
 
     override fun onPause() {
-        webView.onPause()
+        if (::webView.isInitialized) {
+            errorLog.add("lifecycle", "activity_paused", "MainActivity paused; requesting synchronous WebView persistence flush.", level = "info")
+            PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_paused", "MainActivity paused; persistence flush requested.", "info")
+            webView.evaluateJavascript("window.flushAndroidPersistence && window.flushAndroidPersistence('activity_paused');", null)
+            webView.onPause()
+        }
         super.onPause()
     }
 
     override fun onDestroy() {
+        errorLog.add("lifecycle", "activity_destroyed", "MainActivity destroyed.", level = "info")
+        PersistentAndroidDiagnostics.append(this, "lifecycle", "activity_destroyed", "MainActivity destroyed.", "info")
         if (::webView.isInitialized) webView.evaluateJavascript("window.stopRouterSessionKeeper && window.stopRouterSessionKeeper();", null)
         super.onDestroy()
+    }
+
+    private fun parseTktCategories(raw: String?): Set<String> {
+        val allowed = setOf("configuration", "preferences", "monitoring", "devices", "events", "data_usage", "wan_diagnostics")
+        if (raw.isNullOrBlank()) return allowed
+        val parsed = JSONArray(raw)
+        val selected = (0 until parsed.length()).mapNotNull { parsed.optString(it).takeIf { value -> value in allowed } }.toSet()
+        require(selected.isNotEmpty()) { "Pilih minimal satu kategori backup." }
+        return selected
+    }
+
+    @Deprecated("Deprecated in Android API; retained for minSdk 23 compatibility.")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK || data?.data == null) {
+            if (requestCode == requestCreateTkt) {
+                pendingTktExportBytes = null
+                webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, 'Ekspor backup dibatalkan.');", null)
+            } else if (requestCode == requestOpenTkt) {
+                pendingTktImportPassword = null
+                pendingTktRestoreBytes = null
+                pendingTktRestorePassword = null
+                webView.evaluateJavascript("window.onTktBackupPreview && window.onTktBackupPreview(false, 'Pemilihan backup dibatalkan.');", null)
+            } else if (requestCode == requestCreateIdentity) {
+                pendingTktExportBytes = null
+                webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, 'Ekspor identitas dibatalkan.');", null)
+            } else if (requestCode == requestOpenIdentity) {
+                webView.evaluateJavascript("window.onTktPublicIdentityLoad && window.onTktPublicIdentityLoad(false, 'Pemilihan identitas dibatalkan.');", null)
+            }
+            return
+        }
+        val uri = data.data!!
+        when (requestCode) {
+            requestCreateTkt -> {
+                val bytes = pendingTktExportBytes
+                pendingTktExportBytes = null
+                Thread {
+                    try {
+                        requireNotNull(bytes) { "Data backup tidak tersedia." }
+                        contentResolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(true, 'Backup .tkt berhasil disimpan dan diverifikasi.');", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("backup", "export_write", error)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyimpan backup.")});", null)
+                        }
+                    }
+                }.start()
+            }
+            requestCreateIdentity -> {
+                val bytes = pendingTktExportBytes
+                pendingTktExportBytes = null
+                Thread {
+                    try {
+                        requireNotNull(bytes) { "Data identitas publik tidak tersedia." }
+                        contentResolver.openOutputStream(uri, "w")!!.use { it.write(bytes) }
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(true, 'Identitas publik berhasil diekspor.');", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("tkt_identity", "export_public_identity", error)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal mengekspor identitas.")});", null)
+                        }
+                    }
+                }.start()
+            }
+            requestOpenIdentity -> {
+                Thread {
+                    try {
+                        val raw = contentResolver.openInputStream(uri)!!.use { input ->
+                            val bytes = input.readBytes()
+                            require(bytes.size <= 64 * 1024) { "File identitas publik terlalu besar." }
+                            bytes.toString(Charsets.UTF_8)
+                        }
+                        JSONObject(raw)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktPublicIdentityLoad && window.onTktPublicIdentityLoad(true, ${JSONObject.quote(raw)});", null)
+                        }
+                    } catch (error: Exception) {
+                        logError("tkt_identity", "import_public_identity_file", error)
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktPublicIdentityLoad && window.onTktPublicIdentityLoad(false, ${JSONObject.quote(error.localizedMessage ?: "File identitas tidak valid.")});", null)
+                        }
+                    }
+                }.start()
+            }
+            requestOpenTkt -> {
+                val password = pendingTktImportPassword
+                val mode = pendingTktImportMode
+                val categories = pendingTktImportCategories
+                pendingTktImportPassword = null
+                Thread {
+                    try {
+                        val raw = contentResolver.openInputStream(uri)!!.use { input ->
+                            val output = java.io.ByteArrayOutputStream()
+                            val buffer = ByteArray(8192)
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                require(output.size() + count <= TktArchive.MAX_ARCHIVE_BYTES) { "Ukuran backup melebihi batas 64 MB." }
+                                output.write(buffer, 0, count)
+                            }
+                            output.toByteArray()
+                        }
+                        val preview = AndroidTktBackup.preview(this, raw, password, categories)
+                        pendingTktRestoreBytes = raw
+                        pendingTktRestorePassword = password
+                        pendingTktRestoreMode = mode
+                        pendingTktRestoreCategories = categories
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupPreview && window.onTktBackupPreview(true, ${JSONObject.quote(preview.toString())});", null)
+                        }
+                    } catch (error: Exception) {
+                        pendingTktRestoreBytes = null
+                        pendingTktRestorePassword = null
+                        logError("backup", "preview_failed", error, mapOf("mode" to mode))
+                        runOnUiThread {
+                            webView.evaluateJavascript("window.onTktBackupPreview && window.onTktBackupPreview(false, ${JSONObject.quote(error.localizedMessage ?: "Backup tidak valid.")});", null)
+                        }
+                    }
+                }.start()
+            }
+        }
     }
 
     override fun onBackPressed() {
@@ -621,6 +779,175 @@ class MainActivity : Activity() {
     }
 
     inner class RouterBridge {
+        @JavascriptInterface
+        fun getTktIdentityStatus(): String = try {
+            TktIdentity.identityStatus(this@MainActivity).toString()
+        } catch (error: Exception) {
+            logError("tkt_identity", "read_identity_status", error)
+            JSONObject().put("error", error.localizedMessage ?: "Identitas tidak tersedia.").toString()
+        }
+
+        @JavascriptInterface
+        fun selectTktPublicIdentity() {
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/json"
+                }
+                startActivityForResult(intent, requestOpenIdentity)
+            }
+        }
+
+        @JavascriptInterface
+        fun exportTktPublicIdentity() {
+            Thread {
+                try {
+                    val bytes = (TktIdentity.exportPublicIdentity(this@MainActivity).toString(2) + "\n").toByteArray(Charsets.UTF_8)
+                    pendingTktExportBytes = bytes
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/json"
+                        putExtra(Intent.EXTRA_TITLE, "IRA-ZTE-TKT-Public-Identity.json")
+                    }
+                    runOnUiThread { startActivityForResult(intent, requestCreateIdentity) }
+                } catch (error: Exception) {
+                    logError("tkt_identity", "prepare_public_identity_export", error)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktIdentityExport && window.onTktIdentityExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyiapkan identitas.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun trustTktPublicIdentity(raw: String?): String = try {
+            require(!raw.isNullOrBlank()) { "Data public identity wajib diisi." }
+            val result = TktIdentity.trustPublicIdentity(this@MainActivity, raw)
+            errorLog.add("tkt_identity", "publisher_trusted", "Public identity berhasil diverifikasi dan dipercaya.",
+                mapOf("fingerprint" to result.optString("fingerprint"), "pinned" to result.optBoolean("pinned")), level = "success")
+            result.put("success", true).toString()
+        } catch (error: Exception) {
+            logError("tkt_identity", "trust_public_identity", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Identitas tidak valid.").toString()
+        }
+
+        @JavascriptInterface
+        fun revokeTktPublicIdentity(fingerprint: String?): String = try {
+            val removed = TktIdentity.revokeFingerprint(this@MainActivity, fingerprint.orEmpty())
+            JSONObject().put("success", true).put("revoked", removed).toString()
+        } catch (error: Exception) {
+            logError("tkt_identity", "revoke_public_identity", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Gagal mencabut identitas.").toString()
+        }
+
+        @JavascriptInterface
+        fun exportTktBackup(password: String?, categoriesJson: String?) {
+            Thread {
+                try {
+                    val categories = parseTktCategories(categoriesJson)
+                    val bytes = AndroidTktBackup.create(this@MainActivity, password, categories)
+                    pendingTktExportBytes = bytes
+                    val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/octet-stream"
+                        putExtra(Intent.EXTRA_TITLE, "IRA-ZTE-Backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.tkt")
+                    }
+                    runOnUiThread { startActivityForResult(intent, requestCreateTkt) }
+                } catch (error: Exception) {
+                    logError("backup", "export_prepare", error)
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupExport && window.onTktBackupExport(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal menyiapkan backup.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun getAutomaticTktBackupStatus(): String = try {
+            AndroidTktBackup.automaticBackupStatus(this@MainActivity).toString()
+        } catch (error: Exception) {
+            logError("backup", "auto_backup_status", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Status backup tidak tersedia.").toString()
+        }
+
+        @JavascriptInterface
+        fun deleteAutomaticTktBackups(): String = try {
+            AndroidTktBackup.deleteAutomaticBackups(this@MainActivity).toString()
+        } catch (error: Exception) {
+            logError("backup", "auto_backup_delete", error)
+            JSONObject().put("success", false).put("error", error.localizedMessage ?: "Gagal menghapus backup otomatis.").toString()
+        }
+
+        @JavascriptInterface
+        fun restoreLatestAutomaticTktBackup(mode: String?, categoriesJson: String?) {
+            val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
+            Thread {
+                try {
+                    val result = AndroidTktBackup.restoreLatestAutoBackup(this@MainActivity, selectedMode, parseTktCategories(categoriesJson))
+                    errorLog.add("backup", "auto_restore_succeeded", "Backup otomatis terbaru berhasil dipulihkan.",
+                        mapOf("mode" to selectedMode, "backup_file" to result.optString("backup_file"), "signature_status" to result.optString("signature_status")),
+                        level = "success")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Backup otomatis terbaru berhasil dipulihkan.")});", null)
+                        webView.evaluateJavascript("window.onAppResume && window.onAppResume();", null)
+                    }
+                } catch (error: Exception) {
+                    logError("backup", "auto_restore_failed", error, mapOf("mode" to selectedMode))
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup otomatis.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun confirmTktBackupRestore() {
+            val bytes = pendingTktRestoreBytes
+            val password = pendingTktRestorePassword
+            val mode = pendingTktRestoreMode
+            val categories = pendingTktRestoreCategories
+            if (bytes == null) {
+                webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, 'Pilih dan validasi file backup terlebih dahulu.');", null)
+                return
+            }
+            pendingTktRestoreBytes = null
+            pendingTktRestorePassword = null
+            Thread {
+                try {
+                    val result = AndroidTktBackup.restore(this@MainActivity, bytes, password, mode, categories)
+                    errorLog.add("backup", "restore_succeeded", "Backup .tkt berhasil divalidasi dan dipulihkan.",
+                        mapOf("mode" to mode, "restored_files" to result.optJSONArray("restored_files")?.length(),
+                            "archive_id" to result.optString("archive_id"), "signature_status" to result.optString("signature_status"),
+                            "signature_trusted" to result.optBoolean("signature_trusted")), level = "success")
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(true, ${JSONObject.quote("Restore selesai. Data aplikasi berhasil dipulihkan.")});", null)
+                        webView.evaluateJavascript("window.onTktBackupRestored && window.onTktBackupRestored();", null)
+                    }
+                } catch (error: Exception) {
+                    logError("backup", "restore_failed", error, mapOf("mode" to mode))
+                    runOnUiThread {
+                        webView.evaluateJavascript("window.onTktBackupRestore && window.onTktBackupRestore(false, ${JSONObject.quote(error.localizedMessage ?: "Gagal memulihkan backup.")});", null)
+                    }
+                }
+            }.start()
+        }
+
+        @JavascriptInterface
+        fun importTktBackup(password: String?, mode: String?, categoriesJson: String?) {
+            val selectedMode = if (mode.equals("replace", true)) "replace" else "merge"
+            pendingTktImportPassword = password?.takeIf { it.isNotEmpty() }
+            pendingTktImportMode = selectedMode
+            pendingTktImportCategories = parseTktCategories(categoriesJson)
+            runOnUiThread {
+                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/zip", "application/x-tkt"))
+                }
+                startActivityForResult(intent, requestOpenTkt)
+            }
+        }
+
         // WebView melaporkan prefers-color-scheme menurut tema aplikasi (terang), jadi mode sistem dibaca di sini.
         @JavascriptInterface
         fun isSystemDarkMode(): Boolean {
@@ -689,8 +1016,78 @@ class MainActivity : Activity() {
 
         private val historyFileLock = Any()
 
+        private fun recoverPrivateBackup(name: String): File {
+            val file = File(filesDir, name)
+            val backup = File(filesDir, "$name.bak")
+            if (!file.exists() && backup.isFile) {
+                if (!backup.renameTo(file)) logError("storage", "recover_$name", IllegalStateException("Backup file tidak dapat dipulihkan."))
+            }
+            return file
+        }
+
+        private fun restorePrivateBackupOverCorrupt(name: String, file: File, backup: File): Boolean {
+            val corrupt = File(filesDir, "$name.corrupt")
+            if (corrupt.exists() && !corrupt.delete()) return false
+            if (file.exists() && !file.renameTo(corrupt)) return false
+            if (!backup.renameTo(file)) {
+                if (corrupt.exists() && !file.exists()) corrupt.renameTo(file)
+                return false
+            }
+            if (corrupt.exists()) corrupt.delete()
+            return true
+        }
+
+        private fun atomicWritePrivateJson(name: String, bytes: ByteArray): Boolean {
+            val file = File(filesDir, name)
+            val temp = File(filesDir, "$name.tmp")
+            val backup = File(filesDir, "$name.bak")
+            FileOutputStream(temp).use { stream ->
+                stream.write(bytes)
+                stream.fd.sync()
+            }
+            if (file.exists()) {
+                if (backup.exists() && !backup.delete()) { temp.delete(); return false }
+                if (!file.renameTo(backup)) { temp.delete(); return false }
+            }
+            if (!temp.renameTo(file)) {
+                temp.delete()
+                if (backup.exists() && !file.exists()) backup.renameTo(file)
+                return false
+            }
+            if (backup.exists()) backup.delete()
+            return true
+        }
+
         private fun readPrivateJson(name: String): String = synchronized(historyFileLock) {
-            runCatching { File(filesDir, name).takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}" }.getOrDefault("{}")
+            val file = recoverPrivateBackup(name)
+            try {
+                val primary = file.takeIf { it.isFile }?.readText(Charsets.UTF_8)
+                if (!primary.isNullOrBlank()) {
+                    JSONObject(primary)
+                    return@synchronized primary
+                }
+                if (file.isFile) throw IllegalArgumentException("File JSON kosong.")
+                val backup = File(filesDir, "$name.bak")
+                if (backup.isFile) {
+                    val recovered = backup.readText(Charsets.UTF_8)
+                    JSONObject(recovered)
+                    return@synchronized recovered
+                }
+                "{}"
+            } catch (error: Exception) {
+                val backup = File(filesDir, "$name.bak")
+                try {
+                    if (backup.isFile) {
+                        val recovered = backup.readText(Charsets.UTF_8)
+                        JSONObject(recovered)
+                        val restored = restorePrivateBackupOverCorrupt(name, file, backup)
+                        logError("storage", "read_recovered_$name", error, mapOf("recovery_available" to true, "restored_primary" to restored), "warning")
+                        return@synchronized recovered
+                    }
+                } catch (_: Exception) {}
+                logError("storage", "read_$name", error)
+                JSONObject().put("_storage_read_error", error.javaClass.simpleName).put("file", name).toString()
+            }
         }
 
         private fun savePrivateJson(name: String, json: String?, maxBytes: Int = 4 * 1024 * 1024): Boolean = synchronized(historyFileLock) {
@@ -698,14 +1095,8 @@ class MainActivity : Activity() {
                 val raw = json?.takeIf { it.isNotBlank() && it.toByteArray(Charsets.UTF_8).size <= maxBytes }
                     ?: return@synchronized false
                 val parsed = JSONObject(raw)
-                val file = File(filesDir, name)
-                val temp = File(filesDir, "$name.tmp")
-                FileOutputStream(temp).use { stream ->
-                    stream.write(parsed.toString(2).toByteArray(Charsets.UTF_8))
-                    stream.fd.sync()
-                }
-                if (file.exists() && !file.delete()) return@synchronized false
-                if (!temp.renameTo(file)) { temp.delete(); return@synchronized false }
+                val encoded = parsed.toString(2).toByteArray(Charsets.UTF_8)
+                if (!atomicWritePrivateJson(name, encoded)) return@synchronized false
                 true
             } catch (e: Exception) {
                 logError("storage", "save_$name", e)
@@ -739,7 +1130,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun getWanDiagnosticsJson(): String = synchronized(historyFileLock) {
-            val file = File(filesDir, "wan_diagnostics.json")
+            val file = recoverPrivateBackup("wan_diagnostics.json")
             try {
                 val data = if (file.isFile) JSONObject(file.readText(Charsets.UTF_8))
                     else JSONObject().put("schema_version", 1).put("events", JSONArray())
@@ -819,16 +1210,29 @@ class MainActivity : Activity() {
             }
         }
 
-        @JavascriptInterface fun getChartPreference(key: String?): String = settings.getString("chart_pref_${key.orEmpty()}", "") ?: ""
+        private val portablePreferenceKeys = setOf(
+            "auto_update_check", "router_freq", "router_ping_freq", "router_theme",
+            "suppress_internet_popup", "suppress_tower_popup", "update_channel",
+            "update_hidden_series", "update_skipped_tag", "signal_history_paused",
+            "quality_history_paused", "history_pointer_details_hidden", "usage_history_paused",
+            "signal_history_paused_phase", "quality_history_paused_phase", "usage_history_paused_phase"
+        )
+
+        @JavascriptInterface fun getChartPreference(key: String?): String {
+            val safeKey = key?.takeIf { it in portablePreferenceKeys } ?: return ""
+            return settings.getString("chart_pref_$safeKey", "") ?: ""
+        }
+
         @JavascriptInterface fun setChartPreference(key: String?, value: String?): Boolean {
-            if (key.isNullOrBlank() || key.length > 64) return false
-            return settings.edit().putString("chart_pref_$key", value.orEmpty().take(16)).commit()
+            val safeKey = key?.takeIf { it in portablePreferenceKeys } ?: return false
+            val safeValue = value.orEmpty().take(4096)
+            return settings.edit().putString("chart_pref_$safeKey", safeValue).commit()
         }
 
         @JavascriptInterface
         fun getHistoryJson(): String = synchronized(historyFileLock) {
             runCatching {
-                File(filesDir, "history.json").takeIf { it.isFile }?.readText(Charsets.UTF_8) ?: "{}"
+                readPrivateJson("history.json")
             }.getOrDefault("{}")
         }
 
@@ -842,17 +1246,8 @@ class MainActivity : Activity() {
                     data.optJSONObject("smart_signal_settings") == null ||
                     data.optJSONArray("daily_uptime_history") == null ||
                     (data.has("quality_score_history") && data.optJSONArray("quality_score_history") == null)) return@synchronized false
-                val file = File(filesDir, "history.json")
-                val temp = File(filesDir, "history.json.tmp")
-                FileOutputStream(temp).use { stream ->
-                    stream.write(data.toString(2).toByteArray(Charsets.UTF_8))
-                    stream.fd.sync()
-                }
-                if (file.exists() && !file.delete()) return@synchronized false
-                if (!temp.renameTo(file)) {
-                    temp.delete()
-                    return@synchronized false
-                }
+                val encoded = data.toString(2).toByteArray(Charsets.UTF_8)
+                if (!atomicWritePrivateJson("history.json", encoded)) return@synchronized false
                 true
             } catch (e: Exception) {
                 logError("history", "save_history_json", e)
@@ -867,8 +1262,9 @@ class MainActivity : Activity() {
                     val rawReport = json?.takeIf { it.isNotBlank() } ?: error("Log kosong.")
                     val reportObject = JSONObject(rawReport)
                     reportObject.put("android_backend_errors", JSONArray(errorLog.snapshot()))
+                    reportObject.put("android_persistent_diagnostics", PersistentAndroidDiagnostics.read(this@MainActivity))
                     val diagnosticFiles = JSONArray()
-                    for (name in listOf("config.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json")) {
+                    for (name in listOf("config.json", "history.json", "device.json", "keylog.json", "data_usage.json", "wan_diagnostics.json", "android_diagnostics.json")) {
                         val diagnosticFile = File(filesDir, name)
                         diagnosticFiles.put(JSONObject().put("file", name).put("exists", diagnosticFile.isFile)
                             .put("size_bytes", if (diagnosticFile.isFile) diagnosticFile.length() else JSONObject.NULL)
@@ -876,7 +1272,8 @@ class MainActivity : Activity() {
                     }
                     reportObject.put("android_storage_files", diagnosticFiles)
                     reportObject.put("android_diagnostic_coverage", JSONObject()
-                        .put("backend_errors_included", true).put("storage_file_status_included", true)
+                        .put("backend_errors_included", true).put("persistent_lifecycle_diagnostics_included", true)
+                        .put("storage_file_status_included", true)
                         .put("wan_event_history_included", reportObject.has("wan_diagnostics"))
                         .put("note", "Sensitive credentials, cookies, passwords and session tokens are excluded."))
                     val report = reportObject.toString(2)
@@ -1054,7 +1451,13 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
-        fun getErrorLog(): String = errorLog.snapshot()
+        fun getErrorLog(): String {
+            val combined = JSONArray(errorLog.snapshot())
+            val persistent = PersistentAndroidDiagnostics.read(this@MainActivity)
+            for (index in 0 until persistent.length()) combined.put(persistent.get(index))
+            while (combined.length() > 400) combined.remove(0)
+            return combined.toString()
+        }
 
         // ---- Speed test Ookla (native; hasil dibaca halaman dengan polling getSpeedTestStatus) ----
         @JavascriptInterface
@@ -1662,17 +2065,24 @@ class MainActivity : Activity() {
 
         private fun buildRouterData(): String {
             val data = JSONObject()
+            val targetIp = routerIp()
             try {
-                val telemetry = requestRouter(routerIp(), 3000)
-                if (telemetry != null) {
+                val telemetry = requestRouter(targetIp, 5000)
+                if (telemetry != null && telemetry.length() > 0) {
                     val keys = telemetry.keys()
                     while (keys.hasNext()) { val key = keys.next(); data.put(key, telemetry.opt(key)) }
+                    data.put("_router_fetch_ok", true)
                 } else {
-                    errorLog.add("router", "unrecognized_response", "Balasan router tidak dikenali (bukan data zte_nwinfo_api)",
-                        mapOf("router_ip" to routerIp()), dedupeKey = "router:unrecognized:${routerIp()}")
+                    val detail = "Router tidak mengembalikan data telemetry yang dikenali. Periksa koneksi lokal, alamat router, dan endpoint ubus."
+                    errorLog.add("router", "unrecognized_response", detail,
+                        mapOf("router_ip" to targetIp), dedupeKey = "router:unrecognized:$targetIp")
+                    data.put("_router_fetch_ok", false)
+                    data.put("_router_error", detail)
                 }
             } catch (e: Exception) {
-                logError("router", "get_router_data", e, mapOf("router_ip" to routerIp(), "timeout_ms" to 3000))
+                logError("router", "get_router_data", e, mapOf("router_ip" to targetIp, "timeout_ms" to 5000))
+                data.put("_router_fetch_ok", false)
+                data.put("_router_error", "Request router gagal: ${e.javaClass.simpleName}. Periksa koneksi lokal dan izin akses jaringan.")
             }
             data.put("internet_ok", internetState())
             return data.toString()
@@ -1685,9 +2095,23 @@ class MainActivity : Activity() {
         // Mengambil data di thread latar lalu mengirim hasilnya ke window.onRouterData (tanpa memblokir UI).
         @JavascriptInterface
         fun requestRouterData() {
-            if (!routerFetchBusy.compareAndSet(false, true)) return
+            if (!routerFetchBusy.compareAndSet(false, true)) {
+                val busyResult = JSONObject()
+                    .put("_router_fetch_ok", false)
+                    .put("_router_error", "Pengambilan data router sebelumnya masih berjalan. Coba lagi sebentar.")
+                    .put("internet_ok", internetState())
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onRouterData && window.onRouterData($busyResult);", null)
+                }
+                return
+            }
             Thread {
-                val json = try { buildRouterData() } catch (e: Exception) { logError("router", "request_router_data", e); "{}" }
+                val json = try { buildRouterData() } catch (e: Exception) {
+                    logError("router", "request_router_data", e)
+                    JSONObject().put("_router_fetch_ok", false)
+                        .put("_router_error", "Pengambilan data router gagal: ${e.javaClass.simpleName}.")
+                        .put("internet_ok", internetState()).toString()
+                }
                 routerFetchBusy.set(false)
                 val script = "window.onRouterData && window.onRouterData($json);"
                 runOnUiThread { webView.evaluateJavascript(script, null) }
